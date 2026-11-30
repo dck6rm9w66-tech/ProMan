@@ -3994,3 +3994,11 @@ button.ya-sum-btn.secondary{ width:100% !important; border-radius:var(--radius) 
 .bc-lg.bc-ev-ms i{color:#8e5bd6} .bc-lg.bc-ev-cp i{color:#3b82c4} .bc-lg.bc-ev-prio i{color:var(--danger,#d64545)} .bc-lg.bc-ev-date i{color:#2a9d9b}
 .bc-lg-bar{display:inline-block;width:8px;height:10px;border-radius:2px;background:rgba(204,163,0,.45);box-shadow:inset 0 2px 0 #cca300}
 .bc-ev b{font-size:8px;font-weight:700;color:var(--text-muted)}
+
+/* Hub-Widgets: Katalog-Gruppen + Prognose-Markierung */
+.hw-type-grp{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin:6px 0 -2px}
+.hw-type-grp:first-child{margin-top:0}
+.hw-type-grp i{color:var(--primary-color)}
+.hw-type-grp::after{content:"";flex:1;height:1px;background:var(--border-color)}
+.hw-marker{stroke:var(--text-muted);stroke-width:1;stroke-dasharray:3 3;opacity:.7}
+.hw-marker-t{font-size:8.5px;fill:var(--text-muted)}

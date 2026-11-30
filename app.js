@@ -11999,14 +11999,24 @@ const HW_TYPES = {
     cycle_time:     { icon: 'fa-stopwatch',       key: 'hw_w_cycle',         desc: 'hw_d_cycle',        view: 'box',     views: ['box', 'scatter', 'bar', 'hbar', 'radar', 'table', 'kpi'], opts: { range: 'all', group: 'priority', stack: '', user: '' }, data: (c) => hwDataCycle(c) },
     effort_plan:    { icon: 'fa-bullseye',        key: 'hw_w_effort',        desc: 'hw_d_effort',       view: 'scatter', views: ['scatter', 'bar', 'table', 'kpi'], opts: { stack: '', user: '', limit: 12 }, data: (c) => hwDataEffort(c) },
     weekday_hours:  { icon: 'fa-calendar-week',   key: 'hw_w_weekday',       desc: 'hw_d_weekday',      view: 'radar',   views: ['radar', 'bar', 'hbar', 'box', 'scatter', 'heatmap', 'table', 'kpi'], opts: { range: 'last_30', agg: 'avg', stack: '', user: '' }, data: (c) => hwDataWeekday(c) },
-    absences:       { icon: 'fa-umbrella-beach',  key: 'hw_w_absences',      desc: 'hw_d_absences',     view: 'donut',   views: ['donut', 'pie', 'bar', 'hbar', 'stacked', 'treemap', 'table', 'kpi'], opts: { range: 'this_year' }, data: (c) => hwDataAbsences(c) }
+    absences:       { icon: 'fa-umbrella-beach',  key: 'hw_w_absences',      desc: 'hw_d_absences',     view: 'donut',   views: ['donut', 'pie', 'bar', 'hbar', 'stacked', 'treemap', 'table', 'kpi'], opts: { range: 'this_year' }, data: (c) => hwDataAbsences(c) },
+    /* ---- Prognosen ---- */
+    fc_hours:       { group: 'forecast', icon: 'fa-clock-rotate-left', key: 'hw_w_fc_hours',    desc: 'hw_d_fc_hours',    view: 'line',  views: ['line', 'area', 'bar', 'table', 'kpi'], opts: { stack: '', user: '' }, data: (c) => hwDataFcHours(c) },
+    fc_saldo:       { group: 'forecast', icon: 'fa-scale-unbalanced',  key: 'hw_w_fc_saldo',    desc: 'hw_d_fc_saldo',    view: 'line',  views: ['line', 'area', 'bar', 'table', 'kpi'], opts: { horizon: 'month' }, data: (c) => hwDataFcSaldo(c) },
+    fc_finish:      { group: 'forecast', icon: 'fa-flag-checkered',    key: 'hw_w_fc_finish',   desc: 'hw_d_fc_finish',   view: 'hbar',  views: ['hbar', 'bar', 'table', 'kpi'], opts: { user: '', limit: 8 }, data: (c) => hwDataFcStackFinish(c) },
+    fc_budget:      { group: 'forecast', icon: 'fa-sack-dollar',       key: 'hw_w_fc_budget',   desc: 'hw_d_fc_budget',   view: 'hbar',  views: ['hbar', 'bar', 'gauge', 'table', 'kpi'], opts: { limit: 8 }, data: (c) => hwDataFcBudget(c) },
+    fc_throughput:  { group: 'forecast', icon: 'fa-arrow-trend-up',    key: 'hw_w_fc_through',  desc: 'hw_d_fc_through',  view: 'bar',   views: ['bar', 'line', 'area', 'table', 'kpi'], opts: { stack: '', user: '' }, data: (c) => hwDataFcThroughput(c) },
+    fc_backlog:     { group: 'forecast', icon: 'fa-arrow-trend-down',  key: 'hw_w_fc_backlog',  desc: 'hw_d_fc_backlog',  view: 'area',  views: ['area', 'line', 'bar', 'table', 'kpi'], opts: { stack: '', user: '' }, data: (c) => hwDataFcBacklog(c) },
+    fc_risk:        { group: 'forecast', icon: 'fa-triangle-exclamation', key: 'hw_w_fc_risk',  desc: 'hw_d_fc_risk',     view: 'donut', views: ['donut', 'pie', 'bar', 'hbar', 'stacked', 'table', 'kpi'], opts: { stack: '', user: '' }, data: (c) => hwDataFcDeadlineRisk(c) },
+    fc_capacity:    { group: 'forecast', icon: 'fa-battery-half',      key: 'hw_w_fc_capacity', desc: 'hw_d_fc_capacity', view: 'bar',   views: ['bar', 'line', 'area', 'table', 'kpi'], opts: { stack: '', user: 'me' }, data: (c) => hwDataFcCapacity(c) }
 };
 
 /* Optionen, die im Konfigurationsdialog als Auswahlfeld erscheinen */
-const HW_OPT_ORDER = ['range', 'metric', 'load', 'agg', 'group', 'stack', 'user', 'limit'];
+const HW_OPT_ORDER = ['range', 'horizon', 'metric', 'load', 'agg', 'group', 'stack', 'user', 'limit'];
 function hwOptDef(name) {
     switch (name) {
         case 'range':  return { label: _t('tr_title'), values: HW_RANGES.map(v => [v, hwRangeName(v)]) };
+        case 'horizon': return { label: _t('hw_o_horizon'), values: [['month', _t('hw_fc_end_month')], ['quarter', _t('hw_fc_end_quarter')], ['year', _t('hw_fc_end_year')]] };
         case 'metric': return { label: _t('hw_o_metric'), values: [['hours', _t('hw_m_hours')]].concat(acCan('wage') ? [['cost', _t('hw_m_cost') + ' (' + getGlobalCurrency() + ')']] : []) };
         case 'load':   return { label: _t('hw_o_metric'), values: [['count', _t('hw_m_count')], ['remaining', _t('hw_m_remaining')]] };
         case 'agg':    return { label: _t('hw_o_agg'), values: [['avg', _t('hw_m_avg')], ['sum', _t('hw_m_sum')]] };
@@ -12404,6 +12414,278 @@ function hwDataAbsences(c) {
 }
 
 /* ============================================================
+   PROGNOSE-WIDGETS
+   Alle Prognosen sind einfache, nachvollziehbare Hochrechnungen aus
+   den eigenen Daten (Durchschnitt bzw. geglätteter Trend der letzten
+   Wochen). Prognosewerte werden gestrichelt bzw. transparent gezeigt,
+   eine senkrechte Linie markiert „Heute".
+   ============================================================ */
+const FC_BASIS_DAYS = 28;   /* Basis für Raten: letzte 4 Wochen */
+
+function fcMonday(iso) { return ttShiftIso(iso, -((ttParse(iso).getDay() + 6) % 7)); }
+/* Wochen-Raster ab der Woche von startIso (offset in Wochen), count Wochen */
+function fcWeeks(startIso, offset, count) {
+    const out = []; let s = ttShiftIso(fcMonday(startIso), offset * 7);
+    /* Kurze Achsenbeschriftung: nur die erste Woche mit „KW", danach nur die Nummer (sonst überlappen die Labels) */
+    for (let i = 0; i < count; i++) { const e = ttShiftIso(s, 6); out.push({ from: s, to: e, label: (i === 0 ? _t('hw_week_short') + ' ' : '') + hwIsoWeek(s), full: _t('hw_week_short') + ' ' + hwIsoWeek(s) + ' · ' + ttFmtDate(s) + ' – ' + ttFmtDate(e) }); s = ttShiftIso(s, 7); }
+    return out;
+}
+function fcDaysBetween(a, b) { return Math.round((ttParse(b) - ttParse(a)) / 864e5); }
+function fcWorkdays(fromIso, toIso) { let n = 0; for (let d = fromIso; d <= toIso; d = ttShiftIso(d, 1)) if (ttIsWorkDay(d)) n++; return n; }
+/* Verfügbare Stunden eines Tages: Soll minus geplante Abwesenheit */
+function fcCapacityOf(iso) { const info = ttDayInfo(iso); return Math.max(0, (info.target || 0) - (info.absHours || 0)); }
+/* Geglätteter Trend (Holt, doppelte exponentielle Glättung) – robuster als eine Gerade durch wenige Punkte */
+function fcHolt(values, steps, alpha = 0.5, beta = 0.3) {
+    const v = values.map(x => x || 0);
+    if (!v.length) return Array(steps).fill(0);
+    let level = v[0], trend = v.length > 1 ? v[1] - v[0] : 0;
+    for (let i = 1; i < v.length; i++) { const prev = level; level = alpha * v[i] + (1 - alpha) * (level + trend); trend = beta * (level - prev) + (1 - beta) * trend; }
+    const out = []; for (let k = 1; k <= steps; k++) out.push(Math.max(0, level + trend * k * 0.5));   /* Trend gedämpft */
+    return out;
+}
+function fcRemaining(tk) { const est = parseFloat(tk.estimatedTime) || 0; return est > 0 ? Math.max(0, est - getTaskTrackedHours(tk)) : null; }
+function fcOpenTasks(c) {
+    const ps = new Set((appData.projectStacks || []).filter(s => s.status === 'paused').map(s => s.id));
+    return (appData.tasks || []).filter(tk => !isTaskDone(tk) && !tk.isPaused && !(tk.projectStackId && ps.has(tk.projectStackId)) && hwTaskPass(tk, c));
+}
+function fcBasisNote() { return _tf('hw_fc_basis', { n: Math.round(FC_BASIS_DAYS / 7) }); }
+/* Ist- und Prognose-Serie an einem Index verbinden: Prognose beginnt mit dem letzten Ist-Wert */
+function fcSplit(actual, forecast, todayIdx) {
+    const ist = actual.map((v, i) => i <= todayIdx ? v : null);
+    const fc = forecast.map((v, i) => i < todayIdx ? null : (i === todayIdx ? actual[todayIdx] : v));
+    return { ist, fc };
+}
+
+/* 1 · Stundenprognose bis Monatsende */
+function hwDataFcHours(c) {
+    const today = ttTodayIso(); const now = ttParse(today);
+    const from = ttIso(new Date(now.getFullYear(), now.getMonth(), 1)), to = ttIso(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+    const per = {}; hwLogs(c).forEach(x => { per[x.date] = (per[x.date] || 0) + x.h; });
+    /* Rate: ⌀ gebuchte Stunden je Arbeitstag der letzten 20 Arbeitstage (ohne heute) */
+    const wd = []; for (let d = ttShiftIso(today, -1), g = 0; wd.length < 20 && g < 70; d = ttShiftIso(d, -1), g++) if (ttIsWorkDay(d)) wd.push(per[d] || 0);
+    const rate = wd.length ? wd.reduce((a, b) => a + b, 0) / wd.length : 0;
+    const withSoll = !c.stack && !hwUserId(c);
+    const labels = [], full = [], act = [], fcv = [], soll = [];
+    let cum = 0, cumF = 0, cumS = 0, ti = 0;
+    for (let d = from, i = 0; d <= to; d = ttShiftIso(d, 1), i++) {
+        labels.push(String(ttParse(d).getDate())); full.push(ttFmtDate(d));
+        if (withSoll) { cumS += ttDayInfo(d).target || 0; soll.push(Math.round(cumS * 100) / 100); }
+        if (d <= today) { cum += per[d] || 0; cumF = cum; if (d === today) ti = i; }
+        else if (ttIsWorkDay(d)) { const info = ttDayInfo(d); const f = info.target ? Math.max(0, 1 - (info.absHours || 0) / info.target) : 1; cumF += rate * f; }
+        act.push(Math.round(cum * 100) / 100); fcv.push(Math.round(cumF * 100) / 100);
+    }
+    const sp = fcSplit(act, fcv, ti);
+    const end = fcv[fcv.length - 1], sollEnd = withSoll ? soll[soll.length - 1] : 0;
+    const series = [{ name: _t('hw_ist'), values: sp.ist, color: 'var(--hw-main)', legend: hwFmt(cum, 'h') },
+                    { name: _t('hw_fc'), values: sp.fc, color: 'var(--hw-main)', dashed: true, ghost: true, bridge: ti, legend: hwFmt(end, 'h') }];
+    if (withSoll) series.push({ name: _t('hw_soll'), values: soll, color: 'var(--text-muted)', dashed: true, ghost: true, legend: hwFmt(sollEnd, 'h') });
+    return { kind: 'series', labels, full, series, unit: 'h', marker: ti, sub: _t('hw_fc_month_end') + ' · ⌀ ' + hwFmt(rate, 'h') + ' / ' + _t('hw_fc_workday'),
+        kpi: { value: end, unit: 'h', label: _t('hw_fc_month_end'), detail: withSoll && sollEnd ? _t('hw_soll') + ': ' + hwFmt(sollEnd, 'h') + ' · ' + Math.round(end / sollEnd * 100) + ' %' : '⌀ ' + hwFmt(rate, 'h') + ' / ' + _t('hw_fc_workday'),
+               tone: withSoll && sollEnd ? (end + 0.01 < sollEnd ? 'neg' : 'pos') : '' } };
+}
+
+/* 2 · Saldo-Prognose bis Ende Monat / Quartal / Jahr */
+function hwDataFcSaldo(c) {
+    const today = ttTodayIso();
+    const grid = hwBins({ range: 'this_' + (c.horizon || 'month') });
+    /* ⌀ Tagesdifferenz (gebucht + Abwesenheit − Ausgleich − Soll) der letzten 20 Arbeitstage */
+    const deltas = []; for (let d = ttShiftIso(today, -1), g = 0; deltas.length < 20 && g < 70; d = ttShiftIso(d, -1), g++) {
+        if (!ttIsWorkDay(d)) continue; const info = ttDayInfo(d); deltas.push((info.total || 0) - (info.compHours || 0) - (info.target || 0));
+    }
+    const avgD = deltas.length ? deltas.reduce((a, b) => a + b, 0) / deltas.length : 0;
+    const act = [], fcv = []; let cum = 0, cumF = 0, ti = -1; let d = grid.from;
+    grid.bins.forEach((b, i) => {
+        for (; d <= b.to; d = ttShiftIso(d, 1)) {
+            if (d <= today) { const info = ttDayInfo(d); cum += (info.total || 0) - (info.compHours || 0) - (info.target || 0); cumF = cum; }
+            else if (ttIsWorkDay(d)) cumF += avgD;
+        }
+        if (b.from <= today && b.to >= today) ti = i;
+        act.push(Math.round(cum * 100) / 100); fcv.push(Math.round(cumF * 100) / 100);
+    });
+    if (ti < 0) ti = grid.bins.length - 1;
+    const sp = fcSplit(act, fcv, ti);
+    const end = fcv[fcv.length - 1];
+    return { kind: 'series', labels: grid.bins.map(b => b.label), full: grid.bins.map(b => b.full), unit: 'sh', signed: true, marker: ti,
+        series: [{ name: _t('hw_saldo'), values: sp.ist, color: 'var(--hw-main)', signColors: true, legend: hwFmt(cum, 'sh') },
+                 { name: _t('hw_fc'), values: sp.fc, color: end < 0 ? 'var(--danger)' : 'var(--success)', dashed: true, ghost: true, bridge: ti, legend: hwFmt(end, 'sh') }],
+        sub: _t('hw_fc_end_' + (c.horizon || 'month')) + ' · ⌀ ' + hwFmt(avgD, 'sh') + ' / ' + _t('hw_fc_workday'),
+        kpi: { value: end, unit: 'sh', label: _t('hw_fc_end_' + (c.horizon || 'month')), detail: _t('hw_fc_now') + ': ' + hwFmt(cum, 'sh'), tone: end < -0.01 ? 'neg' : (end > 0.01 ? 'pos' : '') } };
+}
+
+/* 3 · Fertigstellungsprognose der Projekt-Stacks */
+function hwDataFcStackFinish(c) {
+    const today = ttTodayIso(); const since = ttShiftIso(today, -FC_BASIS_DAYS), since2 = ttShiftIso(today, -FC_BASIS_DAYS * 2);
+    const u = hwUserId(c); const items = []; let noBasis = 0;
+    (appData.projectStacks || []).forEach(s => {
+        if (s.status === 'completed' || s.status === 'paused') return;
+        if (u && (s.assigneeId || '') !== u) return;
+        const tasks = (appData.tasks || []).filter(tk => tk.projectStackId === s.id);
+        const open = tasks.filter(tk => !isTaskDone(tk) && !tk.isPaused);
+        if (!open.length) return;
+        const ids = new Set(tasks.map(tk => tk.id));
+        const remH = open.reduce((a, tk) => a + (fcRemaining(tk) || 0), 0);
+        const hRecent = (appData.timeLogs || []).filter(l => l && ids.has(l.taskId) && l.date >= since && l.date <= today).reduce((a, l) => a + (parseFloat(l.hours) || 0), 0);
+        let days = null, basis = '';
+        if (remH > 0 && hRecent > 0) { days = remH / (hRecent / FC_BASIS_DAYS); basis = hwFmt(remH, 'h') + ' ' + _t('hw_fc_rest'); }
+        else {
+            const doneRecent = tasks.filter(tk => isTaskDone(tk) && tk.completedAt && ttIso(new Date(tk.completedAt)) >= since2).length;
+            if (doneRecent > 0) { days = open.length / (doneRecent / (FC_BASIS_DAYS * 2)); basis = _tf('hw_tasks_n', { n: open.length }) + ' ' + _t('hw_fc_rest'); }
+        }
+        if (days === null) { noBasis++; return; }
+        days = Math.ceil(days);
+        const eta = ttShiftIso(today, days); const due = s.dueDate ? String(s.dueDate).slice(0, 10) : '';
+        const late = due ? fcDaysBetween(due, eta) : null;
+        const color = late === null ? '#64748B' : late > 0 ? 'var(--danger)' : late > -3 ? 'var(--warning)' : 'var(--success)';
+        items.push({ key: s.id, label: s.name || _t('unnamed'), value: days, color, late,
+            detail: _t('hw_fc_eta') + ' ' + ttFmtDate(eta) + (due ? ' · ' + _t('hw_fc_due') + ' ' + ttFmtDate(due) + (late > 0 ? ' (+' + late + ' ' + _t('hw_u_days') + ')' : '') : '') + ' · ' + basis });
+    });
+    const lateN = items.filter(i => i.late > 0).length;
+    const ds = hwFinishCat(items, c, { unit: 'd', noOthers: true, nonAdditive: true, valueLabel: _t('hw_fc_days_left') });
+    ds.sub = (lateN ? _tf('hw_fc_late_n', { n: lateN }) : _tf('hw_fc_stacks_n', { n: items.length })) + ' · ' + fcBasisNote();
+    if (noBasis) ds.foot = '<i class="fas fa-circle-info"></i> ' + _tf('hw_fc_nobasis_n', { n: noBasis });
+    ds.kpi = { value: lateN, unit: 'n', label: _t('hw_fc_late_label'), detail: _tf('hw_fc_stacks_n', { n: items.length }), tone: lateN ? 'neg' : 'pos' };
+    return ds;
+}
+
+/* 4 · Budget-Prognose (Verbrauch zum Zieltermin bei aktueller Verbrauchsrate) */
+function hwDataFcBudget(c) {
+    const today = ttTodayIso(); const since = ttShiftIso(today, -FC_BASIS_DAYS);
+    const logs = (appData.timeLogs || []).filter(l => l && l.date >= since && l.date <= today && acLogVisible(l)).map(l => ({ l, task: ttTaskOrDeleted(l.taskId).task, h: parseFloat(l.hours) || 0 })).filter(x => x.task && x.h > 0);
+    const rows = [];
+    const add = (name, target, used, burnCost, due) => {
+        const horizon = due && due > today ? due : ttShiftIso(today, 30);
+        const proj = used + burnCost / FC_BASIS_DAYS * Math.max(0, fcDaysBetween(today, horizon));
+        rows.push({ name, target, used, proj, horizon, noDue: !due });
+    };
+    (appData.projectStacks || []).forEach(s => {
+        const tg = parseFloat(s.targetBudget) || 0; if (!(tg > 0) || s.status === 'completed') return;
+        const burn = logs.filter(x => x.task.projectStackId === s.id).reduce((a, x) => a + hwLogValue(x, 'cost'), 0);
+        add(s.name || _t('unnamed'), tg, getStackConsumedBudget(s), burn, s.dueDate ? String(s.dueDate).slice(0, 10) : '');
+    });
+    (appData.tasks || []).forEach(tk => {
+        const tg = parseFloat(tk.targetBudget) || 0; if (!(tg > 0) || tk.projectStackId || isTaskDone(tk)) return;
+        const burn = logs.filter(x => x.task.id === tk.id).reduce((a, x) => a + hwLogValue(x, 'cost'), 0);
+        add(tk.projectName || _t('unnamed'), tg, getTaskConsumedBudget(tk), burn, tk.dueDate ? String(tk.dueDate).slice(0, 10) : '');
+    });
+    const items = rows.map((r, i) => { const p = r.proj / r.target * 100; return { key: 'f' + i, label: r.name, value: p, color: hwBudgetColor(p),
+        detail: hwFmt(r.proj, 'cur') + ' / ' + hwFmt(r.target, 'cur') + ' · ' + (r.noDue ? _t('hw_fc_30d') : _t('hw_fc_until') + ' ' + ttFmtDate(r.horizon)) }; });
+    const sumT = rows.reduce((s, r) => s + r.target, 0), sumP = rows.reduce((s, r) => s + r.proj, 0);
+    const over = items.filter(i => i.value > 100).length;
+    const ds = hwFinishCat(items, c, { unit: '%', ref: 100, valueLabel: _t('hw_fc') });
+    ds.sub = (over ? _tf('hw_fc_over_n', { n: over }) : rows.length + ' ' + (rows.length === 1 ? _t('budgets_item') : _t('budgets_items'))) + ' · ' + fcBasisNote();
+    ds.gauge = { value: sumT ? sumP / sumT * 100 : 0, max: 100, label: _t('hw_fc_budget_total'), detail: hwFmt(sumP, 'cur') + ' / ' + hwFmt(sumT, 'cur') };
+    ds.kpi = { value: over, unit: 'n', label: _t('hw_fc_over_label'), detail: ds.gauge.detail, tone: over ? 'neg' : 'pos' };
+    return ds;
+}
+
+/* 5 · Durchsatz-Prognose: erledigte Aufgaben je Woche, Trend für die nächsten Wochen */
+function hwDataFcThroughput(c) {
+    const today = ttTodayIso(); const PAST = 8, FUT = 6;
+    const weeks = fcWeeks(today, -(PAST - 1), PAST + FUT);
+    const ti = PAST - 1;
+    const counts = weeks.map(() => 0);
+    (appData.tasks || []).forEach(tk => { if (!isTaskDone(tk) || !tk.completedAt || !hwTaskPass(tk, c)) return; const i = hwBinIndex(weeks, ttIso(new Date(tk.completedAt))); if (i >= 0 && i <= ti) counts[i]++; });
+    /* Trend aus den abgeschlossenen Wochen (laufende Woche ist noch unvollständig) */
+    const fut = fcHolt(counts.slice(0, ti), FUT + 1);
+    const act = counts.map((v, i) => i <= ti ? v : null);
+    const fcv = counts.map((v, i) => i < ti ? null : (i === ti ? Math.max(v, Math.round(fut[0] * 10) / 10) : Math.round(fut[i - ti] * 10) / 10));
+    const next4 = fcv.slice(ti + 1, ti + 5).reduce((a, b) => a + (b || 0), 0);
+    const open = fcOpenTasks(c).length;
+    const perW = next4 / 4;
+    const weeksToClear = perW > 0.05 ? Math.ceil(open / perW) : null;
+    return { kind: 'series', labels: weeks.map(w => w.label), full: weeks.map(w => w.full), unit: 'n', marker: ti,
+        series: [{ name: _t('hw_tasks_done'), values: act, color: 'var(--hw-main)', legend: hwFmt(counts.reduce((a, b) => a + b, 0), 'n') },
+                 { name: _t('hw_fc'), values: fcv, color: 'var(--hw-main)', dashed: true, ghost: true, bridge: -1, legend: '⌀ ' + hwFmt(perW, 'n') + ' / ' + _t('hw_per_week') }],
+        sub: _tf('hw_fc_weeks_n', { n: FUT }) + ' · ' + _tf('hw_fc_basis', { n: PAST - 1 }),
+        kpi: { value: next4, unit: 'n', label: _t('hw_fc_next4'), detail: weeksToClear !== null ? _tf('hw_fc_clear_in', { n: open, w: weeksToClear }) : '' } };
+}
+
+/* 6 · Backlog-Burndown: Restaufwand (geschätzt − gebucht) und Prognose, wann er abgearbeitet ist */
+function hwDataFcBacklog(c) {
+    const today = ttTodayIso(); const PAST = 6, MAXF = 26;
+    const open = fcOpenTasks(c).filter(tk => fcRemaining(tk) !== null);
+    const ids = new Set(open.map(tk => tk.id));
+    const R = open.reduce((a, tk) => a + fcRemaining(tk), 0);
+    const logs = (appData.timeLogs || []).filter(l => l && ids.has(l.taskId) && acLogVisible(l)).map(l => ({ d: String(l.date || '').slice(0, 10), h: parseFloat(l.hours) || 0 }));
+    const since = ttShiftIso(today, -FC_BASIS_DAYS);
+    const vel = logs.filter(x => x.d > since && x.d <= today).reduce((a, x) => a + x.h, 0) / (FC_BASIS_DAYS / 7);   /* Stunden je Woche */
+    const weeksLeft = vel > 0.05 ? R / vel : null;
+    const FUT = weeksLeft === null ? 8 : Math.min(MAXF, Math.max(2, Math.ceil(weeksLeft) + 1));
+    const weeks = fcWeeks(today, -(PAST - 1), PAST + FUT); const ti = PAST - 1;
+    /* Vergangenheit: heutiger Rest + seit Wochenende gebuchte Stunden */
+    const act = weeks.map((w, i) => i < ti ? Math.round((R + logs.filter(x => x.d > w.to && x.d <= today).reduce((a, x) => a + x.h, 0)) * 10) / 10 : (i === ti ? Math.round(R * 10) / 10 : null));
+    const fcv = weeks.map((w, i) => i < ti ? null : (vel > 0.05 ? Math.max(0, Math.round((R - vel * (i - ti)) * 10) / 10) : Math.round(R * 10) / 10));
+    const zeroIso = weeksLeft !== null ? ttShiftIso(today, Math.ceil(weeksLeft * 7)) : '';
+    return { kind: 'series', labels: weeks.map(w => w.label), full: weeks.map(w => w.full), unit: 'h', marker: ti,
+        series: [{ name: _t('hw_fc_rest_effort'), values: act, color: 'var(--hw-main)', legend: hwFmt(R, 'h') },
+                 { name: _t('hw_fc'), values: fcv, color: 'var(--hw-main)', dashed: true, ghost: true, bridge: ti, legend: vel > 0.05 ? '−' + hwFmt(vel, 'h') + ' / ' + _t('hw_per_week') : '–' }],
+        sub: _tf('hw_tasks_n', { n: open.length }) + ' · ' + fcBasisNote(),
+        kpi: weeksLeft !== null
+            ? { value: Math.ceil(weeksLeft), unit: 'n', label: _t('hw_fc_weeks_to_zero'), detail: _t('hw_fc_eta') + ' ' + _t('hw_week_short') + ' ' + hwIsoWeek(zeroIso) + ' · ' + ttFmtDate(zeroIso) }
+            : { value: R, unit: 'h', label: _t('hw_fc_rest_effort'), detail: _t('hw_fc_no_velocity') } };
+}
+
+/* 7 · Termin-Risiko: reicht die Kapazität bis zum Fälligkeitstag? (je Person nach Fälligkeit aufsummiert) */
+function hwDataFcDeadlineRisk(c) {
+    const today = ttTodayIso(); const tgt = ttTargetHours() || 8;
+    const cats = { ok: [], tight: [], risk: [], overdue: [], noest: [] };
+    const byPerson = {};
+    fcOpenTasks(c).forEach(tk => {
+        const due = String(tk.dueDate || '').slice(0, 10); if (!due) return;
+        if (due < today) { cats.overdue.push(tk); return; }
+        const rem = fcRemaining(tk); if (rem === null) { cats.noest.push(tk); return; }
+        const k = tk.assigneeId || ('_' + tk.id);
+        (byPerson[k] = byPerson[k] || []).push({ tk, due, rem });
+    });
+    Object.values(byPerson).forEach(list => {
+        list.sort((a, b) => a.due.localeCompare(b.due));
+        let cum = 0;
+        list.forEach(x => {
+            cum += x.rem;
+            const cap = Math.max(1, fcWorkdays(today, x.due)) * tgt;
+            const ratio = cum / cap;
+            cats[ratio <= 0.7 ? 'ok' : ratio <= 1 ? 'tight' : 'risk'].push(x.tk);
+        });
+    });
+    const defs = [['ok', _t('hw_fc_r_ok'), 'var(--success)'], ['tight', _t('hw_fc_r_tight'), 'var(--warning)'], ['risk', _t('hw_fc_r_risk'), 'var(--danger)'],
+                  ['overdue', _t('wf_f_overdue'), '#8E1B1B'], ['noest', _t('hw_fc_r_noest'), HW_OTHER_COLOR]];
+    const names = (arr) => arr.slice(0, 3).map(tk => tk.projectName || _t('unnamed')).join(', ') + (arr.length > 3 ? ' …' : '');
+    const items = defs.map(d => ({ key: d[0], label: d[1], color: d[2], value: cats[d[0]].length, detail: names(cats[d[0]]) }));
+    const total = items.reduce((s, i) => s + i.value, 0);
+    const bad = cats.risk.length + cats.overdue.length;
+    return { kind: 'cat', items, total, unit: 'n', keepOrder: true, sub: _tf('hw_fc_with_due_n', { n: total }),
+        kpi: { value: bad, unit: 'n', label: _t('hw_fc_r_risk') + ' / ' + _t('wf_f_overdue'), detail: cats.risk.length ? names(cats.risk) : '', tone: bad ? 'neg' : 'pos' } };
+}
+
+/* 8 · Kapazitätsprognose: verfügbare Stunden vs. eingeplanter Restaufwand der nächsten Wochen */
+function hwDataFcCapacity(c) {
+    const today = ttTodayIso(); const FUT = 6;
+    const weeks = fcWeeks(today, 0, FUT);
+    const cap = weeks.map(w => { let s = 0; for (let d = w.from < today ? today : w.from; d <= w.to; d = ttShiftIso(d, 1)) s += fcCapacityOf(d); return Math.round(s * 10) / 10; });
+    const plan = weeks.map(() => 0); let noDue = 0;
+    fcOpenTasks(c).forEach(tk => {
+        const rem = fcRemaining(tk); if (!rem) return;
+        const due = String(tk.dueDate || '').slice(0, 10); if (!due) { noDue++; return; }
+        const st = String(tk.startDate || '').slice(0, 10);
+        const from = st && st > today ? st : today, to = due < from ? from : due;
+        const days = []; for (let d = from; d <= to; d = ttShiftIso(d, 1)) if (ttIsWorkDay(d)) days.push(d);
+        if (!days.length) days.push(to);
+        const per = rem / days.length;
+        days.forEach(d => { const i = hwBinIndex(weeks, d); if (i >= 0) plan[i] += per; });
+    });
+    const planR = plan.map(v => Math.round(v * 10) / 10);
+    const sumP = planR.reduce((a, b) => a + b, 0), sumC = cap.reduce((a, b) => a + b, 0);
+    const util = sumC ? sumP / sumC * 100 : 0;
+    const overW = planR.filter((v, i) => v > cap[i] + 0.01).length;
+    return { kind: 'series', labels: weeks.map(w => w.label), full: weeks.map(w => w.full), unit: 'h',
+        series: [{ name: _t('hw_fc_planned'), values: planR, color: 'var(--hw-main)', legend: hwFmt(sumP, 'h') },
+                 { name: _t('hw_fc_capacity'), values: cap, color: 'var(--text-muted)', dashed: true, ghost: true, legend: hwFmt(sumC, 'h') }],
+        sub: _tf('hw_fc_weeks_n', { n: FUT }) + (overW ? ' · ' + _tf('hw_fc_overload_n', { n: overW }) : ''),
+        foot: noDue ? '<i class="fas fa-circle-info"></i> ' + _tf('hw_fc_nodue_n', { n: noDue }) : '',
+        kpi: { value: util, unit: '%', label: _t('hw_fc_util'), detail: hwFmt(sumP, 'h') + ' / ' + hwFmt(sumC, 'h'), tone: util > 100 ? 'neg' : '' } };
+}
+
+/* ============================================================
    DARSTELLUNGEN
    ============================================================ */
 let HW_W = 320; const HW_H = 150; /* Breite des Diagramm-Koordinatensystems – passt sich der Widget-Breite an */
@@ -12446,7 +12728,7 @@ function hwLegend(items, ds, pct) {
 }
 function hwSeriesLegend(ds) {
     if ((ds.series || []).length < 2) return '';
-    return `<div class="wk-dist-legend hw-legend">${ds.series.map(s => `<span><i class="${s.dashed ? 'dash' : ''}" style="background:${s.color}"></i>${hwEsc(s.name)}: <b>${hwFmt(s.values.reduce((a, b) => a + (b || 0), 0), ds.unit)}</b></span>`).join('')}</div>`;
+    return `<div class="wk-dist-legend hw-legend">${ds.series.map(s => `<span><i class="${s.dashed ? 'dash' : ''}" style="background:${s.color}"></i>${hwEsc(s.name)}: <b>${s.legend !== undefined ? hwEsc(s.legend) : hwFmt(s.values.reduce((a, b) => a + (b || 0), 0), ds.unit)}</b></span>`).join('')}</div>`;
 }
 /* Kategorien → Serie, Serie → Kategorien (damit jede passende Darstellung beide Datenformen versteht) */
 function hwAsSeries(ds) {
@@ -12470,13 +12752,18 @@ function hwViewBar(ds) {
     const vals = [].concat(...s.series.map(se => se.values.filter(v => v !== null)));
     if (!vals.length || (!vals.some(v => v) && !ds.signed)) return hwEmpty();
     const ax = hwAxes(n, Math.min(0, ...vals), Math.max(...vals, ds.ref || 0), ds.unit, s.labels);
-    const k = s.series.length; const gw = Math.min(26, ax.bw * 0.78); const w = gw / k;
-    let body = ax.g;
-    s.series.forEach((se, si) => se.values.forEach((v, i) => {
-        if (v === null || v === undefined) return;
+    /* Ist/Prognose-Serien überschneiden sich (fast) nicht → volle Balkenbreite, Prognose hinter dem Ist */
+    const has = (se, i) => se.values[i] !== null && se.values[i] !== undefined && i !== se.bridge;
+    const overlaps = s.labels.filter((_, i) => s.series.filter(se => has(se, i)).length > 1).length;
+    const excl = s.series.length > 1 && overlaps <= 1;
+    const k = excl ? 1 : s.series.length; const gw = Math.min(26, ax.bw * 0.78); const w = gw / k;
+    let body = ax.g + hwMarker(ds, ax);
+    const order = excl ? s.series.map((se, si) => [se, si]).reverse() : s.series.map((se, si) => [se, si]);
+    order.forEach(([se, si]) => se.values.forEach((v, i) => {
+        if (v === null || v === undefined || i === se.bridge) return;
         const y0 = ax.y(0), y1 = ax.y(v);
-        const col = se.signColors ? (v < 0 ? 'var(--danger)' : 'var(--success)') : (s.colors && k === 1 ? s.colors[i] : se.color);
-        body += `<rect x="${ax.x(i) - gw / 2 + si * w}" y="${Math.min(y0, y1)}" width="${Math.max(1, w - (k > 1 ? 1 : 0))}" height="${Math.max(0.5, Math.abs(y1 - y0))}" rx="${Math.min(3, w / 3)}" style="fill:${col}${se.ghost ? ';opacity:.35' : ''}">${hwTitle((s.full || s.labels)[i] + ' — ' + se.name + ': ' + hwFmt(v, ds.unit))}</rect>`;
+        const col = se.signColors ? (v < 0 ? 'var(--danger)' : 'var(--success)') : (s.colors && s.series.length === 1 ? s.colors[i] : se.color);
+        body += `<rect x="${ax.x(i) - gw / 2 + (excl ? 0 : si * w)}" y="${Math.min(y0, y1)}" width="${Math.max(1, w - (k > 1 ? 1 : 0))}" height="${Math.max(0.5, Math.abs(y1 - y0))}" rx="${Math.min(3, w / 3)}" style="fill:${col}${se.ghost ? ';opacity:.35' : ''}${se.dashed && excl ? ';stroke:' + col + ';stroke-dasharray:3 2;stroke-width:1' : ''}">${hwTitle((s.full || s.labels)[i] + ' — ' + se.name + ': ' + hwFmt(v, ds.unit))}</rect>`;
     }));
     return hwSvg(HW_W, HW_H, body) + hwSeriesLegend(ds);
 }
@@ -12523,13 +12810,19 @@ function hwViewPie(ds, donut) {
 }
 
 /* Linie / Fläche */
+/* Senkrechte „Heute"-Linie zwischen Ist und Prognose */
+function hwMarker(ds, ax) {
+    if (ds.marker === undefined || ds.marker === null || ds.marker < 0) return '';
+    const x = ax.x(ds.marker) + (ds.markerAfter ? ax.bw / 2 : 0);
+    return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${ax.T}" y2="${HW_H - ax.B}" class="hw-marker"/><text x="${(x + 3).toFixed(1)}" y="${ax.T + 8}" class="hw-ax hw-marker-t">${hwEsc(_t('gantt_today'))}</text>`;
+}
 function hwViewLine(ds, area) {
     const s = hwAsSeries(ds);
     const n = s.labels.length; if (!n) return hwEmpty();
     const vals = [].concat(...s.series.map(se => se.values.filter(v => v !== null && v !== undefined)));
     if (!vals.length || (!vals.some(v => v) && !ds.signed)) return hwEmpty();
     const ax = hwAxes(n, Math.min(0, ...vals), Math.max(0, ...vals, ds.ref || 0), ds.unit, s.labels);
-    let body = ax.g;
+    let body = ax.g + hwMarker(ds, ax);
     s.series.slice().reverse().forEach(se => {
         const pts = se.values.map((v, i) => (v === null || v === undefined) ? null : [ax.x(i), ax.y(v), v, i]).filter(Boolean);
         if (!pts.length) return;
@@ -12828,7 +13121,7 @@ function hwCardHtml(w, mode) {
 /* Benutzerrechte: Budget-Widget nur mit „Budget", Stunden je Person nur mit „Fremde Zeitbuchungen",
    Kosten-Kennzahl nur mit „Lohn & Kosten" */
 function hwTypeAllowed(type) {
-    if (type === 'budget_stack') return acCan('budget');
+    if (type === 'budget_stack' || type === 'fc_budget') return acCan('budget');
     if (type === 'hours_person') return acCan('foreign');
     return true;
 }
@@ -12984,7 +13277,12 @@ function hwRenderConfig() {
     const m = document.getElementById('hwModal'); if (!m || !hwDraft) return;
     const d = hwDraft; const def = HW_TYPES[d.type];
     m.querySelector('.hw-modal-title').textContent = d.isNew ? _t('hw_new_widget') : _t('hw_edit_widget');
-    const typeTiles = Object.keys(HW_TYPES).filter(hwTypeAllowed).map(k => { const td = HW_TYPES[k]; return `<button type="button" class="secondary hw-type${k === d.type ? ' on' : ''}" aria-pressed="${k === d.type}" onclick="hwSetType('${k}')"><i class="fas ${td.icon}"></i><span><b>${hwEsc(_t(td.key))}</b><u>${hwEsc(_t(td.desc))}</u></span></button>`; }).join('');
+    const tileOf = (k) => { const td = HW_TYPES[k]; return `<button type="button" class="secondary hw-type${k === d.type ? ' on' : ''}" aria-pressed="${k === d.type}" onclick="hwSetType('${k}')"><i class="fas ${td.icon}"></i><span><b>${hwEsc(_t(td.key))}</b><u>${hwEsc(_t(td.desc))}</u></span></button>`; };
+    /* Katalog in Gruppen: Auswertungen und Prognosen */
+    const allowed = Object.keys(HW_TYPES).filter(hwTypeAllowed);
+    const grp = (g) => allowed.filter(k => (HW_TYPES[k].group || 'analysis') === g);
+    const typeTiles = [['analysis', 'fa-chart-simple'], ['forecast', 'fa-wand-magic-sparkles']].filter(([g]) => grp(g).length)
+        .map(([g, ic]) => `<div class="hw-type-grp"><i class="fas ${ic}"></i> ${hwEsc(_t('hw_grp_' + g))}</div>` + grp(g).map(tileOf).join('')).join('');
     const viewTiles = def.views.map(v => `<button type="button" class="secondary hw-viewbtn${v === d.view ? ' on' : ''}" aria-pressed="${v === d.view}" onclick="hwSetView('${v}')" title="${hwEsc(_t(HW_VIEWS[v].key))}"><i class="fas ${HW_VIEWS[v].icon}"></i><span>${hwEsc(_t(HW_VIEWS[v].key))}</span></button>`).join('');
     const opts = HW_OPT_ORDER.filter(k => k in def.opts).map(k => {
         const od = hwOptDef(k);
