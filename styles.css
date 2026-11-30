@@ -3993,3 +3993,4 @@ button.ya-sum-btn.secondary{ width:100% !important; border-radius:var(--radius) 
 .bc-lg.bc-ev-done i{color:var(--success,#2e9b5f)} .bc-lg.bc-ev-status i{color:var(--primary-color)} .bc-lg.bc-ev-pause i,.bc-lg.bc-ev-resume i{color:var(--warning,#d98a00)}
 .bc-lg.bc-ev-ms i{color:#8e5bd6} .bc-lg.bc-ev-cp i{color:#3b82c4} .bc-lg.bc-ev-prio i{color:var(--danger,#d64545)} .bc-lg.bc-ev-date i{color:#2a9d9b}
 .bc-lg-bar{display:inline-block;width:8px;height:10px;border-radius:2px;background:rgba(204,163,0,.45);box-shadow:inset 0 2px 0 #cca300}
+.bc-ev b{font-size:8px;font-weight:700;color:var(--text-muted)}

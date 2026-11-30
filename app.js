@@ -6846,16 +6846,20 @@ function buildBarCurveChartHtml(valueByDate, titleAttr, opts) {
         weekRow = `<div class="bc-weeks">${weekRow}</div>`;
     }
 
-    /* Aktivitäten-Zeile: je Tag das Icon der wichtigsten Aktivität, bei mehreren mit Zähler; Tooltip listet alle. */
+    /* Aktivitäten-Zeile: je Tag ein Icon pro Aktivitätsart (untereinander, wichtigste oben),
+       bei mehreren gleicher Art mit Zähler; Tooltip listet alle Einträge des Tages. */
     let evRow = '';
     if (Object.keys(evMap).length) {
+        let rows = 1;
         dates.forEach((d, i) => {
             const evs = evMap[d]; if (!evs || !evs.length) return;
-            const top = evs.slice().sort((a, b) => (a.rank || 9) - (b.rank || 9))[0];
+            const kinds = actDayKinds(evs); rows = Math.max(rows, kinds.length);
             const tip = ttFmtDate(d) + '\n' + evs.map(x => (x.time ? x.time + '  ' : '') + x.text).join('\n');
-            evRow += `<span class="bc-ev bc-ev-${top.type}" style="left:${((i + 0.5) * slotW).toFixed(2)}%" title="${ttEsc(tip)}"><i class="fas ${top.icon}"></i>${evs.length > 1 ? `<sup>${evs.length}</sup>` : ''}</span>`;
+            kinds.forEach((k, r) => {
+                evRow += `<span class="bc-ev bc-ev-${k.type}" style="left:${((i + 0.5) * slotW).toFixed(2)}%; top:${r * 20}px" title="${ttEsc(tip)}">${k.more ? `<b>+${k.more}</b>` : `<i class="fas ${k.icon}"></i>`}${k.n > 1 ? `<sup>${k.n}</sup>` : ''}</span>`;
+            });
         });
-        evRow = `<div class="bc-evs">${evRow}</div>`;
+        evRow = `<div class="bc-evs" style="height:${rows * 20}px">${evRow}</div>`;
     }
     return `<div style="margin-top:5px; margin-bottom:10px;">
         <div style="height:40px; width:100%; position:relative; overflow:hidden; border-bottom:1px solid var(--border-color); color:var(--text-muted);" title="${titleAttr || ''}"><svg viewBox="0 0 100 40" preserveAspectRatio="none" style="width:100%; height:100%;">${bandsD}${barsD}<path d="${pathD}" fill="none" stroke="#cca300" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
@@ -6965,6 +6969,15 @@ function buildWeeklyHoursChartHtml(taskIds, scaleMax) {
     </div>`;
 }
 
+/* Aktivitäten eines Tages je Art zusammenfassen (nach Rang sortiert); mehr als 5 Arten → letzte Zeile „+n" */
+function actDayKinds(evs) {
+    const m = new Map();
+    evs.forEach(ev => { const k = m.get(ev.type) || { type: ev.type, icon: ev.icon, rank: ev.rank || 9, n: 0 }; k.n++; m.set(ev.type, k); });
+    let kinds = Array.from(m.values()).sort((a, b) => a.rank - b.rank);
+    if (kinds.length > 5) { const rest = kinds.slice(4); kinds = kinds.slice(0, 4); kinds.push({ type: 'note', icon: 'fa-ellipsis-h', rank: 99, n: 1, more: rest.length }); }
+    return kinds;
+}
+
 /* Aktivitätsarten der Historie: Icon + Rang (kleiner = wichtiger, bestimmt das Icon eines Tages) */
 const ACT_TYPES = [
     { type: 'done',   icon: 'fa-check-circle',   rank: 1 },
@@ -7049,7 +7062,10 @@ async function taskActivityChartImage(task) {
     const colOf = (type) => ACT_EXPORT_COLORS[type] || accent;
     const dates = Array.from(new Set([...Object.keys(D.agg), ...Object.keys(D.evMap)])).sort();
     const N = dates.length;
-    const W = 1000, PAD = 4, chartH = 120, evH = D.evs.length ? 38 : 0, wkH = 44, rangeH = 24;
+    const kindsByDate = {}; let evRows = 0;
+    dates.forEach(d => { if (D.evMap[d] && D.evMap[d].length) { kindsByDate[d] = actDayKinds(D.evMap[d]); evRows = Math.max(evRows, kindsByDate[d].length); } });
+    const ROW = 32;
+    const W = 1000, PAD = 4, chartH = 120, evH = evRows ? evRows * ROW + 6 : 0, wkH = 44, rangeH = 24;
     const plotW = W - PAD * 2, slot = plotW / N;
     /* Legende vorab messen (Zeilenumbruch) */
     const cnv0 = document.createElement('canvas').getContext('2d');
@@ -7115,17 +7131,20 @@ async function taskActivityChartImage(task) {
     };
     /* Aktivitäten-Zeile */
     if (evH) {
-        const cy = chartH + evH / 2 + 1, R = 13;
+        const R = 13;
         dates.forEach((d, i) => {
-            const evs = D.evMap[d]; if (!evs || !evs.length) return;
-            const top = evs.slice().sort((a, b) => (a.rank || 9) - (b.rank || 9))[0];
+            const kinds = kindsByDate[d]; if (!kinds) return;
             const cx = PAD + (i + 0.5) * slot;
-            c.fillStyle = '#ffffff'; c.strokeStyle = BORDER; c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.fill(); c.stroke();
-            drawIcon(top.icon, colOf(top.type), cx, cy, 13);
-            if (evs.length > 1) {
-                const bx = cx + R - 2, by = cy - R + 1; c.fillStyle = INK; c.beginPath(); c.arc(bx, by, 8, 0, Math.PI * 2); c.fill();
-                c.fillStyle = '#fff'; c.font = `bold 11px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(evs.length), bx, by + 0.5); c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-            }
+            kinds.forEach((k, r) => {
+                const cy = chartH + 6 + R + r * ROW;
+                c.fillStyle = '#ffffff'; c.strokeStyle = BORDER; c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.fill(); c.stroke();
+                if (k.more) { c.fillStyle = MUTED; c.font = `bold 11px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('+' + k.more, cx, cy + 0.5); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; }
+                else drawIcon(k.icon, colOf(k.type), cx, cy, 13);
+                if (k.n > 1) {
+                    const bx = cx + R - 2, by = cy - R + 3; c.fillStyle = INK; c.beginPath(); c.arc(bx, by, 8, 0, Math.PI * 2); c.fill();
+                    c.fillStyle = '#fff'; c.font = `bold 11px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(k.n), bx, by + 0.5); c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+                }
+            });
         });
     }
     /* Wochen-Beschriftung */
@@ -10669,7 +10688,7 @@ function wordTitlePill(title, sub, color) {
             <td style="font-family:Helvetica,Arial,sans-serif; font-size:12pt; font-weight:bold; color:#ffffff; vertical-align:middle; padding:0;">${escapeHtmlToday(title)}</td>
             ${sub ? `<td style="font-family:Helvetica,Arial,sans-serif; font-size:8.5pt; color:#ffffff; text-align:right; vertical-align:middle; white-space:nowrap; padding:0 0 0 10pt;">${escapeHtmlToday(sub)}</td>` : ''}
         </tr></table>`;
-    return `<!--[if gte vml 1]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" arcsize="18%" fillcolor="${c}" stroked="f" style="width:481.9pt; height:28pt; mso-position-horizontal:left; mso-wrap-style:square; v-text-anchor:middle;"><v:textbox inset="12pt,5pt,12pt,5pt" style="mso-fit-shape-to-text:t">${inner}</v:textbox></v:roundrect><br style="mso-ignore:vglayout" clear="all"><![endif]--><![if !vml]><table cellspacing="0" cellpadding="0" style="width:100%; border-collapse:collapse; margin:0 0 2pt 0;"><tr><td bgcolor="${c}" style="background:${c}; padding:6pt 12pt; border-radius:6pt;">${inner}</td></tr></table><![endif]>`;
+    return `<!--[if gte vml 1]><v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" arcsize="18%" fillcolor="${c}" stroked="f" style="width:481.9pt; height:28pt; mso-position-horizontal:left; mso-wrap-style:square; v-text-anchor:middle;"><v:textbox inset="12pt,5pt,12pt,5pt" style="mso-fit-shape-to-text:t">${inner}</v:textbox></v:roundrect><br style="mso-ignore:vglayout" clear="all"><![endif]--><!--[if !mso]><!--><table cellspacing="0" cellpadding="0" style="width:100%; border-collapse:collapse; margin:0 0 2pt 0;"><tr><td bgcolor="${c}" style="background:${c}; padding:6pt 12pt; border-radius:6pt;">${inner}</td></tr></table><!--<![endif]-->`;
 }
 
 function wordTaskBlock(task, actImg, noTitle) {
@@ -10792,9 +10811,14 @@ async function exportWord(opts) {
         /* keine Überschrift „Details" mehr; bei einer einzelnen Aufgabe steht ihr Name schon im Dokumentkopf,
            daher entfällt dort der zweite Titel (Titelbalken) */
         const single = scoped && !opts.stack && tasks.length === 1 && String(docTitle) === String(tasks[0].projectName || _t('x_task'));
+        /* Jede Aufgabe auf einer neuen Seite – ausser der ersten, wenn davor nur der Dokumentkopf steht */
+        const PB = `<br clear="all" style="mso-special-character:line-break; page-break-before:always">`;
+        let first = true;
         for (const tk of tasks) {
             let img = null;
             try { img = await taskActivityChartImage(tk); } catch (e) { console.warn('Aktivitätsverlauf für Word fehlgeschlagen', e); }
+            if (!first || body) details += PB;
+            first = false;
             details += wordTaskBlock(tk, img, single);
         }
     }
@@ -11255,8 +11279,9 @@ async function createPDF(tasksArray, docTitle, filename, stackObj = null, extraF
     /* ── Aufgabenkarten ── */
     for (let index = 0; index < tasksArray.length; index++) {
         const task = tasksArray[index];
-        /* Kartenkopf + alle Kennzahl-Zeilen zusammenhalten (Kopf ~18 mm + 4 Zeilen ~42 mm) */
-        yPos = ensureSpace(62, yPos);
+        /* Jede Aufgabe beginnt auf einer neuen Seite – ausser der ersten, wenn davor nur der Dokumentkopf steht */
+        if (index > 0 || stackObj) { doc.addPage(); yPos = PAGE_TOP; }
+        else yPos = ensureSpace(62, yPos);
 
         /* Akzentfarbe: Stakeholder-Farbe, sonst Nutzerfarbe */
         let cardColor = ACCENT; let shName = '-';
@@ -11327,12 +11352,6 @@ async function createPDF(tasksArray, docTitle, filename, stackObj = null, extraF
         }
 
         yPos += 6;
-        if(index < tasksArray.length - 1) {
-            yPos = ensureSpace(6, yPos);
-            doc.setDrawColor(BORDER[0], BORDER[1], BORDER[2]); doc.setLineWidth(0.3);
-            doc.line(M, yPos - 3, pageWidth - M, yPos - 3);
-            yPos += 3;
-        }
     }
 
     /* ── Vom Nutzer ausgewählte Anhänge (optional, aus dem Export-Dialog) ── */
