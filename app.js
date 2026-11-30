@@ -12004,6 +12004,7 @@ const HW_TYPES = {
     fc_hours:       { group: 'forecast', icon: 'fa-clock-rotate-left', key: 'hw_w_fc_hours',    desc: 'hw_d_fc_hours',    view: 'line',  views: ['line', 'area', 'bar', 'table', 'kpi'], opts: { stack: '', user: '' }, data: (c) => hwDataFcHours(c) },
     fc_saldo:       { group: 'forecast', icon: 'fa-scale-unbalanced',  key: 'hw_w_fc_saldo',    desc: 'hw_d_fc_saldo',    view: 'line',  views: ['line', 'area', 'bar', 'table', 'kpi'], opts: { horizon: 'month' }, data: (c) => hwDataFcSaldo(c) },
     fc_finish:      { group: 'forecast', icon: 'fa-flag-checkered',    key: 'hw_w_fc_finish',   desc: 'hw_d_fc_finish',   view: 'hbar',  views: ['hbar', 'bar', 'table', 'kpi'], opts: { user: '', limit: 8 }, data: (c) => hwDataFcStackFinish(c) },
+    fc_finish_task: { group: 'forecast', icon: 'fa-list-check',        key: 'hw_w_fc_finish_t', desc: 'hw_d_fc_finish_t', view: 'hbar',  views: ['hbar', 'bar', 'table', 'kpi'], opts: { stack: '', user: '', limit: 8 }, data: (c) => hwDataFcTaskFinish(c) },
     fc_budget:      { group: 'forecast', icon: 'fa-sack-dollar',       key: 'hw_w_fc_budget',   desc: 'hw_d_fc_budget',   view: 'hbar',  views: ['hbar', 'bar', 'gauge', 'table', 'kpi'], opts: { limit: 8 }, data: (c) => hwDataFcBudget(c) },
     fc_throughput:  { group: 'forecast', icon: 'fa-arrow-trend-up',    key: 'hw_w_fc_through',  desc: 'hw_d_fc_through',  view: 'bar',   views: ['bar', 'line', 'area', 'table', 'kpi'], opts: { stack: '', user: '' }, data: (c) => hwDataFcThroughput(c) },
     fc_backlog:     { group: 'forecast', icon: 'fa-arrow-trend-down',  key: 'hw_w_fc_backlog',  desc: 'hw_d_fc_backlog',  view: 'area',  views: ['area', 'line', 'bar', 'table', 'kpi'], opts: { stack: '', user: '' }, data: (c) => hwDataFcBacklog(c) },
@@ -12547,6 +12548,55 @@ function hwDataFcStackFinish(c) {
     return ds;
 }
 
+/* 3b · Fertigstellungsprognose der Aufgaben
+   Restaufwand: Schätzung − gebucht; ohne Schätzung aus dem Checklisten-Fortschritt hochgerechnet
+   (gebucht ÷ erledigter Anteil). Tempo: auf der Aufgabe gebuchte Stunden je Arbeitstag der letzten
+   4 Wochen; ohne eigene Buchungen der Anteil der zuständigen Person (⌀ Stunden je Arbeitstag ÷ ihre
+   offenen Aufgaben). Ergebnis in Arbeitstagen → voraussichtliches Datum, verglichen mit der Fälligkeit. */
+function fcAddWorkdays(iso, n) { let d = iso, k = 0; if (n <= 0) return iso; while (k < n) { d = ttShiftIso(d, 1); if (ttIsWorkDay(d)) k++; } return d; }
+function hwDataFcTaskFinish(c) {
+    const today = ttTodayIso(); const since = ttShiftIso(today, -FC_BASIS_DAYS);
+    const wdBasis = Math.max(1, fcWorkdays(ttShiftIso(since, 1), today));
+    const recent = (appData.timeLogs || []).filter(l => l && l.date > since && l.date <= today);
+    const hByTask = {}, hByUser = {};
+    recent.forEach(l => { const h = parseFloat(l.hours) || 0; hByTask[l.taskId] = (hByTask[l.taskId] || 0) + h; const tk = (appData.tasks || []).find(x => x.id === l.taskId); const u = (tk && tk.assigneeId) || l.userId || ''; if (u) hByUser[u] = (hByUser[u] || 0) + h; });
+    const open = fcOpenTasks(c);
+    const openByUser = {}; fcOpenTasks({}).forEach(tk => { if (tk.assigneeId) openByUser[tk.assigneeId] = (openByUser[tk.assigneeId] || 0) + 1; });
+    const items = []; let noBasis = 0;
+    open.forEach(tk => {
+        const tracked = getTaskTrackedHours(tk);
+        let rem = fcRemaining(tk), how = '';
+        if (rem !== null) how = hwFmt(rem, 'h') + ' ' + _t('hw_fc_rest');
+        /* Keine Schätzung oder Schätzung bereits ausgeschöpft → aus dem Checklisten-Fortschritt hochrechnen */
+        if (rem === null || rem <= 0.01) {
+            const cl = tk.checklist || []; const dn = cl.filter(x => x.done).length;
+            if (cl.length && dn > 0 && dn < cl.length && tracked > 0) { const r2 = tracked / (dn / cl.length) - tracked; how = '≈ ' + hwFmt(r2, 'h') + ' ' + _t('hw_fc_rest') + ' (' + dn + '/' + cl.length + ')' + (rem !== null ? ' · ' + _t('hw_fc_est_reached') : ''); rem = r2; }
+        }
+        if (rem === null) { noBasis++; return; }
+        let rate = (hByTask[tk.id] || 0) / wdBasis;
+        if (!(rate > 0.01) && tk.assigneeId && hByUser[tk.assigneeId]) rate = hByUser[tk.assigneeId] / wdBasis / Math.max(1, openByUser[tk.assigneeId] || 1);
+        let wdays;
+        if (rem <= 0.01) wdays = 0;
+        else if (rate > 0.01) wdays = Math.ceil(rem / rate);
+        else { noBasis++; return; }
+        const eta = wdays === 0 ? today : fcAddWorkdays(today, wdays);
+        const due = tk.dueDate ? String(tk.dueDate).slice(0, 10) : '';
+        const late = due ? fcDaysBetween(due, eta) : null;
+        const color = late === null ? '#64748B' : late > 0 ? 'var(--danger)' : late > -3 ? 'var(--warning)' : 'var(--success)';
+        items.push({ key: tk.id, label: tk.projectName || _t('unnamed'), value: Math.max(0, fcDaysBetween(today, eta)), color, late,
+            detail: _t('hw_fc_eta') + ' ' + ttFmtDate(eta) + (due ? ' · ' + _t('hw_fc_due') + ' ' + ttFmtDate(due) + (late > 0 ? ' (+' + late + ' ' + _t('hw_u_days') + ')' : '') : '') + ' · ' + how + (rem <= 0.01 && how.indexOf(_t('hw_fc_est_reached')) < 0 ? ' · ' + _t('hw_fc_est_reached') : '') });
+    });
+    /* Verspätete zuerst (stärkste Verspätung oben), dann nach Restdauer */
+    items.sort((a, b) => ((b.late > 0 ? b.late : -1e9) - (a.late > 0 ? a.late : -1e9)) || (b.value - a.value));
+    const lateN = items.filter(i => i.late > 0).length;
+    const ds = hwFinishCat(items, c, { unit: 'd', keepOrder: true, plainLabels: true, noOthers: true, nonAdditive: true, valueLabel: _t('hw_fc_days_left') });
+    const lim = parseInt(c.limit, 10) || 0; if (lim > 0 && ds.items.length > lim) ds.items = ds.items.slice(0, lim);
+    ds.sub = (lateN ? _tf('hw_fc_late_n', { n: lateN }) : _tf('hw_tasks_n', { n: items.length })) + ' · ' + fcBasisNote();
+    if (noBasis) ds.foot = '<i class="fas fa-circle-info"></i> ' + _tf('hw_fc_task_nobasis_n', { n: noBasis });
+    ds.kpi = { value: lateN, unit: 'n', label: _t('hw_fc_late_label'), detail: _tf('hw_tasks_n', { n: items.length }), tone: lateN ? 'neg' : 'pos' };
+    return ds;
+}
+
 /* 4 · Budget-Prognose (Verbrauch zum Zieltermin bei aktueller Verbrauchsrate) */
 function hwDataFcBudget(c) {
     const today = ttTodayIso(); const since = ttShiftIso(today, -FC_BASIS_DAYS);
@@ -12776,7 +12826,7 @@ function hwViewHbar(ds) {
     if (!items.length || !items.some(i => i.value)) return hwEmpty();
     const max = Math.max(ds.fixedMax || 0, ds.ref || 0, ...items.map(i => i.value), 1e-9);
     const many = items.length > 6;
-    return `<div class="wk-prio hw-hbars${many ? ' dense' : ''}">${items.map(i => `<div class="wk-prio-row" title="${hwEsc(i.label)}: ${hwFmt(i.value, ds.unit)}${i.detail ? ' · ' + hwEsc(i.detail) : ''}"><span class="wk-prio-lbl hw-hlbl" style="${ds.keepOrder && String(i.color).startsWith('var(') ? 'color:' + i.color : ''}">${hwEsc(i.label)}</span><div class="wk-prio-track">${ds.ref ? `<span class="hw-ref v" style="left:${ds.ref / max * 100}%"></span>` : ''}<i style="width:${Math.min(100, i.value / max * 100)}%;background:${i.color}"></i></div><b class="hw-hval">${hwFmt(i.value, ds.unit)}</b></div>`).join('')}</div>`;
+    return `<div class="wk-prio hw-hbars${many ? ' dense' : ''}">${items.map(i => `<div class="wk-prio-row" title="${hwEsc(i.label)}: ${hwFmt(i.value, ds.unit)}${i.detail ? ' · ' + hwEsc(i.detail) : ''}"><span class="wk-prio-lbl hw-hlbl" style="${ds.keepOrder && !ds.plainLabels && String(i.color).startsWith('var(') ? 'color:' + i.color : ''}">${hwEsc(i.label)}</span><div class="wk-prio-track">${ds.ref ? `<span class="hw-ref v" style="left:${ds.ref / max * 100}%"></span>` : ''}<i style="width:${Math.min(100, i.value / max * 100)}%;background:${i.color}"></i></div><b class="hw-hval">${hwFmt(i.value, ds.unit)}</b></div>`).join('')}</div>`;
 }
 
 /* 100%-Balken (wie „Statusverteilung") */
@@ -13014,7 +13064,7 @@ function hwViewTable(ds) {
         const items = ds.keepOrder ? ds.items : hwCatItems(ds); if (!items.length) return hwEmpty();
         const tot = ds.total || 1;
         const add = ds.unit !== '%' && !ds.nonAdditive;
-        return `<div class="hw-tablewrap"><table class="hw-table"><thead><tr><th>${_t('hw_entry')}</th><th>${hwEsc(ds.valueLabel || _t('hw_value'))}</th><th>${add ? _t('hw_share') : ''}</th></tr></thead><tbody>${items.map(i => `<tr><td><i style="background:${i.color}"></i>${hwEsc(i.label)}</td><td>${hwFmt(i.value, ds.unit)}</td><td>${add ? Math.round(i.value / tot * 100) + ' %' : hwEsc(i.detail || '')}</td></tr>`).join('')}</tbody>${add ? `<tfoot><tr><td>${_t('tr_total')}</td><td>${hwFmt(ds.total, ds.unit)}</td><td></td></tr></tfoot>` : ''}</table></div>`;
+        return `<div class="hw-tablewrap"><table class="hw-table"><thead><tr><th>${_t('hw_entry')}</th><th>${hwEsc(ds.valueLabel || _t('hw_value'))}</th><th>${add ? _t('hw_share') : ''}</th></tr></thead><tbody>${items.map(i => `<tr><td><i style="background:${i.color}"></i>${hwEsc(i.label)}</td><td>${hwFmt(i.value, ds.unit)}</td><td${add ? '' : ' class="hw-td-detail"'}>${add ? Math.round(i.value / tot * 100) + ' %' : hwEsc(i.detail || '')}</td></tr>`).join('')}</tbody>${add ? `<tfoot><tr><td>${_t('tr_total')}</td><td>${hwFmt(ds.total, ds.unit)}</td><td></td></tr></tfoot>` : ''}</table></div>`;
     }
     const n = ds.labels.length; if (!n) return hwEmpty();
     const rows = ds.labels.map((l, i) => ({ l: (ds.full || ds.labels)[i], v: ds.series.map(se => se.values[i]) })).filter(r => ds.kind === 'xy' || (ds.signed ? r.v.some(v => v !== null && v !== undefined) : r.v.some(v => v)));

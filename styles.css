@@ -4002,3 +4002,5 @@ button.ya-sum-btn.secondary{ width:100% !important; border-radius:var(--radius) 
 .hw-type-grp::after{content:"";flex:1;height:1px;background:var(--border-color)}
 .hw-marker{stroke:var(--text-muted);stroke-width:1;stroke-dasharray:3 3;opacity:.7}
 .hw-marker-t{font-size:8.5px;fill:var(--text-muted)}
+.hw-table td.hw-td-detail{white-space:normal;text-align:left;font-family:inherit;font-size:11px;color:var(--text-muted);line-height:1.35;min-width:0;overflow-wrap:anywhere}
+.hw-table:has(td.hw-td-detail) td:first-child{max-width:120px}
