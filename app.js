@@ -7062,7 +7062,18 @@ async function taskActivityChartImage(task) {
     try { await document.fonts.load('900 16px "Font Awesome 6 Free"'); fa = document.fonts.check('900 16px "Font Awesome 6 Free"'); } catch (e) {}
     const FONT = 'Helvetica, Arial, sans-serif';
     const INK = '#22262b', MUTED = '#6e7681', BORDER = '#d9dde2', GOLD = '#cca300';
-    const accent = appData.customColor || GOLD;
+    /* Akzentfarbe prüfen: Canvas ignoriert ungültige Farbwerte stillschweigend und zeichnet dann mit der
+       zuvor gesetzten Farbe weiter – im Kreis war das Weiss (Status-Icon unsichtbar), in der Legende das
+       Textschwarz. Ungültige oder fast weisse Werte → Gold. */
+    const accent = (() => {
+        const t0 = document.createElement('canvas').getContext('2d');
+        t0.fillStyle = '#010203'; t0.fillStyle = String(appData.customColor || '').trim();
+        const v = t0.fillStyle;
+        if (!v || v === '#010203') return GOLD;
+        const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(v);
+        if (m) { const [r, g, b] = [m[1], m[2], m[3]].map(h => parseInt(h, 16)); if ((0.299 * r + 0.587 * g + 0.114 * b) > 215) return GOLD; }
+        return v;
+    })();
     const colOf = (type) => ACT_EXPORT_COLORS[type] || accent;
     const dates = Array.from(new Set([...Object.keys(D.agg), ...Object.keys(D.evMap)])).sort();
     const N = dates.length;
@@ -7139,7 +7150,7 @@ async function taskActivityChartImage(task) {
 
     /* Icon zeichnen (Font Awesome, sonst farbiger Punkt) */
     const drawIcon = (icon, color, x, y, size) => {
-        if (fa && ACT_GLYPHS[icon]) { c.fillStyle = color; c.font = `900 ${size}px "Font Awesome 6 Free"`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ACT_GLYPHS[icon], x, y + 0.5); c.textBaseline = 'alphabetic'; c.textAlign = 'left'; }
+        if (fa && ACT_GLYPHS[icon]) { c.fillStyle = INK; c.fillStyle = color; c.font = `900 ${size}px "Font Awesome 6 Free"`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ACT_GLYPHS[icon], x, y + 0.5); c.textBaseline = 'alphabetic'; c.textAlign = 'left'; }
         else { c.fillStyle = color; c.beginPath(); c.arc(x, y, size * 0.38, 0, Math.PI * 2); c.fill(); }
     };
     /* Aktivitäten-Zeile */
