@@ -12728,29 +12728,41 @@ function hwDataFcBacklog(c) {
 }
 
 /* 7 · Termin-Risiko: reicht die Kapazität bis zum Fälligkeitstag? (je Person nach Fälligkeit aufsummiert) */
-function hwDataFcDeadlineRisk(c) {
+/* Einstufung offener Aufgaben mit Termin – gemeinsam für das Widget „Termin-Risiko" und den Hub:
+   ok / tight / risk / overdue / noest. Liefert die Listen je Stufe und eine Zuordnung Aufgabe → Stufe. */
+function fcDeadlineRisk(c) {
     const today = ttTodayIso(); const tgt = ttTargetHours() || 8;
     const cats = { ok: [], tight: [], risk: [], overdue: [], noest: [] };
     const byPerson = {};
+    /* Restaufwand und Tageskapazität wie in der Fertigstellungsprognose (fcSchedule): Schätzung, sonst
+       Checklisten-Hochrechnung; bei ausgeschöpfter Schätzung nicht 0, sondern der hochgerechnete Rest */
+    const plan = fcSchedule();
     fcOpenTasks(c).forEach(tk => {
         const due = String(tk.dueDate || '').slice(0, 10); if (!due) return;
         if (due < today) { cats.overdue.push(tk); return; }
-        const rem = fcRemaining(tk); if (rem === null) { cats.noest.push(tk); return; }
+        const p = plan[tk.id];
+        if (!p || p.noBasis) { cats.noest.push(tk); return; }
         const k = tk.assigneeId || ('_' + tk.id);
-        (byPerson[k] = byPerson[k] || []).push({ tk, due, rem });
+        (byPerson[k] = byPerson[k] || []).push({ tk, due, rem: p.rem, cap: p.cap || tgt });
     });
     Object.values(byPerson).forEach(list => {
         list.sort((a, b) => a.due.localeCompare(b.due));
         let cum = 0;
         list.forEach(x => {
             cum += x.rem;
-            const cap = Math.max(1, fcWorkdays(today, x.due)) * tgt;
+            const cap = Math.max(1, fcWorkdays(today, x.due)) * x.cap;
             const ratio = cum / cap;
             cats[ratio <= 0.7 ? 'ok' : ratio <= 1 ? 'tight' : 'risk'].push(x.tk);
         });
     });
-    const defs = [['ok', _t('hw_fc_r_ok'), 'var(--success)'], ['tight', _t('hw_fc_r_tight'), 'var(--warning)'], ['risk', _t('hw_fc_r_risk'), 'var(--danger)'],
-                  ['overdue', _t('wf_f_overdue'), '#8E1B1B'], ['noest', _t('hw_fc_r_noest'), HW_OTHER_COLOR]];
+    const map = {}; Object.keys(cats).forEach(k => cats[k].forEach(tk => { map[tk.id] = k; }));
+    return { cats, map };
+}
+const FC_RISK_DEFS = () => [['ok', _t('hw_fc_r_ok'), 'var(--success)', 'fa-circle-check'], ['tight', _t('hw_fc_r_tight'), 'var(--warning)', 'fa-gauge-high'], ['risk', _t('hw_fc_r_risk'), 'var(--danger)', 'fa-triangle-exclamation'],
+                            ['overdue', _t('wf_f_overdue'), '#8E1B1B', 'fa-calendar-xmark'], ['noest', _t('hw_fc_r_noest'), HW_OTHER_COLOR, 'fa-circle-question']];
+function hwDataFcDeadlineRisk(c) {
+    const { cats } = fcDeadlineRisk(c);
+    const defs = FC_RISK_DEFS();
     const names = (arr) => arr.slice(0, 3).map(tk => tk.projectName || _t('unnamed')).join(', ') + (arr.length > 3 ? ' …' : '');
     const items = defs.map(d => ({ key: d[0], label: d[1], color: d[2], value: cats[d[0]].length, detail: names(cats[d[0]]) }));
     const total = items.reduce((s, i) => s + i.value, 0);
@@ -13508,6 +13520,9 @@ function renderToday(c) {
     for (let i = 0; i <= 6; i++) { const iso = ttShiftIso(weekStartIso, i); const di = ttDayInfo(iso); weekSoll += di.target; weekIst += di.total; }
     const weekPct = weekSoll ? Math.min(100, Math.round(weekIst / weekSoll * 100)) : 0;
     const openCount = overdue.length + dueToday.length + soon.length;
+    /* Termin-Risiko (wie Widget „Termin-Risiko"): Im Plan / Knapp / Gefährdet / Überfällig */
+    let _risk = { cats: { ok: [], tight: [], risk: [], overdue: [], noest: [] }, map: {} };
+    try { _risk = fcDeadlineRisk({}); } catch (e) {}
 
     /* Bisher vergangene Arbeitszeit heute: vom Arbeitsbeginn bis jetzt, gedeckelt auf das Tagessoll. */
     const _target = info.target || ttTargetHours();
@@ -13570,10 +13585,11 @@ function renderToday(c) {
         ${hubPro ? `<div class="wk-hero-stats">
             ${ring(weekPct, t('today_week_quota'), ttNum(weekIst) + ' / ' + ttNum(weekSoll) + ' h', weekPct>=100?'ok':'')}
             ${ring(donePct, t('today_week_progress'), _tf('today_week_progress_sub', { d: doneThisWeek, o: openAll }), 'accent')}
-            <div class="wk-stat wide"><div class="wk-stat-nums">
-                <span><b>${doneThisWeek}</b><u>${t('today_done_week')}</u></span>
-                <span><b>${openCount}</b><u>${t('today_open')}</u></span>
-                <span><b>${overdue.length}</b><u>${t('today_overdue')}</u></span>
+            <div class="wk-stat wide"><div class="wk-stat-nums wk-risk-nums" title="${t('hw_d_fc_risk')}">
+                <span class="r-ok"><b>${_risk.cats.ok.length}</b><u>${t('hw_fc_r_ok')}</u></span>
+                <span class="r-tight"><b>${_risk.cats.tight.length}</b><u>${t('hw_fc_r_tight')}</u></span>
+                <span class="r-risk"><b>${_risk.cats.risk.length}</b><u>${t('hw_fc_r_risk')}</u></span>
+                <span class="r-overdue"><b>${overdue.length}</b><u>${t('today_overdue')}</u></span>
             </div></div>
         </div>
         <div class="wk-hero-ticker">
@@ -13659,7 +13675,7 @@ function renderToday(c) {
         const box = document.getElementById(id);
         if (!box) return;
         list.forEach(it => {
-            if (it.kind === 'task') { box.appendChild(createTaskCard(it.obj)); }
+            if (it.kind === 'task') { box.appendChild(hubRiskChip(createTaskCard(it.obj), _risk.map[it.obj.id])); }
             else { box.appendChild(createTodayItemCard(it)); }
         });
     };
@@ -13667,6 +13683,18 @@ function renderToday(c) {
     fill('wkTodaySoon', soon);
     fill('wkTodayNext', nextWeek);
     fill('wkTodayLater', later);
+}
+
+/* Termin-Risiko als Chip neben dem Fälligkeitsdatum einer Hub-Karte */
+function hubRiskChip(card, cat) {
+    if (!cat || cat === 'noest') return card;
+    const d = FC_RISK_DEFS().find(x => x[0] === cat); if (!d) return card;
+    const foot = card.querySelector('.wk-card-foot-l'); if (!foot) return card;
+    const chip = document.createElement('span');
+    chip.className = 'wk-c-risk r-' + cat; chip.title = _t('hw_w_fc_risk') + ': ' + d[1];
+    chip.innerHTML = `<i class="fas ${d[3]}"></i> ${d[1]}`;
+    foot.appendChild(chip);
+    return card;
 }
 
 /* Mini-Karte für Stacks, Meilensteine und Checkpunkte in der Heute-Ansicht */

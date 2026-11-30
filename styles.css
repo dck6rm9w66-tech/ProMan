@@ -4004,3 +4004,17 @@ button.ya-sum-btn.secondary{ width:100% !important; border-radius:var(--radius) 
 .hw-marker-t{font-size:8.5px;fill:var(--text-muted)}
 .hw-table td.hw-td-detail{white-space:normal;text-align:left;font-family:inherit;font-size:11px;color:var(--text-muted);line-height:1.35;min-width:0;overflow-wrap:anywhere}
 .hw-table:has(td.hw-td-detail) td:first-child{max-width:120px}
+
+/* Hub: Termin-Risiko (Kennzahlen im Held + Chip auf den Karten) */
+.wk-stat-nums.wk-risk-nums{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:8px 16px}
+.wk-risk-nums u{white-space:nowrap}
+@container (max-width:300px){.wk-stat-nums.wk-risk-nums{grid-template-columns:repeat(2,auto)}}
+.wk-risk-nums span{position:relative;padding-left:9px}
+.wk-risk-nums span::before{content:"";position:absolute;left:0;top:2px;bottom:16px;width:3px;border-radius:2px;background:currentColor}
+.wk-risk-nums .r-ok{color:#3FB27F} .wk-risk-nums .r-tight{color:#E2A93B} .wk-risk-nums .r-risk{color:#E5604E} .wk-risk-nums .r-overdue{color:#C0392B}
+.wk-c-risk{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;white-space:nowrap;line-height:1.4}
+.wk-c-risk i{font-size:9.5px}
+.wk-c-risk.r-ok{color:var(--success);background:color-mix(in srgb,var(--success) 13%,transparent)}
+.wk-c-risk.r-tight{color:var(--warning);background:color-mix(in srgb,var(--warning) 15%,transparent)}
+.wk-c-risk.r-risk{color:var(--danger);background:color-mix(in srgb,var(--danger) 13%,transparent)}
+.wk-c-risk.r-overdue{color:#fff;background:#8E1B1B}
