@@ -13030,13 +13030,19 @@ function renderToday(c) {
 
     /* Fällige Elemente aller Typen einsammeln: Aufgaben, Stacks, Meilensteine, Checkpunkte */
     const dueItems = [];
+    /* Filter „Pausierte ausblenden": pausierte Aufgaben (auch in einem pausierten Stack) und Stacks
+       samt ihren Checklistenpunkten bzw. Milestones erscheinen nicht als Kachel */
+    const _hidePaused = !!appData.settings.globalHidePaused;
+    const _pausedStackIds = new Set((appData.projectStacks || []).filter(s => s.status === 'paused').map(s => s.id));
     appData.tasks.forEach(t => {
+        if (_hidePaused && !isTaskDone(t) && (t.isPaused || (t.projectStackId && _pausedStackIds.has(t.projectStackId)))) return;
         if (!isTaskDone(t)) { if (t.dueDate) dueItems.push({ kind: 'task', obj: t, dueDate: t.dueDate }); }
         (t.checklist || []).forEach(ci => {
             if (ci.dueDate && !ci.done) dueItems.push({ kind: 'checkpoint', obj: ci, parent: t, dueDate: ci.dueDate });
         });
     });
     appData.projectStacks.forEach(s => {
+        if (_hidePaused && s.status === 'paused') return;
         if (s.status !== 'completed') { if (s.dueDate) dueItems.push({ kind: 'stack', obj: s, dueDate: s.dueDate }); }
         (s.checklist || []).forEach(ms => {
             if (ms.dueDate && !ms.done) dueItems.push({ kind: 'milestone', obj: ms, parent: s, dueDate: ms.dueDate });
