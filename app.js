@@ -12513,85 +12513,137 @@ function hwDataFcSaldo(c) {
         kpi: { value: end, unit: 'sh', label: _t('hw_fc_end_' + (c.horizon || 'month')), detail: _t('hw_fc_now') + ': ' + hwFmt(cum, 'sh'), tone: end < -0.01 ? 'neg' : (end > 0.01 ? 'pos' : '') } };
 }
 
-/* 3 · Fertigstellungsprognose der Projekt-Stacks */
+/* ---- Gemeinsame Terminplanung für „Fertigstellung Aufgaben" und „Fertigstellung Stacks" ----
+   Frühere Version: Tempo je Aufgabe = auf DIESE Aufgabe gebuchte Stunden der letzten 4 Wochen.
+   Das war stark pessimistisch: Wer an 5 Aufgaben arbeitet, bucht auf jede nur einen Bruchteil,
+   und eine Aufgabe, an der zuletzt kaum gearbeitet wurde, bekam ein winziges Tempo → riesige
+   Restdauer (Restaufwand ÷ fast 0). Dazu wurde der Checklisten-Hochrechnungswert mit diesem
+   kleinen Tempo kombiniert.
+   Jetzt: Jede Person hat eine Tageskapazität (⌀ ihrer gebuchten Stunden je Arbeitstag der letzten
+   20 Arbeitstage, sonst das Tagessoll) und arbeitet ihre offenen Aufgaben nacheinander in
+   Fälligkeitsreihenfolge ab – Tag für Tag, abzüglich geplanter Abwesenheiten, frühestens ab dem
+   Startdatum. Die Fertigstellung einer Aufgabe ist der Tag, an dem ihr Restaufwand aufgebraucht
+   ist; ein Stack ist fertig, wenn seine letzte Aufgabe fertig ist. */
+function fcSchedule() {
+    const today = ttTodayIso(); const tgt = ttTargetHours() || 8;
+    /* Tageskapazität je Person aus den eigenen Buchungen der letzten 20 Arbeitstage */
+    const days20 = []; for (let d = ttShiftIso(today, -1), g = 0; days20.length < 20 && g < 70; d = ttShiftIso(d, -1), g++) if (ttIsWorkDay(d)) days20.push(d);
+    const first = days20.length ? days20[days20.length - 1] : today;
+    const bookedBy = {}, todayBy = {};
+    (appData.timeLogs || []).forEach(l => {
+        if (!l || !l.userId) return; const d = String(l.date || '').slice(0, 10); const h = parseFloat(l.hours) || 0;
+        if (d >= first && d < today) bookedBy[l.userId] = (bookedBy[l.userId] || 0) + h;
+        if (d === today) todayBy[l.userId] = (todayBy[l.userId] || 0) + h;
+    });
+    const capOf = (u) => { const avg = u && bookedBy[u] ? bookedBy[u] / Math.max(1, days20.length) : 0; return avg >= 0.5 ? Math.min(avg, tgt * 1.25) : tgt; };
+    /* Restaufwand je offener Aufgabe */
+    const res = {}; const queues = {};
+    fcOpenTasks({}).forEach(tk => {
+        const tracked = getTaskTrackedHours(tk); const est = parseFloat(tk.estimatedTime) || 0;
+        let rem = fcRemaining(tk), how = '', exhausted = false;
+        if (rem !== null) how = hwFmt(rem, 'h') + ' ' + _t('hw_fc_rest');
+        if (rem === null || rem <= 0.01) {
+            exhausted = rem !== null;
+            const cl = tk.checklist || []; const dn = cl.filter(x => x.done).length;
+            if (cl.length && dn < cl.length && (tracked > 0 || est > 0)) {
+                /* Checklisten-Fortschritt: offene Punkte × bisheriger Aufwand je erledigtem Punkt
+                   (ohne erledigte Punkte: Schätzung bzw. gebuchte Zeit gleichmässig auf alle Punkte) */
+                const perItem = dn > 0 && tracked > 0 ? tracked / dn : Math.max(est, tracked) / cl.length;
+                rem = perItem * (cl.length - dn);
+                how = '≈ ' + hwFmt(rem, 'h') + ' ' + _t('hw_fc_rest') + ' (' + dn + '/' + cl.length + ')';
+            } else if (exhausted) {
+                rem = Math.max(0.5, est * 0.1);   /* Schätzung aufgebraucht, keine weitere Information: kleiner Rest */
+                how = '≈ ' + hwFmt(rem, 'h') + ' ' + _t('hw_fc_rest');
+            }
+            if (exhausted) how += ' · ' + _t('hw_fc_est_reached');
+        }
+        if (rem === null) { res[tk.id] = { noBasis: true }; return; }
+        const owner = tk.assigneeId || '_none';
+        (queues[owner] = queues[owner] || []).push({ tk, rem, left: rem, how, start: String(tk.startDate || '').slice(0, 10), due: String(tk.dueDate || '').slice(0, 10) });
+    });
+    /* Je Person nacheinander in Fälligkeitsreihenfolge abarbeiten (ohne Termin zuletzt) */
+    Object.keys(queues).forEach(owner => {
+        const q = queues[owner].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.start || '').localeCompare(b.start || ''));
+        const cap = capOf(owner === '_none' ? '' : owner);
+        let d = today, guard = 0;
+        while (q.some(x => x.left > 0.001) && guard++ < 730) {
+            if (ttIsWorkDay(d)) {
+                const info = ttDayInfo(d); const absF = info.target ? Math.max(0, 1 - (info.absHours || 0) / info.target) : 1;
+                let avail = cap * absF;
+                if (d === today) avail = Math.max(0, avail - (todayBy[owner] || 0));
+                for (const x of q) {
+                    if (avail <= 0.001) break;
+                    if (x.left <= 0.001 || (x.start && x.start > d)) continue;
+                    const take = Math.min(avail, x.left); x.left -= take; avail -= take;
+                    if (x.left <= 0.001) x.eta = d;
+                }
+            }
+            d = ttShiftIso(d, 1);
+        }
+        q.forEach(x => { res[x.tk.id] = { eta: x.eta || null, rem: x.rem, how: x.how, cap, due: x.due }; });
+    });
+    return res;
+}
+function fcLateColor(late) { return late === null ? '#64748B' : late > 0 ? 'var(--danger)' : late > -3 ? 'var(--warning)' : 'var(--success)'; }
+function fcEtaDetail(eta, due, late, extra) {
+    return _t('hw_fc_eta') + ' ' + ttFmtDate(eta) + (due ? ' · ' + _t('hw_fc_due') + ' ' + ttFmtDate(due) + (late > 0 ? ' (+' + late + ' ' + _t('hw_u_days') + ')' : '') : '') + (extra ? ' · ' + extra : '');
+}
+
+/* 3 · Fertigstellungsprognose der Projekt-Stacks: letzte Aufgabe des Stacks laut Terminplanung */
 function hwDataFcStackFinish(c) {
-    const today = ttTodayIso(); const since = ttShiftIso(today, -FC_BASIS_DAYS), since2 = ttShiftIso(today, -FC_BASIS_DAYS * 2);
+    const today = ttTodayIso(); const since2 = ttShiftIso(today, -FC_BASIS_DAYS * 2);
     const u = hwUserId(c); const items = []; let noBasis = 0;
+    const plan = fcSchedule();
     (appData.projectStacks || []).forEach(s => {
         if (s.status === 'completed' || s.status === 'paused') return;
         if (u && (s.assigneeId || '') !== u) return;
         const tasks = (appData.tasks || []).filter(tk => tk.projectStackId === s.id);
         const open = tasks.filter(tk => !isTaskDone(tk) && !tk.isPaused);
         if (!open.length) return;
-        const ids = new Set(tasks.map(tk => tk.id));
-        const remH = open.reduce((a, tk) => a + (fcRemaining(tk) || 0), 0);
-        const hRecent = (appData.timeLogs || []).filter(l => l && ids.has(l.taskId) && l.date >= since && l.date <= today).reduce((a, l) => a + (parseFloat(l.hours) || 0), 0);
-        let days = null, basis = '';
-        if (remH > 0 && hRecent > 0) { days = remH / (hRecent / FC_BASIS_DAYS); basis = hwFmt(remH, 'h') + ' ' + _t('hw_fc_rest'); }
-        else {
+        const planned = open.map(tk => plan[tk.id]).filter(p => p && p.eta);
+        const missing = open.length - planned.length;
+        let eta = null, basis = '';
+        if (planned.length) {
+            eta = planned.reduce((m, p) => p.eta > m ? p.eta : m, today);
+            basis = hwFmt(planned.reduce((a, p) => a + p.rem, 0), 'h') + ' ' + _t('hw_fc_rest') + (missing ? ' · ' + _tf('hw_fc_unplanned_n', { n: missing }) : '');
+        } else {
+            /* keine Aufwände bekannt → Abschlusstempo des Stacks (Aufgaben je Arbeitstag, letzte 8 Wochen) */
             const doneRecent = tasks.filter(tk => isTaskDone(tk) && tk.completedAt && ttIso(new Date(tk.completedAt)) >= since2).length;
-            if (doneRecent > 0) { days = open.length / (doneRecent / (FC_BASIS_DAYS * 2)); basis = _tf('hw_tasks_n', { n: open.length }) + ' ' + _t('hw_fc_rest'); }
+            const wd = Math.max(1, fcWorkdays(since2, today));
+            if (doneRecent > 0) { eta = fcAddWorkdays(today, Math.ceil(open.length / (doneRecent / wd))); basis = _tf('hw_tasks_n', { n: open.length }) + ' ' + _t('hw_fc_rest'); }
         }
-        if (days === null) { noBasis++; return; }
-        days = Math.ceil(days);
-        const eta = ttShiftIso(today, days); const due = s.dueDate ? String(s.dueDate).slice(0, 10) : '';
+        if (!eta) { noBasis++; return; }
+        const due = s.dueDate ? String(s.dueDate).slice(0, 10) : '';
         const late = due ? fcDaysBetween(due, eta) : null;
-        const color = late === null ? '#64748B' : late > 0 ? 'var(--danger)' : late > -3 ? 'var(--warning)' : 'var(--success)';
-        items.push({ key: s.id, label: s.name || _t('unnamed'), value: days, color, late,
-            detail: _t('hw_fc_eta') + ' ' + ttFmtDate(eta) + (due ? ' · ' + _t('hw_fc_due') + ' ' + ttFmtDate(due) + (late > 0 ? ' (+' + late + ' ' + _t('hw_u_days') + ')' : '') : '') + ' · ' + basis });
+        items.push({ key: s.id, label: s.name || _t('unnamed'), value: Math.max(0, fcDaysBetween(today, eta)), color: fcLateColor(late), late, detail: fcEtaDetail(eta, due, late, basis) });
     });
     const lateN = items.filter(i => i.late > 0).length;
     const ds = hwFinishCat(items, c, { unit: 'd', noOthers: true, nonAdditive: true, valueLabel: _t('hw_fc_days_left') });
-    ds.sub = (lateN ? _tf('hw_fc_late_n', { n: lateN }) : _tf('hw_fc_stacks_n', { n: items.length })) + ' · ' + fcBasisNote();
+    ds.sub = (lateN ? _tf('hw_fc_late_n', { n: lateN }) : _tf('hw_fc_stacks_n', { n: items.length })) + ' · ' + _t('hw_fc_basis_cap');
     if (noBasis) ds.foot = '<i class="fas fa-circle-info"></i> ' + _tf('hw_fc_nobasis_n', { n: noBasis });
     ds.kpi = { value: lateN, unit: 'n', label: _t('hw_fc_late_label'), detail: _tf('hw_fc_stacks_n', { n: items.length }), tone: lateN ? 'neg' : 'pos' };
     return ds;
 }
 
-/* 3b · Fertigstellungsprognose der Aufgaben
-   Restaufwand: Schätzung − gebucht; ohne Schätzung aus dem Checklisten-Fortschritt hochgerechnet
-   (gebucht ÷ erledigter Anteil). Tempo: auf der Aufgabe gebuchte Stunden je Arbeitstag der letzten
-   4 Wochen; ohne eigene Buchungen der Anteil der zuständigen Person (⌀ Stunden je Arbeitstag ÷ ihre
-   offenen Aufgaben). Ergebnis in Arbeitstagen → voraussichtliches Datum, verglichen mit der Fälligkeit. */
+/* 3b · Fertigstellungsprognose der Aufgaben (Terminplanung siehe fcSchedule) */
 function fcAddWorkdays(iso, n) { let d = iso, k = 0; if (n <= 0) return iso; while (k < n) { d = ttShiftIso(d, 1); if (ttIsWorkDay(d)) k++; } return d; }
 function hwDataFcTaskFinish(c) {
-    const today = ttTodayIso(); const since = ttShiftIso(today, -FC_BASIS_DAYS);
-    const wdBasis = Math.max(1, fcWorkdays(ttShiftIso(since, 1), today));
-    const recent = (appData.timeLogs || []).filter(l => l && l.date > since && l.date <= today);
-    const hByTask = {}, hByUser = {};
-    recent.forEach(l => { const h = parseFloat(l.hours) || 0; hByTask[l.taskId] = (hByTask[l.taskId] || 0) + h; const tk = (appData.tasks || []).find(x => x.id === l.taskId); const u = (tk && tk.assigneeId) || l.userId || ''; if (u) hByUser[u] = (hByUser[u] || 0) + h; });
-    const open = fcOpenTasks(c);
-    const openByUser = {}; fcOpenTasks({}).forEach(tk => { if (tk.assigneeId) openByUser[tk.assigneeId] = (openByUser[tk.assigneeId] || 0) + 1; });
+    const today = ttTodayIso();
+    const plan = fcSchedule();
     const items = []; let noBasis = 0;
-    open.forEach(tk => {
-        const tracked = getTaskTrackedHours(tk);
-        let rem = fcRemaining(tk), how = '';
-        if (rem !== null) how = hwFmt(rem, 'h') + ' ' + _t('hw_fc_rest');
-        /* Keine Schätzung oder Schätzung bereits ausgeschöpft → aus dem Checklisten-Fortschritt hochrechnen */
-        if (rem === null || rem <= 0.01) {
-            const cl = tk.checklist || []; const dn = cl.filter(x => x.done).length;
-            if (cl.length && dn > 0 && dn < cl.length && tracked > 0) { const r2 = tracked / (dn / cl.length) - tracked; how = '≈ ' + hwFmt(r2, 'h') + ' ' + _t('hw_fc_rest') + ' (' + dn + '/' + cl.length + ')' + (rem !== null ? ' · ' + _t('hw_fc_est_reached') : ''); rem = r2; }
-        }
-        if (rem === null) { noBasis++; return; }
-        let rate = (hByTask[tk.id] || 0) / wdBasis;
-        if (!(rate > 0.01) && tk.assigneeId && hByUser[tk.assigneeId]) rate = hByUser[tk.assigneeId] / wdBasis / Math.max(1, openByUser[tk.assigneeId] || 1);
-        let wdays;
-        if (rem <= 0.01) wdays = 0;
-        else if (rate > 0.01) wdays = Math.ceil(rem / rate);
-        else { noBasis++; return; }
-        const eta = wdays === 0 ? today : fcAddWorkdays(today, wdays);
-        const due = tk.dueDate ? String(tk.dueDate).slice(0, 10) : '';
-        const late = due ? fcDaysBetween(due, eta) : null;
-        const color = late === null ? '#64748B' : late > 0 ? 'var(--danger)' : late > -3 ? 'var(--warning)' : 'var(--success)';
-        items.push({ key: tk.id, label: tk.projectName || _t('unnamed'), value: Math.max(0, fcDaysBetween(today, eta)), color, late,
-            detail: _t('hw_fc_eta') + ' ' + ttFmtDate(eta) + (due ? ' · ' + _t('hw_fc_due') + ' ' + ttFmtDate(due) + (late > 0 ? ' (+' + late + ' ' + _t('hw_u_days') + ')' : '') : '') + ' · ' + how + (rem <= 0.01 && how.indexOf(_t('hw_fc_est_reached')) < 0 ? ' · ' + _t('hw_fc_est_reached') : '') });
+    fcOpenTasks(c).forEach(tk => {
+        const p = plan[tk.id];
+        if (!p || p.noBasis || !p.eta) { noBasis++; return; }
+        const late = p.due ? fcDaysBetween(p.due, p.eta) : null;
+        items.push({ key: tk.id, label: tk.projectName || _t('unnamed'), value: Math.max(0, fcDaysBetween(today, p.eta)), color: fcLateColor(late), late,
+            detail: fcEtaDetail(p.eta, p.due, late, p.how + ' · ' + hwFmt(p.cap, 'h') + ' / ' + _t('hw_fc_workday')) });
     });
     /* Verspätete zuerst (stärkste Verspätung oben), dann nach Restdauer */
     items.sort((a, b) => ((b.late > 0 ? b.late : -1e9) - (a.late > 0 ? a.late : -1e9)) || (b.value - a.value));
     const lateN = items.filter(i => i.late > 0).length;
     const ds = hwFinishCat(items, c, { unit: 'd', keepOrder: true, plainLabels: true, noOthers: true, nonAdditive: true, valueLabel: _t('hw_fc_days_left') });
     const lim = parseInt(c.limit, 10) || 0; if (lim > 0 && ds.items.length > lim) ds.items = ds.items.slice(0, lim);
-    ds.sub = (lateN ? _tf('hw_fc_late_n', { n: lateN }) : _tf('hw_tasks_n', { n: items.length })) + ' · ' + fcBasisNote();
+    ds.sub = (lateN ? _tf('hw_fc_late_n', { n: lateN }) : _tf('hw_tasks_n', { n: items.length })) + ' · ' + _t('hw_fc_basis_cap');
     if (noBasis) ds.foot = '<i class="fas fa-circle-info"></i> ' + _tf('hw_fc_task_nobasis_n', { n: noBasis });
     ds.kpi = { value: lateN, unit: 'n', label: _t('hw_fc_late_label'), detail: _tf('hw_tasks_n', { n: items.length }), tone: lateN ? 'neg' : 'pos' };
     return ds;

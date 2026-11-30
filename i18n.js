@@ -1,6 +1,8 @@
 // --- 1. STATE, DATA MODEL & TRANSLATION ---
 const i18n = {
     de: {
+        hw_fc_basis_cap: "Basis: Kapazität je Person",
+        hw_fc_unplanned_n: "{n} ohne Aufwand",
         hw_w_fc_finish_t: "Fertigstellung Aufgaben",
         hw_d_fc_finish_t: "Voraussichtliches Fertigstellungsdatum je offener Aufgabe aus Restaufwand (Schätzung oder Checklisten-Fortschritt) und Arbeitstempo der letzten 4 Wochen – verspätete zuerst.",
         hw_fc_task_nobasis_n: "{n} Aufgaben ohne Prognose (keine Schätzung bzw. noch keine Buchungen)",
@@ -244,6 +246,8 @@ const i18n = {
         wf_act_send_email: "Sende E-Mail mit Infos..."
     },
     en: {
+        hw_fc_basis_cap: "Based on capacity per person",
+        hw_fc_unplanned_n: "{n} without effort",
         hw_w_fc_finish_t: "Task completion forecast",
         hw_d_fc_finish_t: "Expected completion date per open task from remaining effort (estimate or checklist progress) and the pace of the last 4 weeks – late ones first.",
         hw_fc_task_nobasis_n: "{n} tasks without forecast (no estimate or no bookings yet)",
@@ -489,6 +493,8 @@ const i18n = {
         wf_act_set_stat: "Set Status to...", wf_act_set_prio: "Set Priority to...", wf_act_set_ass: "Assign User...", wf_act_set_buck: "Move to Bucket...", wf_act_set_sh: "Assign Stakeholder...", wf_act_add_note: "Add Note...", wf_act_notif_bell: "Create Notification (Bell)...", wf_act_notif_toast: "Create Notification (Toast)...", wf_act_notif_modal: "Create Notification (Modal)...", wf_act_notif_push: "Create Notification (Push)...", wf_act_set_due_rel: "Shift Due Date by X Days", wf_act_set_start_tdy: "Set Start Date to Today", wf_act_clear_due: "Remove Due Date", wf_act_add_est: "Increase Estimated Time by X Hrs", wf_act_set_est: "Set Estimated Time to X Hrs", wf_hours: "Hours", wf_days_from_now: "Days from today", wf_no_val_needed: "(No value needed)", wf_act_send_email: "Send Email with info..."
     },
     fr: {
+        hw_fc_basis_cap: "Base : capacité par personne",
+        hw_fc_unplanned_n: "{n} sans effort",
         hw_w_fc_finish_t: "Achèvement des tâches",
         hw_d_fc_finish_t: "Date d'achèvement prévue par tâche ouverte selon l'effort restant (estimation ou progression de la checklist) et le rythme des 4 dernières semaines – retards en premier.",
         hw_fc_task_nobasis_n: "{n} tâches sans prévision (pas d'estimation ou pas encore de saisies)",
