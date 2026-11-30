@@ -6850,16 +6850,20 @@ function buildBarCurveChartHtml(valueByDate, titleAttr, opts) {
        bei mehreren gleicher Art mit Zähler; Tooltip listet alle Einträge des Tages. */
     let evRow = '';
     if (Object.keys(evMap).length) {
-        let rows = 1;
+        /* Icons dürfen sich nicht überdecken: jedes Icon kommt in die erste Zeile, in der es Abstand
+           zum vorherigen Icon hat (bei vielen Buchungstagen liegen die Tage sehr eng beieinander). */
+        const minGap = 19 / Math.max(200, (opts && opts.pxWidth) || 640) * 100;   /* Icon 16 px + Abstand, in % */
+        const lanes = [];
         dates.forEach((d, i) => {
             const evs = evMap[d]; if (!evs || !evs.length) return;
-            const kinds = actDayKinds(evs); rows = Math.max(rows, kinds.length);
-            const tip = ttFmtDate(d) + '\n' + evs.map(x => (x.time ? x.time + '  ' : '') + x.text).join('\n');
-            kinds.forEach((k, r) => {
-                evRow += `<span class="bc-ev bc-ev-${k.type}" style="left:${((i + 0.5) * slotW).toFixed(2)}%; top:${r * 20}px" title="${ttEsc(tip)}">${k.more ? `<b>+${k.more}</b>` : `<i class="fas ${k.icon}"></i>`}${k.n > 1 ? `<sup>${k.n}</sup>` : ''}</span>`;
+            const x = (i + 0.5) * slotW;
+            const tip = ttFmtDate(d) + '\n' + evs.map(e => (e.time ? e.time + '  ' : '') + e.text).join('\n');
+            actDayKinds(evs).forEach(k => {
+                let r = lanes.findIndex(lx => x - lx >= minGap); if (r < 0) { r = lanes.length; lanes.push(x); } else lanes[r] = x;
+                evRow += `<span class="bc-ev bc-ev-${k.type}" style="left:${x.toFixed(2)}%; top:${r * 20}px" title="${ttEsc(tip)}">${k.more ? `<b>+${k.more}</b>` : `<i class="fas ${k.icon}"></i>`}${k.n > 1 ? `<sup>${k.n}</sup>` : ''}</span>`;
             });
         });
-        evRow = `<div class="bc-evs" style="height:${rows * 20}px">${evRow}</div>`;
+        evRow = `<div class="bc-evs" style="height:${Math.max(1, lanes.length) * 20}px">${evRow}</div>`;
     }
     return `<div style="margin-top:5px; margin-bottom:10px;">
         <div style="height:40px; width:100%; position:relative; overflow:hidden; border-bottom:1px solid var(--border-color); color:var(--text-muted);" title="${titleAttr || ''}"><svg viewBox="0 0 100 40" preserveAspectRatio="none" style="width:100%; height:100%;">${bandsD}${barsD}<path d="${pathD}" fill="none" stroke="#cca300" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
@@ -7062,11 +7066,20 @@ async function taskActivityChartImage(task) {
     const colOf = (type) => ACT_EXPORT_COLORS[type] || accent;
     const dates = Array.from(new Set([...Object.keys(D.agg), ...Object.keys(D.evMap)])).sort();
     const N = dates.length;
-    const kindsByDate = {}; let evRows = 0;
-    dates.forEach(d => { if (D.evMap[d] && D.evMap[d].length) { kindsByDate[d] = actDayKinds(D.evMap[d]); evRows = Math.max(evRows, kindsByDate[d].length); } });
-    const ROW = 32;
-    const W = 1000, PAD = 4, chartH = 120, evH = evRows ? evRows * ROW + 6 : 0, wkH = 44, rangeH = 24;
+    const ROW = 32, R = 13;
+    const W = 1000, PAD = 4, chartH = 120, wkH = 44, rangeH = 24;
     const plotW = W - PAD * 2, slot = plotW / N;
+    /* Icons ohne Überdeckung anordnen: jedes Icon in die erste Zeile mit genug Abstand zum vorherigen */
+    const evItems = [], lanes = [];
+    dates.forEach((d, i) => {
+        const evs = D.evMap[d]; if (!evs || !evs.length) return;
+        const cx = PAD + (i + 0.5) * slot;
+        actDayKinds(evs).forEach(k => {
+            let r = lanes.findIndex(lx => cx - lx >= 2 * R + 4); if (r < 0) { r = lanes.length; lanes.push(cx); } else lanes[r] = cx;
+            evItems.push({ cx, r, k });
+        });
+    });
+    const evH = lanes.length ? lanes.length * ROW + 6 : 0;
     /* Legende vorab messen (Zeilenumbruch) */
     const cnv0 = document.createElement('canvas').getContext('2d');
     const cnt = {}; D.evs.forEach(ev => { cnt[ev.type] = (cnt[ev.type] || 0) + 1; });
@@ -7131,11 +7144,8 @@ async function taskActivityChartImage(task) {
     };
     /* Aktivitäten-Zeile */
     if (evH) {
-        const R = 13;
-        dates.forEach((d, i) => {
-            const kinds = kindsByDate[d]; if (!kinds) return;
-            const cx = PAD + (i + 0.5) * slot;
-            kinds.forEach((k, r) => {
+        evItems.forEach(({ cx, r, k }) => {
+            {
                 const cy = chartH + 6 + R + r * ROW;
                 c.fillStyle = '#ffffff'; c.strokeStyle = BORDER; c.lineWidth = 1.5; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.fill(); c.stroke();
                 if (k.more) { c.fillStyle = MUTED; c.font = `bold 11px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('+' + k.more, cx, cy + 0.5); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; }
@@ -7144,7 +7154,7 @@ async function taskActivityChartImage(task) {
                     const bx = cx + R - 2, by = cy - R + 3; c.fillStyle = INK; c.beginPath(); c.arc(bx, by, 8, 0, Math.PI * 2); c.fill();
                     c.fillStyle = '#fff'; c.font = `bold 11px ${FONT}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(k.n), bx, by + 0.5); c.textAlign = 'left'; c.textBaseline = 'alphabetic';
                 }
-            });
+            }
         });
     }
     /* Wochen-Beschriftung */
@@ -7176,7 +7186,8 @@ function renderTaskActivityChart(taskId) {
     const box = document.getElementById('t_activity_chart'); if (!box) return;
     const task = taskId ? (appData.tasks || []).find(x => x.id === taskId) : null;
     const { logs, agg, total, evs, evMap } = taskActivityData(task);
-    const chart = (logs.length || evs.length) ? buildBarCurveChartHtml(agg, t('activity_chart_title'), { weeks: true, events: evMap }) : '';
+    const pxWidth = ((box.parentElement && box.parentElement.clientWidth) || 664) - 26;
+    const chart = (logs.length || evs.length) ? buildBarCurveChartHtml(agg, t('activity_chart_title'), { weeks: true, events: evMap, pxWidth }) : '';
     if (!chart) { box.hidden = true; box.innerHTML = ''; return; }
     /* Legende: nur Arten, die vorkommen, mit Anzahl; gebuchte Zeit als Balken-Muster */
     const cnt = {}; evs.forEach(ev => { cnt[ev.type] = (cnt[ev.type] || 0) + 1; });
