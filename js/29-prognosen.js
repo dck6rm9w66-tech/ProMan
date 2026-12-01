@@ -105,8 +105,8 @@ function hwDataFcSaldo(c) {
    und eine Aufgabe, an der zuletzt kaum gearbeitet wurde, bekam ein winziges Tempo → riesige
    Restdauer (Restaufwand ÷ fast 0). Dazu wurde der Checklisten-Hochrechnungswert mit diesem
    kleinen Tempo kombiniert.
-   Jetzt: Jede Person hat eine Tageskapazität (⌀ ihrer gebuchten Stunden je Arbeitstag der letzten
-   20 Arbeitstage, sonst das Tagessoll) und arbeitet ihre offenen Aufgaben nacheinander in
+   Jetzt: Jede Person hat eine Tageskapazität (ihre Auslastung der letzten 20 Arbeitstage – gebuchte
+   Stunden im Verhältnis zur anwesenden Soll-Zeit – mal Tagessoll, sonst das Tagessoll) und arbeitet ihre offenen Aufgaben nacheinander in
    Fälligkeitsreihenfolge ab – Tag für Tag, abzüglich geplanter Abwesenheiten, frühestens ab dem
    Startdatum. Die Fertigstellung einer Aufgabe ist der Tag, an dem ihr Restaufwand aufgebraucht
    ist; ein Stack ist fertig, wenn seine letzte Aufgabe fertig ist. */
@@ -115,13 +115,30 @@ function fcSchedule() {
     /* Tageskapazität je Person aus den eigenen Buchungen der letzten 20 Arbeitstage */
     const days20 = []; for (let d = ttShiftIso(today, -1), g = 0; days20.length < 20 && g < 70; d = ttShiftIso(d, -1), g++) if (ttIsWorkDay(d)) days20.push(d);
     const first = days20.length ? days20[days20.length - 1] : today;
-    const bookedBy = {}, todayBy = {};
+    /* Nur Buchungen mit eingetragener Person: Wer Zeit auf fremde Aufgaben bucht, soll dadurch
+       weder sich selbst Kapazität verlieren noch der zuständigen Person Kapazität zuschreiben */
+    const bookedBy = {}, todayBy = {}, firstLogBy = {}, logDaysBy = {};
     (appData.timeLogs || []).forEach(l => {
-        if (!l || !l.userId) return; const d = String(l.date || '').slice(0, 10); const h = parseFloat(l.hours) || 0;
-        if (d >= first && d < today) bookedBy[l.userId] = (bookedBy[l.userId] || 0) + h;
-        if (d === today) todayBy[l.userId] = (todayBy[l.userId] || 0) + h;
+        const u = l && l.userId; if (!u) return; const d = String(l.date || '').slice(0, 10); const h = parseFloat(l.hours) || 0;
+        if (!firstLogBy[u] || d < firstLogBy[u]) firstLogBy[u] = d;
+        if (d >= first && d < today) { bookedBy[u] = (bookedBy[u] || 0) + h; (logDaysBy[u] = logDaysBy[u] || new Set()).add(d); }
+        if (d === today) todayBy[u] = (todayBy[u] || 0) + h;
     });
-    const capOf = (u) => { const avg = u && bookedBy[u] ? bookedBy[u] / Math.max(1, days20.length) : 0; return avg >= 0.5 ? Math.min(avg, tgt * 1.25) : tgt; };
+    /* Kapazität = Anteil des Solls, der zuletzt tatsächlich gebucht wurde (Auslastung) × Tagessoll.
+       Bezugsgrösse ist nur die anwesende Soll-Zeit: Abwesenheiten und Tage vor der ersten Buchung bzw.
+       vor „Prüfung ab" drücken die Kapazität nicht – künftige Abwesenheiten zieht die Planung ohnehin ab. */
+    const trackFrom = String((appData.settings || {}).timeTrackFrom || '').slice(0, 10);
+    const capOf = (u) => {
+        if (!u || !bookedBy[u]) return tgt;
+        let soll = 0, days = 0;
+        days20.forEach(d => { if (d < (firstLogBy[u] || d) || (trackFrom && d < trackFrom)) return; const s = fcCapacityOf(d); if (s > 0) { soll += s; days++; } });
+        if (days < 3 || soll <= 0) return tgt;   /* zu wenig Daten → Tagessoll */
+        /* Nur wer regelmässig bucht (an mind. der Hälfte der Anwesenheitstage), erfasst seine Arbeit
+           vollständig genug – sonst würde die Kapazität stark unterschätzt → Tagessoll */
+        if ((logDaysBy[u] ? logDaysBy[u].size : 0) < days * 0.5) return tgt;
+        const util = bookedBy[u] / soll;
+        return util * tgt >= 0.5 ? Math.min(util, 1.25) * tgt : tgt;
+    };
     /* Restaufwand je offener Aufgabe */
     const res = {}; const queues = {};
     fcOpenTasks({}).forEach(tk => {
@@ -132,10 +149,12 @@ function fcSchedule() {
             exhausted = rem !== null;
             const cl = tk.checklist || []; const dn = cl.filter(x => x.done).length;
             if (cl.length && dn < cl.length && (tracked > 0 || est > 0)) {
-                /* Checklisten-Fortschritt: offene Punkte × bisheriger Aufwand je erledigtem Punkt
-                   (ohne erledigte Punkte: Schätzung bzw. gebuchte Zeit gleichmässig auf alle Punkte) */
-                const perItem = dn > 0 && tracked > 0 ? tracked / dn : Math.max(est, tracked) / cl.length;
-                rem = perItem * (cl.length - dn);
+                /* Checklisten-Fortschritt: Mit Schätzung bekommen die offenen Punkte ihren Anteil der
+                   ursprünglichen Schätzung (eine Überschreitung bei erledigten Punkten wird nicht auf den
+                   Rest hochgerechnet – Punkte sind selten gleich gross). Ohne Schätzung: bisheriger Aufwand
+                   je erledigtem Punkt bzw. gebuchte Zeit gleichmässig auf alle Punkte. */
+                const perItem = est > 0 ? est / cl.length : (dn > 0 ? tracked / dn : tracked / cl.length);
+                rem = Math.max(0.5, perItem * (cl.length - dn));
                 how = '≈ ' + hwFmt(rem, 'h') + ' ' + _t('hw_fc_rest') + ' (' + dn + '/' + cl.length + ')';
             } else if (exhausted) {
                 rem = Math.max(0.5, est * 0.1);   /* Schätzung aufgebraucht, keine weitere Information: kleiner Rest */
@@ -321,7 +340,8 @@ function fcDeadlineRisk(c, planIn) {
     const cats = { ok: [], tight: [], risk: [], overdue: [], noest: [] };
     /* Direkt aus der Terminplanung (fcSchedule) abgeleitet, damit Termin-Risiko und Fertigstellungs-
        prognose immer übereinstimmen: Anteil der verfügbaren Arbeitstage bis zum Termin, der bis zur
-       voraussichtlichen Fertigstellung verbraucht wird – ≤ 70 % Im Plan, ≤ 100 % Knapp, darüber Gefährdet. */
+       voraussichtlichen Fertigstellung verbraucht wird – ≤ 70 % Im Plan, ≤ 100 % Knapp, darüber Gefährdet.
+       Das Zeitfenster beginnt heute bzw. am Startdatum, wenn die Aufgabe erst später beginnen darf. */
     const plan = planIn || fcSchedule();
     fcOpenTasks(c).forEach(tk => {
         const due = String(tk.dueDate || '').slice(0, 10); if (!due) return;
@@ -329,7 +349,9 @@ function fcDeadlineRisk(c, planIn) {
         const p = plan[tk.id];
         if (!p || p.noBasis || !p.eta) { cats.noest.push(tk); return; }
         if (p.eta > due) { cats.risk.push(tk); return; }
-        const avail = Math.max(1, fcWorkdays(today, due)), used = Math.max(1, fcWorkdays(today, p.eta));
+        /* Zeitfenster ab heute bzw. ab dem Startdatum, falls die Aufgabe erst später beginnt */
+        const st = String(tk.startDate || '').slice(0, 10); const from = st && st > today && st <= due ? st : today;
+        const avail = Math.max(1, fcWorkdays(from, due)), used = Math.max(1, fcWorkdays(from, p.eta));
         cats[used / avail <= 0.7 ? 'ok' : 'tight'].push(tk);
     });
     const map = {}; Object.keys(cats).forEach(k => cats[k].forEach(tk => { map[tk.id] = k; }));
