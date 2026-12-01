@@ -43,7 +43,7 @@ function setUiMode(m, opts = {}) {
     if (!UI_MODES.includes(m)) return;
     appData.settings.uiMode = m;
     if (m === 'basic' && typeof activeFilters !== 'undefined') {
-        activeFilters.users = []; activeFilters.stack = [];
+        activeFilters.users = []; activeFilters.stack = []; activeFilters.risk = [];
         appData.settings.globalHidePaused = false;   /* „Pausiert" gibt es in Basic nicht als Option */
         try { initFilters(); renderFilterChips(); } catch (e) {}
     }

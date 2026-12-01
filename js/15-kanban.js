@@ -197,10 +197,11 @@ function createTaskCard(task) {
             <div class="wk-card-foot">
                 <div class="wk-card-foot-l">
                     <span class="badge ${task.priority}" data-ui-min="medium">${prioLabels[task.priority]}</span>
-                    ${clInfo}${filesInfo}${dueInfo}${riskInfo}
+                    ${clInfo}${filesInfo}${dueInfo}
                 </div>
                 <div class="wk-card-foot-r" data-ui-min="medium">${avatarHtml}</div>
             </div>
+            ${riskInfo ? `<div class="wk-card-risk" data-ui-min="medium">${riskInfo}</div>` : ''}
         </div>`;
     }
     return card;

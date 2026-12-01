@@ -306,6 +306,7 @@ function createTodayItemCard(it) {
             <button class="secondary icon-btn wk-cp-complete" onclick="event.stopPropagation(); updateGlobalCl('task','${it.parent.id}',${_idx},'done',true); renderView();" title="${t('mark_done') || 'Abschließen'}"><i class="fas fa-check"></i></button>
         </div>`;
     }
+    const _riskChip = (() => { try { return riskChipHtml(it.kind === 'stack' ? riskOfStack(it.obj) : riskOfItem(it.obj, it.kind === 'milestone' ? 'stack' : 'task', it.parent)); } catch (e) { return ''; } })();
     card.innerHTML = `<div class="wk-card">
         <div class="wk-card-top">
             <div class="wk-card-tags">
@@ -316,8 +317,9 @@ function createTodayItemCard(it) {
         </div>
         <div class="task-title">${escapeHtml(name)}</div>
         <div class="wk-card-foot">
-            <div class="wk-card-foot-l"><span class="wk-c-due"><i class="far fa-calendar-alt"></i> ${dueStr}</span>${(() => { try { return riskChipHtml(it.kind === 'stack' ? riskOfStack(it.obj) : riskOfItem(it.obj, it.kind === 'milestone' ? 'stack' : 'task', it.parent)); } catch (e) { return ''; } })()}</div>
+            <div class="wk-card-foot-l"><span class="wk-c-due"><i class="far fa-calendar-alt"></i> ${dueStr}</span></div>
         </div>
+        ${_riskChip ? `<div class="wk-card-risk" data-ui-min="medium">${_riskChip}</div>` : ''}
     </div>`;
     return card;
 }

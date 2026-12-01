@@ -86,3 +86,7 @@
 .wk-risk-nums button b{color:#EDEFEB}
 .rk-wrap{padding-top:14px}
 .rk-wrap .rk-body{max-height:58vh}
+
+/* Termin-Risiko in Kacheln: eigene Zeile unten links */
+.wk-card-risk{display:flex;justify-content:flex-start;margin-top:8px}
+.wk-card-risk .wk-c-risk{margin:0}

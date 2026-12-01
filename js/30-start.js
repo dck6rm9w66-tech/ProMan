@@ -140,7 +140,7 @@ let notesListScrollPos = 0;
 let activeNoteId = null; 
 let mobileNotesDetailActive = false;
 
-let activeFilters = { stack: [], sh: [], bucket: [], status: [], users: [] };
+let activeFilters = { stack: [], sh: [], bucket: [], status: [], users: [], risk: [] };
 
 let scheduleMode = 'week'; 
 let scheduleCurrentDate = new Date();

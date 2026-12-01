@@ -1,6 +1,8 @@
 // ProMan · Übersetzungen (de / en / fr) und Übersetzungs-Helfer
 const i18n = {
     de: {
+        btn_risk: "Termin-Risiko",
+        chip_risk: "Termin-Risiko:",
         hw_v_list: "Liste",
         rk_none: "Keine Aufgaben in dieser Stufe.",
         rk_show: "Aufgaben anzeigen",
@@ -253,6 +255,8 @@ const i18n = {
         wf_act_send_email: "Sende E-Mail mit Infos..."
     },
     en: {
+        btn_risk: "Deadline risk",
+        chip_risk: "Deadline risk:",
         hw_v_list: "List",
         rk_none: "No tasks in this category.",
         rk_show: "Show tasks",
@@ -507,6 +511,8 @@ const i18n = {
         wf_act_set_stat: "Set Status to...", wf_act_set_prio: "Set Priority to...", wf_act_set_ass: "Assign User...", wf_act_set_buck: "Move to Bucket...", wf_act_set_sh: "Assign Stakeholder...", wf_act_add_note: "Add Note...", wf_act_notif_bell: "Create Notification (Bell)...", wf_act_notif_toast: "Create Notification (Toast)...", wf_act_notif_modal: "Create Notification (Modal)...", wf_act_notif_push: "Create Notification (Push)...", wf_act_set_due_rel: "Shift Due Date by X Days", wf_act_set_start_tdy: "Set Start Date to Today", wf_act_clear_due: "Remove Due Date", wf_act_add_est: "Increase Estimated Time by X Hrs", wf_act_set_est: "Set Estimated Time to X Hrs", wf_hours: "Hours", wf_days_from_now: "Days from today", wf_no_val_needed: "(No value needed)", wf_act_send_email: "Send Email with info..."
     },
     fr: {
+        btn_risk: "Risque d’échéance",
+        chip_risk: "Risque d’échéance :",
         hw_v_list: "Liste",
         rk_none: "Aucune tâche dans cette catégorie.",
         rk_show: "Afficher les tâches",
@@ -1039,9 +1045,6 @@ Object.assign(i18n.de, {
     merge_choose_stack: "Bitte Stack wählen oder neu erstellen.",
     merge_done: "Aufgaben erfolgreich gruppiert.",
     milestone: "Meilenstein",
-    motion_full: "Flüssig (Standard)",
-    motion_off: "Aus",
-    motion_reduced: "Reduziert – nur Überblendungen",
     move: "Verschieben",
     ms_all: "Alle",
     ms_none: "Keine",
@@ -1227,8 +1230,6 @@ Object.assign(i18n.de, {
     set_install_hint: "Als App installiert zeigen Mitteilungen „ProMan“ und das App-Icon statt der Webadresse.",
     set_install_ios: "Mitteilungen auf dem iPhone/iPad: In Safari „Teilen“ → „Zum Home-Bildschirm“ wählen und ProMan von dort öffnen.",
     set_install_mac: "Tipp für Safari auf dem Mac: „Ablage“ → „Zum Dock hinzufügen“ – dann tragen Mitteilungen Name und Icon von ProMan.",
-    set_motion: "Animationen",
-    set_motion_desc: "Federnde Übergänge beim Ansichtswechsel, in Dialogen, Diagrammen und beim Verschieben von Karten.",
     set_target_h: "Soll-Stunden / Arbeitstag",
     set_timeacct: "Zeitkonto (Soll-Zeiten)",
     set_timeacct_desc: "Legt fest, wie viele Stunden pro Arbeitstag gebucht sein müssen. Auf dieser Basis erkennt die Zeiterfassung unvollständig gebuchte Tage.",
@@ -1717,9 +1718,6 @@ Object.assign(i18n.en, {
     merge_choose_stack: "Please choose a stack or create a new one.",
     merge_done: "Tasks grouped successfully.",
     milestone: "Milestone",
-    motion_full: "Smooth (default)",
-    motion_off: "Off",
-    motion_reduced: "Reduced – fades only",
     move: "Move",
     ms_all: "All",
     ms_none: "None",
@@ -1905,8 +1903,6 @@ Object.assign(i18n.en, {
     set_install_hint: "Installed as an app, notifications show “ProMan” and the app icon instead of the web address.",
     set_install_ios: "Notifications on iPhone/iPad: in Safari choose “Share” → “Add to Home Screen” and open ProMan from there.",
     set_install_mac: "Tip for Safari on Mac: “File” → “Add to Dock” – notifications then carry ProMan’s name and icon.",
-    set_motion: "Animations",
-    set_motion_desc: "Springy transitions when switching views, in dialogs, charts and when moving cards.",
     set_target_h: "Target hours / working day",
     set_timeacct: "Time account (target hours)",
     set_timeacct_desc: "Defines how many hours must be logged per working day. Time tracking uses this to detect incompletely logged days.",
@@ -2395,9 +2391,6 @@ Object.assign(i18n.fr, {
     merge_choose_stack: "Veuillez choisir une pile ou en créer une nouvelle.",
     merge_done: "Tâches regroupées avec succès.",
     milestone: "Jalon",
-    motion_full: "Fluide (par défaut)",
-    motion_off: "Désactivées",
-    motion_reduced: "Réduit – fondus uniquement",
     move: "Déplacer",
     ms_all: "Tous",
     ms_none: "Aucun",
@@ -2583,8 +2576,6 @@ Object.assign(i18n.fr, {
     set_install_hint: "Installée comme application, les notifications affichent « ProMan » et l’icône au lieu de l’adresse web.",
     set_install_ios: "Notifications sur iPhone/iPad : dans Safari, choisissez « Partager » → « Sur l’écran d’accueil » et ouvrez ProMan depuis là.",
     set_install_mac: "Astuce pour Safari sur Mac : « Fichier » → « Ajouter au Dock » – les notifications portent alors le nom et l’icône de ProMan.",
-    set_motion: "Animations",
-    set_motion_desc: "Transitions élastiques lors du changement de vue, dans les dialogues, les graphiques et lors du déplacement des cartes.",
     set_target_h: "Heures cibles / jour travaillé",
     set_timeacct: "Compte de temps (heures cibles)",
     set_timeacct_desc: "Définit combien d’heures doivent être saisies par jour travaillé. Le suivi du temps s’en sert pour repérer les jours incomplets.",

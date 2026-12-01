@@ -47,7 +47,7 @@ function renderList(c) {
     if(cols.priority) html += `<th onclick="toggleSort('priority')">${_t('col_prio_short')} ${getSortIcon('priority')}</th>`;
     if(cols.startDate) html += `<th onclick="toggleSort('startDate')">${t('start_date')} ${getSortIcon('startDate')}</th>`;
     if(cols.dueDate) html += `<th onclick="toggleSort('dueDate')">${t('due_date')} ${getSortIcon('dueDate')}</th>`;
-    if(cols.risk) html += `<th>${_t('hw_w_fc_risk')}</th>`;
+    if(cols.risk) html += `<th onclick="toggleSort('risk')">${_t('hw_w_fc_risk')} ${getSortIcon('risk')}</th>`;
     if(cols.recurrence) html += `<th>${t('recurrence')}</th>`;
     if(cols.timeSpent) html += `<th width="150">${t('list_time')}</th>`;
     if(cols.progress) html += `<th width="150">${t('list_prog')}</th>`;
@@ -60,6 +60,7 @@ function renderList(c) {
     html += `</tr></thead><tbody>`;
     
     let filteredTasks = getFilteredTasks(); const stacks = getFilteredStacks();
+    if (listSort.key === 'risk') sortByRisk(stacks, riskOfStack);   /* Stacks ebenfalls nach ihrer Risikostufe */
     /* Abgeschlossene Aufgaben mit zukünftigen, offenen Checkpunkten trotz Filter aufnehmen */
     if(appData.settings.globalHideCompleted) {
         const _todayIso = ttTodayIso();

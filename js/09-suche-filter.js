@@ -138,12 +138,17 @@ function toggleMS(id, e) {
     if(!isOpen) el.classList.add('open'); 
 }
 
+/* Termin-Risiko-Stufen als Filteroptionen (gleiche Stufen, Farben und Icons wie im Widget) */
+function riskFilterItems() {
+    return FC_RISK_DEFS().map(d => ({ id: d[0], name: `<i class="fas ${d[3]}" style="color:${d[2]}; width:14px; text-align:center;"></i> ${d[1]}` }));
+}
+
 function buildMSHTML(filterKey, items, valField, nameField) {
     let h = `<div class="ms-actions"><span onclick="mssetAll('${filterKey}', true, event)">${_t('ms_all')}</span><span onclick="mssetAll('${filterKey}', false, event)">${_t('ms_none')}</span></div>`;
     items.forEach(i => {
         let val = valField ? i[valField] : i; let name = nameField ? i[nameField] : i;
         if (filterKey === 'status') { const _so = (appData.statuses || []).find(x => x.id === val); if (_so) name = statusTitle(_so); }
-        const checked = activeFilters[filterKey].includes(val) ? 'checked' : '';
+        const checked = (activeFilters[filterKey] || []).includes(val) ? 'checked' : '';
         h += `<label class="ms-option" onclick="event.stopPropagation()"><input type="checkbox" value="${val}" ${checked} onchange="msToggleItem('${filterKey}', this.value, this.checked)"> ${name}</label>`;
     });
     return h;
@@ -163,12 +168,13 @@ function initFilters() {
         <div class="ms-wrapper"><div class="ms-btn" id="btn_ms_sh" onclick="toggleMS('ms_sh', event)"><span data-i18n="btn_sh">${t('btn_sh')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_sh">${buildMSHTML('sh', appData.stakeholders, 'id', 'name')}</div></div>
         <div class="ms-wrapper"><div class="ms-btn" id="btn_ms_bucket" onclick="toggleMS('ms_bucket', event)"><span data-i18n="btn_buckets">${t('btn_buckets')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_bucket">${buildMSHTML('bucket', appData.buckets, null, null)}</div></div>
         <div class="ms-wrapper"><div class="ms-btn" id="btn_ms_status" onclick="toggleMS('ms_status', event)"><span data-i18n="btn_status">${t('btn_status')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_status">${buildMSHTML('status', appData.statuses, 'id', 'title')}</div></div>
+        <div class="ms-wrapper" data-ui-min="medium"><div class="ms-btn" id="btn_ms_risk" onclick="toggleMS('ms_risk', event)"><span data-i18n="btn_risk">${t('btn_risk')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_risk">${buildMSHTML('risk', riskFilterItems(), 'id', 'name')}</div></div>
     `;
 
     document.getElementById('desktopFilterContent').innerHTML = baseHtml;
     if(document.getElementById('mobileFilterContainer')) { document.getElementById('mobileFilterContainer').innerHTML = baseHtml.replace(/_gen/g, '_mobile_gen'); }
     
-    ['users', 'stack', 'sh', 'bucket', 'status'].forEach(key => {
+    ['users', 'stack', 'sh', 'bucket', 'status', 'risk'].forEach(key => {
         document.querySelectorAll(`#btn_ms_${key}`).forEach(btn => {
             if (activeFilters[key] && activeFilters[key].length > 0) btn.classList.add('active-filter'); else btn.classList.remove('active-filter');
         });
@@ -179,7 +185,7 @@ function initFilters() {
 function syncMobileFilterMenu() { if(document.getElementById('mobileFilterContainer') && document.getElementById('mobileFilterContainer').innerHTML !== '') { initFilters(); } }
 
 function updateFilterBadge() {
-    const totalFilters = activeFilters.users.length + activeFilters.stack.length + activeFilters.sh.length + activeFilters.bucket.length + activeFilters.status.length;
+    const totalFilters = activeFilters.users.length + activeFilters.stack.length + activeFilters.sh.length + activeFilters.bucket.length + activeFilters.status.length + (activeFilters.risk || []).length;
     const _anyFilter = (totalFilters > 0 || appData.settings.globalHideCompleted || appData.settings.globalHidePaused);
     const _fbtn = document.getElementById('mainFilterDropdown'); if(_fbtn) _fbtn.classList.toggle('has-active-filter', _anyFilter);
     const _fdot = document.getElementById('filterActiveDot'); if(_fdot) _fdot.style.display = _anyFilter ? 'block' : 'none';
@@ -195,9 +201,11 @@ function mssetAll(filterKey, checkAll, e) {
     if(filterKey==='sh') items = appData.stakeholders.map(x=>x.id);
     if(filterKey==='bucket') items = appData.buckets; 
     if(filterKey==='status') items = appData.statuses.map(x=>x.id);
+    if(filterKey==='risk') items = FC_RISK_DEFS().map(d => d[0]);
     activeFilters[filterKey] = checkAll ? items : []; saveToLocal(); initFilters(); 
 }
 function msToggleItem(filterKey, val, isChecked) {
+    if(!activeFilters[filterKey]) activeFilters[filterKey] = [];
     if(isChecked && !activeFilters[filterKey].includes(val)) activeFilters[filterKey].push(val);
     else if(!isChecked) activeFilters[filterKey] = activeFilters[filterKey].filter(v => v !== val);
     saveToLocal(); initFilters();
@@ -214,6 +222,7 @@ function renderFilterChips() {
     activeFilters.status.forEach(v => { 
         { const o = appData.statuses.find(x=>x.id===v); if(o) html+=`<div class="chip">${_t('chip_status')} ${statusTitle(o)} <i class="fas fa-times" onclick="removeFilter('status', '${v}')"></i></div>`; }
     });
+    (activeFilters.risk || []).forEach(v => { const d = FC_RISK_DEFS().find(x => x[0] === v); if(d) html+=`<div class="chip" data-ui-min="medium">${_t('chip_risk')} ${d[1]} <i class="fas fa-times" onclick="removeFilter('risk', '${v}')"></i></div>`; });
     container.innerHTML = html;
     updateFilterBadge();
 }
@@ -233,6 +242,7 @@ function getFilteredTasks() {
             let match = activeFilters.status.includes(t_obj.status);
             if (!match) return false;
         }
+        if(activeFilters.risk && activeFilters.risk.length > 0 && !activeFilters.risk.includes(riskOfTask(t_obj))) return false;
 
         return true;
     });
@@ -264,6 +274,15 @@ function getFilteredStacks() {
             /* Nur „Pausiert" gewählt → auch bei Stacks nur pausierte zeigen */
             const wantsPaused = activeFilters.status.includes(PAUSED_STATUS_ID);
             if (wantsPaused && activeFilters.status.length === 1 && s.status !== 'paused') return false;
+        }
+        /* Termin-Risiko: Stack bleibt sichtbar, wenn er selbst, eine seiner Aufgaben oder ein Milestone
+           die gewählte Stufe hat – sonst verschwänden passende Aufgaben in Liste und Gantt mit ihm */
+        if(activeFilters.risk && activeFilters.risk.length > 0) {
+            const rf = activeFilters.risk;
+            const hit = rf.includes(riskOfStack(s))
+                || appData.tasks.some(tk => tk.projectStackId === s.id && rf.includes(riskOfTask(tk)))
+                || (s.checklist || []).some(ms => rf.includes(riskOfItem(ms, 'stack', s)));
+            if (!hit) return false;
         }
 
         return true; 
@@ -301,5 +320,18 @@ function getSortButtonsHTML(currentKey, jsVarName) {
 
 // LIST
 function toggleSort(key) { if(listSort.key === key) listSort.desc = !listSort.desc; else { listSort.key = key; listSort.desc = false; } renderView(); }
-function sortArray(arr) { return arr.sort((a,b) => { let vA = a[listSort.key] || ''; let vB = b[listSort.key] || ''; if(typeof vA === 'string') vA = vA.toLowerCase(); if(typeof vB === 'string') vB = vB.toLowerCase(); if(vA < vB) return listSort.desc ? 1 : -1; if(vA > vB) return listSort.desc ? -1 : 1; return 0; }); }
+/* Termin-Risiko: kritischste Stufe zuerst; ohne Risiko (kein Termin / abgeschlossen) immer am Ende,
+   gleiche Stufe nach Fälligkeit */
+const RISK_SORT_RANK = { overdue: 0, risk: 1, tight: 2, ok: 3, noest: 4 };
+function sortByRisk(arr, riskOf = riskOfTask) {
+    const rank = (tk) => { const r = riskOf(tk); return r && r in RISK_SORT_RANK ? RISK_SORT_RANK[r] : null; };
+    return arr.sort((a, b) => {
+        const rA = rank(a), rB = rank(b);
+        if (rA === null || rB === null) return rA === rB ? 0 : (rA === null ? 1 : -1);
+        if (rA !== rB) return listSort.desc ? rB - rA : rA - rB;
+        const dA = a.dueDate || '', dB = b.dueDate || '';
+        return dA < dB ? -1 : dA > dB ? 1 : 0;
+    });
+}
+function sortArray(arr) { if (listSort.key === 'risk') return sortByRisk(arr); return arr.sort((a,b) => { let vA = a[listSort.key] || ''; let vB = b[listSort.key] || ''; if(typeof vA === 'string') vA = vA.toLowerCase(); if(typeof vB === 'string') vB = vB.toLowerCase(); if(vA < vB) return listSort.desc ? 1 : -1; if(vA > vB) return listSort.desc ? -1 : 1; return 0; }); }
 function getSortIcon(key) { return listSort.key === key ? (listSort.desc ? '<i class="fas fa-sort-down"></i>' : '<i class="fas fa-sort-up"></i>') : '<i class="fas fa-sort" style="color:var(--border-color)"></i>'; }

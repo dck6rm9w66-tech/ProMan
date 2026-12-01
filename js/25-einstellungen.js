@@ -94,7 +94,6 @@ function openSettings() {
     renderLogoPreview();
     document.getElementById('set_attachment_folder').value = appData.settings.attachmentFolder || 'C:\\ProMan_Dateien\\';
     document.getElementById('set_language').value = appData.settings.language || 'de';
-    { const _sm = document.getElementById('set_motion'); if (_sm) _sm.value = appData.settings.motion || 'full'; }
 
     const _ch = appData.settings.notificationChannels || {};
     ['overdue','dueToday','reminder1','reminder2','system'].forEach(ev => {

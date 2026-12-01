@@ -543,10 +543,3 @@ const PM = (function () {
 
     return { run, flipChildren, charts, level, applyRootClass, engine: () => getM() ? 'motion' : 'waapi' };
 })();
-
-/* Einstellung „Animationen" */
-function pmSetLevel(v) {
-    appData.settings.motion = (v === 'reduced' || v === 'off') ? v : 'full';
-    saveToLocal(true);
-    PM.applyRootClass();
-}
