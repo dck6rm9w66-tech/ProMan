@@ -110,6 +110,40 @@ function hwDataFcSaldo(c) {
    Fälligkeitsreihenfolge ab – Tag für Tag, abzüglich geplanter Abwesenheiten, frühestens ab dem
    Startdatum. Die Fertigstellung einer Aufgabe ist der Tag, an dem ihr Restaufwand aufgebraucht
    ist; ein Stack ist fertig, wenn seine letzte Aufgabe fertig ist. */
+/* ---- Arbeitszeit-Zeitachse für die Terminplanung ----
+   Ein Arbeitstag läuft von Arbeitsbeginn bis Arbeitsende (Einstellungen), ohne Pause. Zeitpunkte sind
+   [Datum, Minute]; Termine ohne Uhrzeit: Start = Arbeitsbeginn, Fälligkeit = Arbeitsende. */
+function fcWorkWindow() {
+    const st = appData.settings || {}; const tgt = ttTargetHours() || 8;
+    let s = wtHM(st.workDayStart || '08:00'), e = wtHM(st.workDayEnd || '17:00');
+    if (isNaN(s) || isNaN(e) || e <= s) { s = 480; e = s + Math.round(tgt * 60); }
+    const br = wtBreakWindow(st);
+    const segs = br && br.s < e && br.e > s ? [[s, Math.max(s, br.s)], [Math.min(e, br.e), e]].filter(x => x[1] > x[0]) : [[s, e]];
+    /* Pause nur als Länge (ohne Uhrzeit): gleichmässig über den Tag verteilt */
+    const span = segs.reduce((a, x) => a + x[1] - x[0], 0);
+    const brLen = br ? 0 : Math.min(span, wtBreakMinutes(st));
+    return { s, e, segs, f: span > 0 ? (span - brLen) / span : 1 };
+}
+/* Arbeitsminuten zwischen zwei Uhrzeiten desselben Tages */
+function fcWorkMin(W, a, b) { let m = 0; W.segs.forEach(([x, y]) => { m += Math.max(0, Math.min(b, y) - Math.max(a, x)); }); return m * W.f; }
+/* Uhrzeit, zu der ab `a` genau `need` Arbeitsminuten geleistet sind (höchstens Arbeitsende) */
+function fcWallAfter(W, a, need) {
+    for (const [x, y] of W.segs) {
+        if (y <= a) continue; const from = Math.max(a, x); const avail = (y - from) * W.f;
+        if (need <= avail + 1e-9) return from + need / W.f;
+        need -= avail;
+    }
+    return W.e;
+}
+/* Datum + optionale Uhrzeit → [iso, Minute] */
+function fcInstant(str, W, isDue) {
+    const s = String(str || ''); const d = s.slice(0, 10); if (!d) return null;
+    const m = /T(\d{1,2}):(\d{2})/.exec(s);
+    return [d, m ? (+m[1]) * 60 + (+m[2]) : (isDue ? W.e : W.s)];
+}
+const fcBefore = (a, b) => a[0] < b[0] || (a[0] === b[0] && a[1] < b[1] - 1e-6);
+function fcNowMin() { const n = new Date(); return n.getHours() * 60 + n.getMinutes() + n.getSeconds() / 60; }
+
 function fcSchedule() {
     const today = ttTodayIso(); const tgt = ttTargetHours() || 8;
     /* Tageskapazität je Person aus den eigenen Buchungen der letzten 20 Arbeitstage */
@@ -139,6 +173,7 @@ function fcSchedule() {
         const util = bookedBy[u] / soll;
         return util * tgt >= 0.5 ? Math.min(util, 1.25) * tgt : tgt;
     };
+    const W = fcWorkWindow(); const nowMin = fcNowMin();
     /* Restaufwand je offener Aufgabe */
     const res = {}; const queues = {};
     fcOpenTasks({}).forEach(tk => {
@@ -164,28 +199,67 @@ function fcSchedule() {
         }
         if (rem === null) { res[tk.id] = { noBasis: true }; return; }
         const owner = tk.assigneeId || '_none';
-        (queues[owner] = queues[owner] || []).push({ tk, rem, left: rem, how, start: String(tk.startDate || '').slice(0, 10), due: String(tk.dueDate || '').slice(0, 10) });
+        (queues[owner] = queues[owner] || []).push({ tk, rem, left: rem, how, start: String(tk.startDate || '').slice(0, 10), due: String(tk.dueDate || '').slice(0, 10),
+            startAt: fcInstant(tk.startDate, W, false), dueAt: fcInstant(tk.dueDate, W, true), prio: ({ high: 0, medium: 1, low: 2 })[tk.priority] ?? 1 });
     });
-    /* Je Person nacheinander in Fälligkeitsreihenfolge abarbeiten (ohne Termin zuletzt) */
+    /* Je Person: alle offenen Aufgaben teilen sich ihre Kapazität und werden nacheinander abgearbeitet –
+       früheste Fälligkeit zuerst (gleicher Termin: höhere Priorität, dann früherer Start, dann kleinerer
+       Rest). Heute zählt nur die noch verbleibende Arbeitszeit ab jetzt, höchstens Tageskapazität minus
+       heute schon Gebuchtes. Ein späterer Start (auch mit Uhrzeit) wird abgewartet. */
     Object.keys(queues).forEach(owner => {
-        const q = queues[owner].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.start || '').localeCompare(b.start || ''));
+        const q = queues[owner].sort((a, b) => {
+            const da = a.dueAt || ['9999', 0], db = b.dueAt || ['9999', 0];
+            return (fcBefore(da, db) ? -1 : fcBefore(db, da) ? 1 : 0) || a.prio - b.prio || (a.start || '').localeCompare(b.start || '') || a.rem - b.rem;
+        });
         const cap = capOf(owner === '_none' ? '' : owner);
+        const tgtH = tgt; const bookedToday = todayBy[owner] || 0;
+        /* Produktive Stunden je Arbeitsstunde und Tagesbudget eines Tages */
+        const dayRate = (d) => { const info = ttDayInfo(d); const absF = info.target ? Math.max(0, 1 - (info.absHours || 0) / info.target) : 1; return { rate: (cap / tgtH) * absF, budget: cap * absF - (d === today ? bookedToday : 0) }; };
+        const rateCache = {}; const R = (d) => rateCache[d] || (rateCache[d] = dayRate(d));
+        /* produktive Kapazität zwischen zwei Zeitpunkten (gleiche Regeln wie die Planung) */
+        const prodBetween = (A, B) => {
+            if (!fcBefore(A, B)) return 0; let sum = 0, d = A[0], g = 0;
+            while (d <= B[0] && g++ < 800) {
+                if (ttIsWorkDay(d) && d >= today) {
+                    const r = R(d); let a = d === A[0] ? A[1] : W.s; if (d === today) a = Math.max(a, nowMin);
+                    const b = d === B[0] ? B[1] : W.e;
+                    if (b > a && r.rate > 0) sum += Math.min(Math.max(0, r.budget), fcWorkMin(W, a, b) / 60 * r.rate);
+                }
+                d = ttShiftIso(d, 1);
+            }
+            return sum;
+        };
         let d = today, guard = 0;
         while (q.some(x => x.left > 0.001) && guard++ < 730) {
             if (ttIsWorkDay(d)) {
-                const info = ttDayInfo(d); const absF = info.target ? Math.max(0, 1 - (info.absHours || 0) / info.target) : 1;
-                let avail = cap * absF;
-                if (d === today) avail = Math.max(0, avail - (todayBy[owner] || 0));
-                for (const x of q) {
-                    if (avail <= 0.001) break;
-                    if (x.left <= 0.001 || (x.start && x.start > d)) continue;
-                    const take = Math.min(avail, x.left); x.left -= take; avail -= take;
-                    if (x.left <= 0.001) x.eta = d;
+                const r = R(d); let budget = r.budget; let cur = d === today ? Math.max(W.s, nowMin) : W.s;
+                while (budget > 0.001 && cur < W.e - 1e-6 && r.rate > 0) {
+                    const x = q.find(y => y.left > 0.001 && (!y.startAt || !fcBefore([d, cur], y.startAt)));
+                    if (!x) {   /* nichts startbereit: bis zum nächsten Start heute vorspulen */
+                        const nxt = q.filter(y => y.left > 0.001 && y.startAt && y.startAt[0] === d && y.startAt[1] > cur).map(y => y.startAt[1]);
+                        if (!nxt.length) break; cur = Math.min(...nxt); continue;
+                    }
+                    const can = Math.min(budget, fcWorkMin(W, cur, W.e) / 60 * r.rate);
+                    if (can <= 0.001) break;
+                    const take = Math.min(can, x.left);
+                    cur = fcWallAfter(W, cur, take / r.rate * 60); x.left -= take; budget -= take;
+                    if (x.left <= 0.001) { x.eta = d; x.etaMin = cur; }
                 }
             }
             d = ttShiftIso(d, 1);
         }
-        q.forEach(x => { res[x.tk.id] = { eta: x.eta || null, rem: x.rem, how: x.how, cap, due: x.due }; });
+        q.forEach(x => {
+            const o = { eta: x.eta || null, etaMin: x.etaMin, rem: x.rem, how: x.how, cap, due: x.due };
+            if (x.eta && x.dueAt) {
+                /* Zeitfenster ab jetzt bzw. ab dem späteren Start bis zur Fälligkeit, gemessen in Kapazität */
+                const now = [today, nowMin]; const from = x.startAt && fcBefore(now, x.startAt) ? x.startAt : now;
+                const end = [x.eta, x.etaMin];
+                o.late = fcBefore(x.dueAt, end);
+                const avail = prodBetween(from, x.dueAt), used = prodBetween(from, end);
+                o.ratio = avail > 0.001 ? used / avail : (o.late ? 2 : 1);
+            }
+            res[x.tk.id] = o;
+        });
     });
     return res;
 }
@@ -339,20 +413,21 @@ function fcDeadlineRisk(c, planIn) {
     const today = ttTodayIso(); const tgt = ttTargetHours() || 8;
     const cats = { ok: [], tight: [], risk: [], overdue: [], noest: [] };
     /* Direkt aus der Terminplanung (fcSchedule) abgeleitet, damit Termin-Risiko und Fertigstellungs-
-       prognose immer übereinstimmen: Anteil der verfügbaren Arbeitstage bis zum Termin, der bis zur
-       voraussichtlichen Fertigstellung verbraucht wird – ≤ 70 % Im Plan, ≤ 100 % Knapp, darüber Gefährdet.
-       Das Zeitfenster beginnt heute bzw. am Startdatum, wenn die Aufgabe erst später beginnen darf. */
+       prognose immer übereinstimmen: Anteil der verfügbaren Kapazität (Arbeitszeit ab jetzt bis zum Termin,
+       inkl. Uhrzeit), der bis zur voraussichtlichen Fertigstellung verbraucht wird – ≤ 70 % Im Plan,
+       ≤ 100 % Knapp, Fertigstellung nach dem Termin Gefährdet. Die Kapazität teilen sich alle offenen
+       Aufgaben der Person; das Zeitfenster beginnt jetzt bzw. beim späteren Start. */
     const plan = planIn || fcSchedule();
+    const W = fcWorkWindow(); const now = [today, fcNowMin()];
     fcOpenTasks(c).forEach(tk => {
         const due = String(tk.dueDate || '').slice(0, 10); if (!due) return;
-        if (due < today) { cats.overdue.push(tk); return; }
+        /* Überfällig: Termin vorbei – mit Uhrzeit sobald sie verstrichen ist, sonst ab dem Folgetag */
+        const hasTime = /T\d{1,2}:\d{2}/.test(String(tk.dueDate));
+        if (due < today || (hasTime && fcBefore(fcInstant(tk.dueDate, W, true), now))) { cats.overdue.push(tk); return; }
         const p = plan[tk.id];
         if (!p || p.noBasis || !p.eta) { cats.noest.push(tk); return; }
-        if (p.eta > due) { cats.risk.push(tk); return; }
-        /* Zeitfenster ab heute bzw. ab dem Startdatum, falls die Aufgabe erst später beginnt */
-        const st = String(tk.startDate || '').slice(0, 10); const from = st && st > today && st <= due ? st : today;
-        const avail = Math.max(1, fcWorkdays(from, due)), used = Math.max(1, fcWorkdays(from, p.eta));
-        cats[used / avail <= 0.7 ? 'ok' : 'tight'].push(tk);
+        if (p.late) { cats.risk.push(tk); return; }
+        cats[(p.ratio ?? 1) <= 0.7 ? 'ok' : 'tight'].push(tk);
     });
     const map = {}; Object.keys(cats).forEach(k => cats[k].forEach(tk => { map[tk.id] = k; }));
     return { cats, map };
@@ -363,7 +438,8 @@ const FC_RISK_DEFS = () => [['ok', _t('hw_fc_r_ok'), 'var(--success)', 'fa-circl
    Einmal je Datenstand berechnet (saveToLocal leert den Zwischenspeicher). */
 var _fcRiskCache = null;   /* var: saveToLocal kann schon beim Laden laufen */
 function fcRiskCtx() {
-    if (_fcRiskCache && _fcRiskCache.day === ttTodayIso()) return _fcRiskCache;
+    /* hängt von der Uhrzeit ab (verbleibende Arbeitszeit heute) → höchstens 5 Minuten wiederverwenden */
+    if (_fcRiskCache && _fcRiskCache.day === ttTodayIso() && Date.now() - _fcRiskCache.at < 5 * 60 * 1000) return _fcRiskCache;
     const today = ttTodayIso();
     let plan = {}, risk = { cats: { ok: [], tight: [], risk: [], overdue: [], noest: [] }, map: {} };
     try { plan = fcSchedule(); risk = fcDeadlineRisk({}, plan); } catch (e) { console.warn('Termin-Risiko', e); }
@@ -382,7 +458,7 @@ function fcRiskCtx() {
         const late = fcDaysBetween(due, eta);
         stack[s.id] = late > 0 ? 'risk' : late > -3 ? 'tight' : 'ok';
     });
-    _fcRiskCache = { day: today, task: risk.map, cats: risk.cats, stack, plan };
+    _fcRiskCache = { day: today, at: Date.now(), task: risk.map, cats: risk.cats, stack, plan };
     return _fcRiskCache;
 }
 function riskOfTask(tk) { if (!tk || isTaskDone(tk)) return null; return fcRiskCtx().task[tk.id] || null; }
