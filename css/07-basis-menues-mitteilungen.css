@@ -1,0 +1,73 @@
+/* ProMan · Basis: Menüs, Mitteilungen, Toasts, Mikroanimationen */
+/* Dropdowns & Menus - Frosted Glass (Deckkraft 94%) */
+.dropdown { position: relative; display: inline-block; }
+.dropdown::after { content: ''; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px; z-index: 1050; }
+.dropdown::before { content: ''; position: absolute; left: 0; right: 0; top: -10px; height: 10px; z-index: 1050; }
+.dropdown-content { display: none; position: absolute; right: 0; top: 100%; min-width: 180px; z-index: 1050; margin-top: 5px;}
+.dropdown:hover .dropdown-content { display: block; }
+.dropdown.click-only:hover .dropdown-content { display: none; }
+.dropdown.click-only.open .dropdown-content { display: flex !important; }
+.dropdown-content a { color: var(--text-main); padding: 12px 16px; text-decoration: none; display: block; font-size: 14px; cursor: pointer; border-bottom: 1px solid rgba(0,0,0,0.05); font-family:var(--ff-ui);}
+[data-theme="dark"] .dropdown-content a { border-bottom: 1px solid rgba(255,255,255,0.05); }
+.dropdown-content a:hover { background:var(--primary-lightest) !important; }
+[data-theme="dark"] .dropdown-content a:hover { background-color: rgba(255,255,255,0.05); }
+.dropdown-content a:last-child { border-bottom: none; }
+/* Notifications & Toasts - Frosted Glass */
+.notif-badge { position: absolute; top: -5px; right: -5px; padding: 2px 5px; font-size: 9px; font-weight: bold; pointer-events: none;}
+.notif-item { padding: 12px; border-bottom: 1px solid var(--border-color); cursor: pointer; transition: 0.2s; display: flex; gap: 12px; align-items: flex-start; }
+.notif-item:last-child { border-bottom: none; }
+.notif-item:hover { background: rgba(0,0,0,0.05); }
+[data-theme="dark"] .notif-item:hover { background: rgba(255,255,255,0.05); }
+.notif-icon { flex-shrink: 0; margin-top: 2px; font-size: 16px;}
+.notif-content h4 { font-size: 13px; margin-bottom: 4px; color: var(--text-main); }
+.notif-content p { font-size: 11px; color: var(--text-muted); line-height: 1.3;}
+/* Buchungs-Historie: Einträge öffnen die Aufgabe */
+.data-table tr.tt-log-row { cursor: pointer; transition: background-color .15s; }
+.data-table tr.tt-log-row:hover, .data-table tr.tt-log-row:focus-visible { background: var(--primary-lightest); outline: none; }
+.data-table tr.tt-log-row:hover td b { text-decoration: underline; text-decoration-color: var(--primary-color); text-underline-offset: 3px; }
+/* Glocke: Bereich „E-Mail-Ausgang" */
+.notif-section { border-bottom: 2px solid var(--border-color); background: var(--primary-lightest); }
+.notif-section-h { display: flex; align-items: center; gap: 8px; padding: 9px 12px 7px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+.notif-section-h i { color: var(--primary-color); font-size: 12px; }
+.notif-section-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--primary-color); color: #22262B; font-size: 10.5px; display: inline-grid; place-items: center; letter-spacing: 0; }
+.notif-section-btn { margin-left: auto; padding: 3px 8px !important; font-size: 11px !important; text-transform: none; letter-spacing: 0; font-weight: 600; }
+.notif-section-empty { padding: 0 12px 11px 32px; font-size: 11.5px; line-height: 1.4; color: var(--text-muted); }
+.notif-section .notif-item { background: var(--surface-color); }
+#toast-container { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 10px; z-index: 9999; }
+.toast { background-color: var(--glass-dropdown); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); color: var(--text-main); padding: 15px 20px; border-radius: var(--radius); box-shadow: 0 4px 12px rgba(0,0,0,0.15); border-left: 4px solid var(--success); display: flex; align-items: center; gap: 10px; font-size: 14px; transition: opacity 0.3s; }
+.toast.error { border-left-color: var(--danger); }
+.toast.warning { border-left-color: var(--warning); }
+.toast.info { border-left-color: var(--primary-color); }
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes slideOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(110%); opacity: 0; } }
+/* === MICRO-INTERACTION ANIMATIONS === */
+@keyframes toastIconPulse {
+    0%,100% { transform: scale(1); }
+    50%     { transform: scale(1.3); }
+}
+.toast i { transition: transform 0.2s; }
+.toast.success-flash i { animation: toastIconPulse 0.4s ease-out; }
+/* --- NOTIFICATION MODAL --- Frosted Glass */
+.notif-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); z-index: 19000; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+.notif-modal-overlay.active { opacity: 1; pointer-events: all; }
+.notif-modal-card { background-color: var(--glass-dropdown); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); padding: 32px 28px 24px; max-width: 420px; width: calc(100% - 40px); text-align: center; transform: scale(0.88) translateY(20px); transition: transform 0.28s cubic-bezier(0.34,1.56,0.64,1); position: relative; border-top: 5px solid var(--primary-color); }
+.notif-modal-overlay.active .notif-modal-card { transform: scale(1) translateY(0); }
+.notif-modal-card.danger-card { border-top-color: var(--danger); }
+.notif-modal-card.warning-card { border-top-color: var(--warning); }
+.notif-modal-card .nm-icon { font-size: 40px; margin-bottom: 14px; display: block; }
+.notif-modal-card h3 { font-size: 18px; margin-bottom: 8px; color: var(--text-main); }
+.notif-modal-card p { font-size: 14px; color: var(--text-muted); margin-bottom: 20px; line-height: 1.5; }
+.notif-modal-card .nm-dismiss { width: 100%; justify-content: center; }
+.notif-modal-card .nm-snooze-wrap { width: 100%; margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.notif-modal-card .nm-snooze-wrap label { font-size: 11px; color: var(--text-muted); display: flex; align-items: center; gap: 5px; }
+.notif-modal-card .nm-snooze-wrap select { width: auto; min-width: 190px; margin: 0; padding: 5px 8px; font-size: 12px; color: var(--text-muted); background: transparent; border: 1px solid var(--border-color); border-radius: var(--radius); cursor: pointer; }
+.notif-modal-card .nm-snooze-wrap select:hover { color: var(--text-main); border-color: var(--primary-color); }
+.notif-modal-queue-badge { position: absolute; top: -8px; right: -8px; background: var(--danger); color: #fff; border-radius: 10px; padding: 2px 7px; font-size: 11px; font-weight: bold; display: none; }
+/* --- NOTIFICATION CHANNELS TABLE --- */
+.notif-channels-wrap { overflow-x: auto; margin-bottom: 20px; }
+.notif-channels-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.notif-channels-table th, .notif-channels-table td { padding: 8px 10px; border: 1px solid var(--border-color); text-align: center; vertical-align: middle; }
+.notif-channels-table th:first-child, .notif-channels-table td:first-child { text-align: left; font-weight: 600; min-width: 130px; }
+.notif-channels-table thead th { background: transparent; font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+.notif-channels-table tbody tr:hover { background: var(--primary-lightest); }
+.notif-channels-table input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--primary-color); }

@@ -1,0 +1,124 @@
+/* ProMan · Basis: Theme-Variablen (Hell/Dunkel) */
+/* --- THEME VARIABLEN --- */
+:root {
+    
+    /* Frosted Glass Variablen (Hell) */
+    --glass-blur-px: 16px;
+    
+    /* iOS Refraktion (Sättigung & Helligkeit) kombiniert mit Blur */
+    
+    /* Lichtbrechung (Edge Glow) */
+    --glass-edge-enabled: 1;
+    
+    --bg-color:#EDEFEB;
+    
+    --surface-color:#FFFFFF;
+    
+    --text-main:#22262B;
+    
+    --text-muted:#5A626C;
+    
+    --primary-color:#cca300;
+    
+    --primary-hover:#856a23;
+    
+    --primary-light:rgba(34,38,43,.08);
+    
+    --primary-lightest:rgba(34,38,43,.05);
+    
+    --accent:#FFC93C;
+    
+    --accent-ink:#22262B;
+    
+    --border-color:#D6DAD4;
+    
+    --danger:#D9342B;
+    
+    --success:#1F9463;
+    
+    --warning:#E8A317;
+    
+    --radius:12px;
+    
+    --shadow:0 1px 0 rgba(34,38,43,.05), 0 4px 14px -8px rgba(34,38,43,.22);
+    
+    --glass-dropdown:rgba(255,255,255,.96);
+    
+    --wk-graphite:#22262B;
+    
+    --wk-graphite-2:#333B44;
+    
+    --wk-magnet:#FFC93C;
+    
+    --wk-rail:88px;
+    
+    --wk-tap:48px;
+    
+    --wk-safe-b:env(safe-area-inset-bottom,0px);
+    
+    --wk-safe-t:env(safe-area-inset-top,0px);
+    
+    --ff-ui:'Archivo','Segoe UI',system-ui,-apple-system,sans-serif;
+    
+    --ff-data:'IBM Plex Mono',ui-monospace,'SF Mono',monospace;
+    
+    --glass-surface:var(--surface-color);
+    
+    --glass-bg:var(--bg-color);
+    
+    --glass-blur:none;
+    
+    --glass-edge:0 1px 0 rgba(34,38,43,.04);
+    
+    --glass-opacity:1;
+    
+    --hw-main:var(--wk-graphite);
+    
+    --hw-on-main:#fff;
+}
+[data-theme="dark"] {
+    
+    /* Frosted Glass Variablen (Dunkel) */
+    
+    /* iOS Refraktion für Darkmode */
+    
+    /* Lichtbrechung dunkel */
+    
+    --bg-color:#15181C;
+    
+    --surface-color:#2E3135;
+    
+    --text-main:#E9EBE7;
+    
+    --text-muted:#98A1AB;
+    
+    --border-color:#41464D;
+    
+    --wk-graphite:#0F1216;
+    
+    --wk-graphite-2:#242A31;
+    
+    --glass-dropdown:rgba(46,49,53,.96);
+    
+    --primary-color:#E9EBE7;
+    
+    --primary-hover:#FFFFFF;
+    
+    --primary-light:rgba(255,255,255,.10);
+    
+    --primary-lightest:rgba(255,255,255,.05);
+    
+    --glass-surface:var(--surface-color);
+    
+    --glass-bg:var(--bg-color);
+    
+    --glass-blur:none;
+    
+    --glass-edge:0 1px 0 rgba(0,0,0,.3);
+    
+    --hw-main:var(--accent);
+    
+    --hw-on-main:#15181C;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; -webkit-tap-highlight-color: transparent; scrollbar-width: thin; scrollbar-color: var(--border-color) transparent;}
+body { background-color: var(--bg-color); color: var(--text-main); display: flex; height: 100vh; overflow: hidden; transition: background 0.3s, color 0.3s; font-family:var(--ff-ui); }

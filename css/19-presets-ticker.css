@@ -1,0 +1,91 @@
+/* ProMan · Presets und Hub-Aktivitäts-Ticker */
+/* Abhängigkeiten — Ohne-Stack-Gruppe und Checkpunkt-Verknüpfungen */
+/* Stack-Kopf als gültiges Ziel markieren */
+/* ═══════════════════════════════════════════════════════════════
+   EINSTELLUNGEN — Voreinstellungen / Presets
+   ═══════════════════════════════════════════════════════════════ */
+.preset-section{margin-bottom:24px}
+.preset-sec-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.preset-sec-head h3{font-size:15px;display:flex;align-items:center;gap:8px;margin:0}
+.preset-sec-head h3 i{color:var(--wk-graphite)}
+[data-theme="dark"] .preset-sec-head h3 i{color:var(--accent)}
+.preset-empty{
+  padding:20px;text-align:center;color:var(--text-muted);font-size:13px;
+  border:1px dashed var(--border-color);border-radius:var(--radius);
+}
+.preset-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.preset-card{
+  background:var(--surface-color);border:1px solid var(--border-color);border-radius:var(--radius);
+  padding:14px;box-shadow:var(--shadow);
+}
+.preset-card.is-default{border-color:var(--wk-magnet);box-shadow:0 0 0 2px color-mix(in srgb, var(--wk-magnet) 30%, transparent)}
+.preset-card-top{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.preset-name{
+  flex:1;min-width:0;font-weight:600;font-size:14px;border:none;background:transparent;
+  border-bottom:2px solid transparent;padding:4px 2px;color:var(--text-main);
+}
+.preset-name:focus{outline:none;border-bottom-color:var(--wk-magnet)}
+.preset-default-badge{
+  font-size:10px;font-family:var(--ff-data);color:var(--wk-graphite);
+  background:color-mix(in srgb, var(--wk-magnet) 30%, transparent);
+  padding:3px 8px;border-radius:999px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;
+}
+[data-theme="dark"] .preset-default-badge{color:var(--accent);background:rgba(255,201,60,.15)}
+.preset-mini{
+  width:30px;height:30px;border-radius:8px;flex:0 0 auto;background:var(--bg-color) !important;
+  border:1px solid var(--border-color) !important;color:var(--text-muted) !important;
+  display:grid;place-items:center;cursor:pointer;padding:0 !important;
+}
+.preset-mini:hover{color:var(--wk-graphite) !important;transform:none !important}
+.preset-mini.danger:hover{background:var(--danger) !important;color:#fff !important;border-color:var(--danger) !important}
+.preset-fields{display:flex;flex-direction:column;gap:6px}
+.preset-fields label{font-size:11px;font-weight:600;color:var(--text-muted);margin-top:4px}
+.preset-fields select, .preset-fields textarea{
+  width:100%;padding:7px 9px;border:1px solid var(--border-color);border-radius:8px;
+  background:var(--bg-color);color:var(--text-main);font-size:12.5px;font-family:inherit;
+}
+.preset-fields textarea{resize:vertical;line-height:1.4}
+/* Buchungen nach Bucket — leere Meldung */
+.wk-tr-empty{display:flex;align-items:center;justify-content:center;width:100%;height:88px;color:var(--text-muted);font-size:12px}
+/* Abhängigkeiten — Vorgänger-Chips (mehrere möglich) */
+/* Preset-Auswahl in den Modals */
+.preset-picker{
+  background:color-mix(in srgb, var(--wk-magnet) 8%, transparent);
+  border:1px solid color-mix(in srgb, var(--wk-magnet) 40%, var(--border-color));
+  border-radius:var(--radius);padding:10px 12px;
+}
+.preset-picker .form-label{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+.preset-picker .form-label i{color:var(--wk-graphite)}
+[data-theme="dark"] .preset-picker .form-label i{color:var(--accent)}
+.preset-picker select{width:100%}
+/* ═══════════════════════════════════════════════════════════════
+   HEUTE-HELD — Aktivitäts-Ticker (dritte Spalte)
+   ═══════════════════════════════════════════════════════════════ */
+.wk-hero-ticker{
+  flex:0 0 360px;min-width:0;display:flex;flex-direction:column;gap:10px;
+  border-left:1px solid #333B44;padding-left:24px;
+}
+.wk-ticker-head{
+  font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;
+  color:#9AA3AE;display:flex;align-items:center;gap:7px;
+}
+.wk-ticker-head i{color:var(--wk-magnet)}
+.wk-ticker-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px;overflow:hidden}
+.wk-ticker-list li{display:flex;align-items:flex-start;gap:9px;font-size:12px;line-height:1.35}
+.wk-ticker-ic{
+  flex:0 0 auto;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;
+  background:#333B44;color:var(--wk-magnet);font-size:10px;margin-top:1px;
+}
+.wk-ticker-txt{flex:1;min-width:0;color:#EDEFEB;overflow:hidden;text-overflow:ellipsis}
+.wk-ticker-list time{flex:0 0 auto;font-family:var(--ff-data);font-size:10px;color:#9AA3AE;white-space:nowrap;margin-top:2px}
+.wk-ticker-empty{font-size:12px;color:#9AA3AE;font-style:italic;padding:8px 0}
+/* Held ist jetzt dreispaltig — Statistik etwas schmaler */
+.wk-hero.compact .wk-hero-stats{flex:0 0 250px}
+@media (max-width:1200px) {
+  .wk-hero.compact{flex-wrap:wrap}
+  .wk-hero-ticker{flex:1 1 100%;border-left:none;border-top:1px solid #333B44;padding-left:0;padding-top:16px}
+}
+@media (max-width:899px) {
+  .wk-hero.compact{flex-wrap:wrap}
+  .wk-hero-ticker{border-top:1px solid #333B44;padding-top:16px}
+}

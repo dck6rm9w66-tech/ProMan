@@ -1,0 +1,138 @@
+/* ProMan · Basis: mobile Darstellung (bis 1088 px) */
+@media (max-width: 1088px) {
+  /* ========================================================================= */
+  /* ==================== MOBILE RESPONSIVENEss (UX/UI) ====================== */
+  /* ========================================================================= */
+  body { padding-bottom: 60px; /* Platz für Bottom Nav */ }
+  /* --- 1. NAVIGATION & HAUPTAKTIONEN --- Frosted Glass */
+  .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; height: 60px; background-color: var(--glass-surface); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border-top: 1px solid var(--border-color); z-index: 1000; justify-content: space-around; align-items: center; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -2px 10px rgba(0,0,0,0.05); }
+  .bottom-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-muted); font-size: 10px; gap: 4px; height: 100%; cursor: pointer; transition: 0.2s; }
+  .bottom-nav-item.active { color: var(--primary-color); }
+  .bottom-nav-item i { font-size: 20px; }
+  @keyframes pulse-red-mobile { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+  .more-btn-timer-active i { color: var(--danger); }
+  .more-btn-timer-active { animation: pulse-red-mobile 2s infinite; border-radius: 50%; }
+  .mobile-fab { display: flex; position: fixed; bottom: 80px; right: 20px; width: 56px; height: 56px; color: white; justify-content: center; align-items: center; font-size: 24px; cursor: pointer; }
+  .mobile-fab:active { transform: scale(0.95); }
+  .global-timer-container { display: none !important; }
+  /* Mobil sichtbar: Suche, Filter, Benachrichtigungen und das …-Menue.
+       Nur das alte Plus-Dropdown und das Benutzer-Dropdown bleiben ausgeblendet. */
+  .topbar .dropdown:has(.fa-plus) { display: none !important; }
+  .topbar .dropdown[title="Aktueller Benutzer (Profil-Einstellungen)"] { display: none !important; }
+  /* Darkmode-Knopf ist mobil im …-Menue enthalten */
+  .topbar-actions button[data-i18n-title="theme_toggle"] { display: none !important; }
+  /* --- 2. SUCHE (EXPANDABLE APP BAR) --- */
+  .topbar { flex-wrap: nowrap; overflow: hidden; padding: 10px 15px; padding-top: calc(10px + var(--wk-safe-t)); position:relative; }
+  .topbar-left { flex: 1; min-width: 0; transition: 0.3s; }
+  .filter-area { margin-left: auto; padding-right: 0; justify-content: flex-end; flex: 0 1 auto; position: static; display: flex; align-items: center; transition: 0.3s; background: transparent; }
+  .topbar-actions { flex-shrink: 0; transition: 0.3s; display: flex; align-items: center; gap: 2px; }
+  /* Mobil: Darkmode, Export & Backup und Profil wandern in das …-Menue rechts.
+       Sichtbar bleiben links davon: Suche, Filter, Benachrichtigungen. */
+  .topbar-actions .desktop-only-action { display: none !important; }
+  .topbar-actions .icon-btn, .topbar-actions .dropdown > button { padding: 6px 8px !important; }
+  /* Auf dem Telefon uebernimmt das …-Kuerzel der Shell; das HTML-Menue waere doppelt */
+  #exportDropdown { display: none !important; }
+  /* Aufklapp-Menues duerfen auf schmalen Displays nicht aus dem Bild laufen */
+  /* Aufklapp-Menues der Kopfzeile duerfen nicht abgeschnitten oder ueberlagert werden.
+       Die Kopfzeile hat overflow:hidden (fuer die Suchleiste) – ausserhalb der Suche
+       muss sie durchlaessig sein, sonst verschwindet das Filtermenue dahinter. */
+  .topbar:not(.search-active) { overflow: visible; z-index: 1200; }
+  #mainFilterDropdown.open #filterMenu,
+    .topbar-actions .dropdown-content {
+        position: absolute !important; top: calc(100% + 6px) !important;
+        left: 12px !important; right: 12px !important;
+        width: auto !important; max-width: none !important;
+        max-height: calc(100vh - 160px); overflow-y: auto;
+        z-index: 3000 !important; box-shadow: 0 12px 30px rgba(0,0,0,.28);
+    }
+  /* Bezugspunkt ist die Kopfzeile selbst, damit die Menues direkt darunter sitzen */
+  .topbar-actions .dropdown { position: static; }
+  .filter-chips { display: none; }
+  /* --- 3. MODALS, DIALOGE & EDITOREN --- */
+  .modal-content:not(.bottom-sheet-mobile) { width: 100% !important; max-width: 100% !important; height: 100vh !important; max-height: 100vh !important; border-radius: 0; margin: 0; transform: translateX(100%); transition: transform 0.3s cubic-bezier(0.1, 0.9, 0.2, 1); box-shadow: none; }
+  .modal-overlay.active .modal-content:not(.bottom-sheet-mobile) { transform: translateX(0); }
+  .modal-header { flex-direction: row; padding: 15px; }
+  .modal-close-btn { margin-right: 15px; }
+  .modal-header h3 { flex: 1; font-size: 16px; text-align: left; }
+  #task_header_actions, #stack_header_actions { margin-left: 0; margin-right: 0; }
+  #task_header_actions button, #stack_header_actions button, .modal-close-btn { min-width: 44px !important; min-height: 44px !important; display: inline-flex !important; align-items: center; justify-content: center; }
+  #taskModal .modal-tabs, #stackModal .modal-tabs { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; border-bottom: 1px solid var(--border-color); }
+  #taskModal .modal-tab-btn, #stackModal .stack-tab-btn { flex: 0 0 auto; padding: 12px 15px; font-size: 13px; }
+  #settingsModal .modal-tabs { flex-wrap: wrap !important; }
+  #settingsModal .modal-tab-btn { flex: 1 1 45%; padding: 10px; font-size: 12px; border-bottom: 2px solid transparent; text-align: center; }
+  .bottom-sheet-mobile { background-color: var(--surface-color) !important; width: 100% !important; border-radius: 20px 20px 0 0 !important; max-height: 90vh !important; position: absolute; bottom: 0; margin: 0; transform: translateY(100%); transition: transform 0.3s cubic-bezier(0.1, 0.9, 0.2, 1); box-shadow: 0 -5px 25px rgba(0,0,0,0.2); }
+  .modal-overlay.active .bottom-sheet-mobile { transform: translateY(0); }
+  .bottom-sheet-mobile .modal-header { flex-direction: row; justify-content: space-between; border-bottom: none; padding-bottom: 0;}
+  .bottom-sheet-mobile .modal-header h3 { font-size: 16px; text-align: left; margin: 0; }
+  .bottom-sheet-mobile .modal-close-btn { display: inline-flex !important; margin: 0; font-size: 18px; }
+  button, .icon-btn, input:not([type="color"]):not([type="checkbox"]), select { min-height: 44px; }
+  .task-card .icon-btn, .kanban-column .icon-btn, .data-table .icon-btn, .draggable-item .icon-btn { min-width: 44px; min-height: 44px; }
+  .rte-toolbar { flex-wrap: wrap; }
+  .rte-toolbar button { min-width: 38px; min-height: 38px; padding: 6px; flex: 0 0 auto; }
+  /* --- SETTINGS TABLES OVERRIDES --- */
+  #settingsModal .data-table td::before { display: none !important; }
+  #settingsModal .data-table tr { display: flex !important; flex-direction: row !important; align-items: center !important; flex-wrap: wrap !important; padding: 10px !important; }
+  #settingsModal .data-table td { display: flex !important; width: auto !important; border: none !important; padding: 0 !important; align-items: center; gap: 5px; }
+  #settings_views_table tr { flex-wrap: nowrap !important; }
+  #settings_views_table td:nth-child(1) { margin-right: 15px; }
+  #settings_views_table td:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #settings_views_table td:nth-child(3) { margin-left: auto; display: flex !important; flex-direction: row !important; gap: 5px; }
+  #settings_users_table tr { flex-wrap: wrap !important; }
+  #settings_users_table td:nth-child(1) { margin-right: 10px; }
+  #settings_users_table td:nth-child(2) { flex: 1; min-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #settings_users_table td:nth-child(3) { width: 100% !important; margin-top: 10px; margin-bottom: 5px; }
+  #settings_users_table td:nth-child(4) { margin-left: auto; width: 100% !important; justify-content: flex-end; }
+  #settings_status_table tr { flex-wrap: nowrap !important; }
+  #settings_status_table td:nth-child(1) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #settings_status_table td:nth-child(2) { margin-left: auto; display: flex !important; flex-direction: row !important; gap: 5px; }
+  #settings_sh_table tr { flex-wrap: nowrap !important; }
+  #settings_sh_table td:nth-child(1) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #settings_sh_table td:nth-child(2) { margin-left: 10px; margin-right: 10px; }
+  #settings_sh_table td:nth-child(3) { margin-left: auto; }
+  .form-grid-2, .settings-grid { grid-template-columns: 1fr; gap: 15px; }
+  .modal-tab-content input[type="date"], .modal-tab-content input[type="time"], .modal-tab-content input[type="number"] { min-width: 0; }
+  /* --- 4. LISTEN- & TABELLEN-ANSICHTEN (CARD-LAYOUT) --- */
+  table.data-table[style] { min-width: 0 !important; width: 100% !important; }
+  .data-table thead { display: none; }
+  .data-table, .data-table tbody, .data-table tr, .data-table td { display: block; width: 100%; }
+  .data-table tr { margin-bottom: 8px; border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--surface-color); padding: 8px 10px; box-shadow: var(--shadow); }
+  .data-table td { padding: 3px 0; border: none; text-align: left !important; display: flex; flex-direction: column; gap: 2px; }
+  .data-table td:not(:last-child) { border-bottom: 1px solid var(--bg-color); }
+  .data-table td::before { content: attr(data-label); font-weight: bold; font-size: 10px; color: var(--text-muted); text-transform: uppercase; display: block; margin-bottom: 2px; }
+  .data-table td[data-label=""]::before { display: none; }
+  .data-table td .stakeholder-badge, .data-table td .badge, .data-table td .stack-badge { width: max-content; align-self: flex-start; display: inline-flex; }
+  /* Fix: kein horizontales Überschneiden in Listen- und Planungsansicht */
+  .content-area { overflow-x: hidden; }
+  .content-area > div { max-width: 100%; box-sizing: border-box; }
+  .task-title, .month-card-title { white-space: normal; word-break: break-word; }
+  /* --- 5. ZEITPLAN / KALENDER --- */
+  .calendar-grid { display: flex; flex-direction: column; min-width: 0 !important; border: none !important; }
+  .cal-day-header { display: none; }
+  .cal-day { min-height: auto !important; margin-bottom: 15px; border: 1px solid var(--border-color) !important; border-radius: var(--radius) !important; padding: 10px !important; box-shadow: var(--shadow); }
+  .cal-day.today { border: 2px solid var(--wk-magnet, #FFC93C) !important; background: #FFF6DA; background: color-mix(in srgb, var(--wk-magnet, #FFC93C) 20%, var(--surface-color)) !important; }
+  .cal-day .cal-event { margin-bottom: 8px; }
+  .year-grid { grid-template-columns: 1fr; }
+  /* --- 6. GANTT-DIAGRAMM (TIMELINE) --- */
+  .timeline-track-container { padding-bottom: 20px; }
+  .timeline-left-col, .timeline-header-col { position: sticky; left: 0; z-index: 20; background-color: var(--glass-surface) !important; width: 140px !important; min-width: 140px !important; border-right: 1px solid var(--border-color); box-shadow: 2px 0 5px rgba(0,0,0,0.05); }
+  .timeline-left-col ~ div > div[style*="cursor:ew-resize"] { width: 24px !important; }
+  /* Notes Layout Mobile - Padding angepasst für Bottom-Nav */
+  .notes-layout.show-detail .notes-left-pane { display: none !important; }
+  .notes-layout:not(.show-detail) .notes-right-pane { display: none !important; }
+  .notes-left-pane { border-right: none !important; border-bottom: none !important; margin-bottom: 0 !important; padding-bottom: 70px !important; max-height: none !important; }
+  .notes-right-pane { overflow: visible !important; min-height: 500px; padding-bottom: 70px !important;}
+  .notes-mobile-back { display: inline-flex !important; }
+  .dropdown-content#notifContainer { 
+        position: fixed !important; 
+        top: 60px !important; 
+        right: 10px !important; 
+        width: calc(100vw - 20px) !important; 
+        max-height: calc(100vh - 140px) !important; 
+        left: auto !important;
+        z-index: 10000 !important;
+    }
+  #mobileExportContainer a { display: flex; align-items: center; gap: 12px; padding: 15px 10px; border-bottom: 1px solid var(--border-color); color: var(--text-main); font-size: 14px; text-decoration: none; }
+  #mobileExportContainer hr { display: none; }
+  #mobileExportContainer input[type="file"] { display: none; }
+  #toast-container { bottom: 80px; }
+}

@@ -1,0 +1,154 @@
+/* ProMan · Bewertungen, Verwaltung, Abhängigkeiten-Feinschliff */
+/* ═══════════════════════════════════════════════════════════
+   BEWERTUNG beim Abschluss – ein Tipp auf den Gesamteindruck genügt,
+   Einzelkategorien optional aufklappbar. Sterne sind echte Knöpfe (Tastatur, Screenreader),
+   Vorschau beim Überfahren, grosse Tippflächen am Handy.
+   ═══════════════════════════════════════════════════════════ */
+.rate-body{ padding-top:4px; }
+.rate-hero{ display:flex; align-items:center; gap:12px; margin-bottom:10px; }
+.rate-hero-ic{ flex:none; width:42px; height:42px; border-radius:12px; display:grid; place-items:center; background:var(--wk-magnet, #FFC93C); color:#22262B; font-size:17px; }
+.rate-hero-kind{ font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--success); }
+.rate-hero-name{ font-size:16px; font-weight:800; line-height:1.25; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+.rate-q{ font-size:13px; color:var(--text-muted); margin:0 0 14px; }
+.rate-overall{ display:flex; flex-direction:column; align-items:center; gap:6px; padding:14px 10px 12px; border-radius:14px; background:var(--bg-color); }
+.rate-word{ font-size:13px; font-weight:700; min-height:18px; }
+.rate-word.muted{ font-weight:500; color:var(--text-muted); }
+.rate-stars{ display:inline-flex; align-items:center; gap:2px; }
+.rate-stars button.rate-star{ width:32px; height:32px; min-width:0; min-height:0; padding:0 !important; border:none !important; background:transparent !important; box-shadow:none !important;
+  display:inline-grid; place-items:center; font-size:18px; color:color-mix(in srgb, var(--text-muted) 35%, transparent) !important; cursor:pointer; transform:none !important;
+  transition:color .12s, transform .12s; border-radius:8px !important; }
+.rate-stars button.rate-star.on{ color:var(--warning) !important; }
+@media (hover:hover) {
+  /* Vorschau: beim Überfahren bis zum Stern unter dem Zeiger füllen */
+  .rate-stars:hover button.rate-star{ color:var(--warning) !important; }
+  .rate-stars button.rate-star:hover ~ button.rate-star{ color:color-mix(in srgb, var(--text-muted) 35%, transparent) !important; }
+  .rate-stars button.rate-star:hover{ transform:scale(1.15) !important; }
+}
+.rate-stars button.rate-star:focus-visible{ outline:2px solid var(--wk-magnet, #FFC93C); outline-offset:1px; }
+.rate-stars-lg button.rate-star{ width:46px; height:46px; font-size:30px; }
+.rate-stars button.rate-clear{ width:26px; height:26px; min-width:0; min-height:0; padding:0 !important; margin-left:4px; border:none !important; background:transparent !important;
+  display:inline-grid; place-items:center; font-size:12px; color:var(--text-muted) !important; border-radius:50% !important; }
+.rate-stars button.rate-clear.off{ visibility:hidden; }
+.rate-stars button.rate-clear:hover{ background:var(--bg-color) !important; color:var(--text-main) !important; }
+button.rate-more{ display:flex; align-items:center; gap:6px; margin:12px auto 0; padding:6px 12px !important; font-size:12.5px; font-weight:600; border-radius:999px !important; }
+button.rate-more i{ font-size:10px; transition:transform .2s; }
+button.rate-more[aria-expanded="true"] i{ transform:rotate(180deg); }
+.rate-details{ margin-top:10px; border-top:1px solid var(--border-color); }
+.rate-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid var(--border-color); }
+.rate-row:last-child{ border-bottom:none; }
+.rate-row label{ font-size:13px; min-width:0; }
+#rate_save_btn:disabled{ opacity:.45; cursor:not-allowed; }
+@media (max-width:599px) {
+  .rate-stars-lg button.rate-star{ width:52px; height:52px; font-size:32px; }
+  .rate-row{ flex-direction:column; align-items:flex-start; gap:2px; }
+  .rate-stars button.rate-star{ width:38px; height:38px; font-size:20px; }
+}
+/* ═══════════════════════════════════════════════════════════
+   REITER „BEWERTUNG" – Zusammenfassung · Verlauf · neue Bewertung
+   ═══════════════════════════════════════════════════════════ */
+.rt-wrap{ display:flex; flex-direction:column; gap:14px; }
+.rt-title{ margin:0; font-size:15px; display:flex; align-items:center; gap:8px; }
+.rt-title i{ color:var(--warning); }
+.rt-summary{ display:grid; grid-template-columns:auto 1fr; gap:18px; align-items:center; padding:16px; border:1px solid var(--border-color); border-radius:14px; background:var(--surface-color); }
+.rt-score{ display:flex; flex-direction:column; align-items:center; gap:4px; min-width:120px; padding-right:18px; border-right:1px solid var(--border-color); }
+.rt-avg{ font-size:40px; font-weight:800; line-height:1; letter-spacing:-.02em; }
+.rt-count{ font-size:11px; color:var(--text-muted); text-align:center; }
+.rt-bars{ display:flex; flex-direction:column; gap:7px; min-width:0; }
+.rt-bar-row{ display:grid; grid-template-columns:minmax(0,1fr) 110px 28px; align-items:center; gap:10px; font-size:12px; }
+.rt-bar-lbl{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--text-muted); }
+.rt-bar{ height:7px; border-radius:99px; background:var(--bg-color); overflow:hidden; }
+.rt-bar > span{ display:block; height:100%; border-radius:99px; background:var(--warning); }
+.rt-bar-val{ text-align:right; font-size:12px; }
+/* Sterne mit Bruchteilen */
+.rt-sstars{ position:relative; display:inline-block; white-space:nowrap; line-height:1; font-size:13px; letter-spacing:2px; }
+.rt-sstars-bg{ color:color-mix(in srgb, var(--text-muted) 30%, transparent); }
+.rt-sstars-fg{ position:absolute; left:0; top:0; overflow:hidden; color:var(--warning); }
+.rt-sstars-md{ font-size:16px; }
+.rt-sstars-sm{ font-size:11px; letter-spacing:1px; }
+.rt-sec-h{ font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text-muted); display:flex; align-items:center; gap:6px; margin:2px 0 8px; }
+.rt-hist{ display:flex; flex-direction:column; gap:6px; }
+.rt-h-item{ padding:9px 10px 9px 12px; border:1px solid var(--border-color); border-radius:12px; background:var(--surface-color); }
+.rt-h-top{ display:flex; align-items:center; gap:8px; }
+.rt-h-avg{ font-size:13px; }
+.rt-h-date{ font-size:11.5px; color:var(--text-muted); }
+button.rt-h-del{ margin-left:auto; width:28px; height:28px; min-width:0; min-height:0; padding:0 !important; display:inline-grid; place-items:center; font-size:11px; color:var(--text-muted) !important; border-radius:50% !important; }
+button.rt-h-del:hover{ color:var(--danger) !important; }
+.rt-h-comment{ margin-top:6px; font-size:13px; line-height:1.45; white-space:pre-wrap; }
+.rt-h-comment i{ font-size:10px; color:var(--text-muted); margin-right:4px; vertical-align:top; }
+.rt-h-chips{ display:flex; flex-wrap:wrap; gap:4px; margin-top:7px; }
+.rt-chip{ font-size:10.5px; padding:2px 7px; border-radius:99px; background:var(--bg-color); color:var(--text-muted); }
+.rt-chip b{ color:var(--text-main); }
+.rt-new{ padding:14px; border:1px dashed var(--border-color); border-radius:14px; }
+.rt-cmt-lbl{ display:block; margin:14px 0 6px; font-size:12.5px; font-weight:600; }
+.rt-cmt-lbl span{ font-weight:400; color:var(--text-muted); }
+textarea.rt-cmt{ width:100%; box-sizing:border-box; resize:vertical; min-height:56px; font-size:13px; line-height:1.4; }
+.rt-hint{ margin-top:8px; font-size:11.5px; color:var(--text-muted); }
+.rt-hint.on{ color:var(--success); font-weight:600; }
+@media (max-width:599px) {
+  .rt-summary{ grid-template-columns:1fr; gap:12px; }
+  .rt-score{ border-right:none; padding-right:0; border-bottom:1px solid var(--border-color); padding-bottom:12px; }
+  .rt-bar-row{ grid-template-columns:minmax(0,1fr) 80px 26px; }
+}
+/* ===== Sterne-Bewertung an abgeschlossenen Aufgaben/Stacks (Kacheln, Listen, …) ===== */
+button.wk-rate-chip.secondary{ display:inline-flex !important; align-items:center; gap:5px; width:auto !important; min-width:0 !important; height:auto !important; min-height:0 !important;
+  margin:0 0 0 6px !important; padding:2px 7px !important; border-radius:999px !important; font-size:11px !important; font-weight:600 !important; line-height:1.3 !important;
+  background:color-mix(in srgb, var(--warning) 12%, transparent) !important; color:var(--text-main) !important; border:1px solid color-mix(in srgb, var(--warning) 35%, transparent) !important;
+  box-shadow:none !important; vertical-align:middle; cursor:pointer; flex-shrink:0; flex-grow:0 !important; align-self:center; justify-self:start; max-width:max-content !important; white-space:nowrap; opacity:1; filter:none; transform:none; }
+button.wk-rate-chip.secondary:hover{ background:color-mix(in srgb, var(--warning) 22%, transparent) !important; }
+button.wk-rate-chip.secondary:focus-visible{ outline:2px solid var(--warning); outline-offset:1px; }
+.wk-rate-chip .rt-sstars{ font-size:10px; letter-spacing:1px; }
+.wk-rate-chip .wk-rate-val{ font-variant-numeric:tabular-nums; }
+button.wk-rate-chip.mini.secondary{ gap:3px; padding:1px 6px !important; font-size:10px !important; margin-left:0 !important; }
+.wk-rate-chip.mini > .fa-star{ color:var(--warning); font-size:9px; }
+button.wk-rate-chip.is-empty.secondary{ background:transparent !important; color:var(--text-muted) !important; border:1px dashed var(--border-color) !important; font-weight:500 !important; }
+button.wk-rate-chip.is-empty.secondary:hover{ color:var(--warning) !important; border-color:var(--warning) !important; }
+.wk-card-done-tags .wk-rate-chip{ margin-left:0 !important; }
+h2 .wk-rate-chip, h3 .wk-rate-chip{ font-size:12px !important; }
+@media (max-width:1088px) {
+  .wk-list-table td[data-c="name"] > .wk-rate-chip{ align-self:flex-start; margin:4px 0 0 !important; }
+  .wk-list-table tr.wk-list-stack td[data-c="name"] > .wk-rate-chip{ align-self:center; margin:0 !important; }
+}
+/* ===== Hub-Held im Medium-Modus: ohne Kennzahlen-Ringe & Ticker → kompakte Zeile ===== */
+.wk-hero.compact.wk-hero-lean{ padding:20px 28px; }
+.wk-hero-lean .wk-hero-left{ display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-template-areas:"eye eye eye" "num track acts" "num note acts"; column-gap:28px; row-gap:6px; align-items:center; }
+.wk-hero-lean .wk-hero-eyebrow{ grid-area:eye; }
+.wk-hero-lean .wk-hero-num{ grid-area:num; margin:0 !important; }
+.wk-hero-lean .wk-hero-track{ grid-area:track; max-width:520px; width:100%; margin:0; align-self:end; }
+.wk-hero-lean .wk-hero-note{ grid-area:note; margin:0 !important; align-self:start; }
+.wk-hero-lean .wk-hero-acts{ grid-area:acts; margin:0 !important; padding:0 !important; }
+@media (max-width:760px) {
+  .wk-hero.compact.wk-hero-lean{ padding:18px; }
+  .wk-hero-lean .wk-hero-left{ grid-template-columns:minmax(0,1fr); grid-template-areas:"eye" "num" "track" "note" "acts"; row-gap:8px; }
+  .wk-hero-lean .wk-hero-track{ max-width:none; }
+  .wk-hero-lean .wk-hero-acts{ margin-top:4px !important; }
+}
+/* ===== Verwaltung (Stakeholder/Buckets): abgeschlossen + Ø-Bewertung in der Kachel ===== */
+.wk-grp-done, .wk-grp-rate{ display:inline-flex; align-items:center; gap:5px; border-radius:999px; padding:2px 9px; font-size:11px; font-weight:600; line-height:1.5; white-space:nowrap; }
+.wk-grp-done{ background:color-mix(in srgb, var(--success) 14%, var(--surface-color)); color:var(--success); border:1px solid var(--success); }
+.wk-grp-rate{ background:color-mix(in srgb, var(--warning) 12%, var(--surface-color)); color:var(--text-main); border:1px solid color-mix(in srgb, var(--warning) 45%, transparent); }
+.wk-grp-rate .rt-sstars{ font-size:10px; letter-spacing:1px; }
+.wk-grp-rate b{ font-variant-numeric:tabular-nums; }
+.wk-grp-rate small{ font-size:10px; font-weight:500; color:var(--text-muted); }
+.wk-grp-rate.is-empty{ background:transparent; color:var(--text-muted); border:1px dashed var(--border-color); font-weight:500; }
+/* ===== Abhängigkeiten: Klammer-Verbindungen innerhalb derselben Spalte + Hover-Hervorhebung ===== */
+.dep-edge-loop{ stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; }
+.dep-edge-loop.dep-edge-checklist{ stroke-dasharray:6 4; }
+.dep-edge-dot{ fill:#ffc93c; stroke:var(--surface-color); stroke-width:1.5; }
+.dep-edge, .dep-edge-dot, .dep-gnode{ transition:opacity .15s ease, stroke-width .15s ease; }
+.dep-canvas.dep-hi-on .dep-edges > :not(defs):not(.is-hi){ opacity:.14; }
+.dep-canvas.dep-hi-on .dep-edge.is-hi{ stroke-width:4; }
+.dep-canvas.dep-hi-on .dep-gnode:not(.is-rel){ opacity:.5; }
+@media (hover:none) {
+  .dep-canvas.dep-hi-on .dep-edges > :not(defs):not(.is-hi), .dep-canvas.dep-hi-on .dep-gnode:not(.is-rel){ opacity:1; }
+}
+@media (max-width:599px) {
+  /* Abhängigkeiten mobil: kompakte Werkzeugleiste (vorher wurde „Verbinden" zur übergrossen Pille) */
+  .dep-toolbar{ gap:10px; padding-bottom:12px; margin-bottom:14px; }
+  .dep-legend{ gap:6px 12px; flex-wrap:wrap; font-size:11px; }
+  .dep-levels{ flex-wrap:nowrap; align-items:stretch; }
+  .dep-levels .dep-lvl, .dep-levels .dep-sort{ flex:1 1 0; height:40px !important; min-height:0 !important; box-sizing:border-box; justify-content:center; border-radius:10px !important; font-size:12px; }
+  .dep-levels .dep-sort select{ min-height:0 !important; height:auto !important; }
+}
+@media (hover:none) {
+  .dep-hint{ display:none !important; }
+}

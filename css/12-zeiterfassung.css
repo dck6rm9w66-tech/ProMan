@@ -1,0 +1,139 @@
+/* ProMan · Zeiterfassung: Soll/Ist, Kalender, Abwesenheiten */
+/* Willkommen-Bereich */
+/* Suggestion-Chips */
+/* Nachrichten-Bubbles */
+/* Typing / Streaming */
+/* Streaming-Cursor */
+/* Aktions-Buttons */
+/* ============================================================
+   ZEITKONFO / ZEITERFASSUNG: SOLL-IST-ÜBERSICHT & ABWESENHEITEN
+   ============================================================ */
+.tt-panel {
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    padding: 20px;
+    margin-bottom: 20px;
+}
+.tt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.tt-head-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tt-navgroup { display: flex; align-items: center; gap: 6px; background: var(--bg-color); border-radius: var(--radius); padding: 4px 6px; }
+.tt-navgroup .icon-btn { width: 32px; height: 32px; font-size: 12px; padding: 0; }
+.tt-month { font-weight: 700; font-size: 14px; min-width: 120px; text-align: center; text-transform: capitalize; }
+/* KPI-Karten */
+.tt-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.tt-kpi { background: var(--bg-color); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 10px 12px; }
+.tt-kpi-label { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .4px; }
+.tt-kpi-value { font-size: 22px; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.tt-kpi-sub { font-size: 10px; color: var(--text-muted); }
+/* Hinweis-Banner */
+.tt-alert {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: rgba(245, 158, 11, .12); border: 1px solid var(--warning);
+    color: var(--text-main); border-radius: var(--radius);
+    padding: 8px 12px; font-size: 12px; margin-bottom: 16px;
+}
+.tt-alert i { color: var(--warning); }
+/* Kalendergitter */
+.tt-cal-wrap { overflow-x: auto; }
+.tt-cal-head, .tt-cal { display: grid; grid-template-columns: repeat(7, minmax(44px, 1fr)); gap: 6px; min-width: 340px; }
+.tt-cal-head { margin-bottom: 6px; }
+.tt-cal-head div { text-align: center; font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .5px; }
+.tt-day {
+    position: relative; border: 1px solid var(--border-color);
+    background: var(--bg-color); min-height: 54px; padding: 4px 4px 3px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    cursor: pointer; user-select: none;
+}
+.tt-day:hover { box-shadow: var(--shadow); border-color: var(--primary-color); }
+.tt-day-num { font-size: 13px; font-weight: 700; line-height: 1; }
+.tt-day-h { font-size: 9px; font-weight: 600; opacity: .85; font-variant-numeric: tabular-nums; line-height: 1; }
+.tt-day-icon { font-size: 11px; }
+.tt-day.out { background: transparent; border: 1px dashed var(--border-color); opacity: .3; cursor: default; }
+.tt-day.out:hover { transform: none; box-shadow: none; border-color: var(--border-color); }
+.tt-day.free { background: transparent; border-style: dashed; color: var(--text-muted); }
+.tt-day.future { background: var(--bg-color); color: var(--text-muted); border-style: dashed; }
+.tt-day.ok { background: rgba(16, 185, 129, .14); border-color: var(--success); color: var(--text-main); }
+.tt-day.partial { background: rgba(245, 158, 11, .16); border-color: var(--warning); }
+.tt-day.missing { background: rgba(239, 68, 68, .14); border-color: var(--danger); }
+.tt-day.bonus { background: var(--primary-lightest); border-color: var(--primary-color); }
+.tt-day.abs { background: var(--primary-lightest); background: color-mix(in srgb, var(--tt-abs) 18%, transparent); border-color: var(--tt-abs); color: var(--text-main); }
+.tt-day.abs .tt-day-icon { color: var(--tt-abs); }
+.tt-day.today { box-shadow: 0 0 0 2px var(--primary-color); }
+.tt-day.selected { outline: 3px solid var(--primary-color); outline-offset: -1px; background: var(--primary-light); }
+/* Legende */
+.tt-legend { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; font-size: 11px; color: var(--text-main); }
+.tt-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.tt-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; border: 1px solid var(--border-color); }
+.tt-dot.ok { background: rgba(16, 185, 129, .35); border-color: var(--success); }
+.tt-dot.partial { background: rgba(245, 158, 11, .4); border-color: var(--warning); }
+.tt-dot.missing { background: rgba(239, 68, 68, .35); border-color: var(--danger); }
+.tt-dot.abs { background: rgba(14, 165, 233, .35); border-color: #0ea5e9; }
+.tt-dot.free { background: transparent; border-style: dashed; }
+/* Aktionsleiste bei Mehrfachauswahl */
+.tt-actionbar {
+    position: sticky; bottom: 8px; z-index: 5;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin-top: 14px; padding: 10px 12px;
+    background: var(--glass-dropdown); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--primary-color); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.tt-actionbar-info { font-size: 13px; display: flex; align-items: center; gap: 6px; color: var(--primary-color); }
+.tt-abs-btn {
+    font-size: 12px !important; padding: 6px 12px !important;
+    background: var(--tt-abs) !important; border: 1px solid var(--tt-abs) !important; color: #fff !important;
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+}
+.tt-abs-btn:hover { filter: brightness(1.08); }
+/* Liste der offenen Tage */
+.tt-open { margin-top: 18px; border-top: 1px solid var(--border-color); padding-top: 14px; }
+.tt-open-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.tt-open-head h4 { font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.tt-empty { font-size: 13px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; padding: 8px 0; }
+.tt-open-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 8px 10px; border: 1px solid var(--border-color); border-radius: var(--radius);
+    background: var(--bg-color); margin-bottom: 6px;
+}
+.tt-open-date { display: flex; flex-direction: column; font-size: 13px; }
+.tt-open-missing { font-size: 11px; color: var(--text-muted); }
+.tt-open-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tt-mini {
+    font-size: 11px !important; padding: 5px 10px !important; border-radius: 14px !important;
+    background: transparent !important; border: 1px solid var(--tt-abs) !important; color: var(--tt-abs) !important;
+    display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap;
+}
+.tt-mini:hover { background: var(--tt-abs) !important; color: #fff !important; }
+/* Abwesenheits-Chips */
+.tt-abslist { margin-top: 16px; border-top: 1px solid var(--border-color); padding-top: 14px; }
+.tt-abslist h4 { font-size: 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+.tt-abschips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tt-chip {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 11px; white-space: nowrap;
+    padding: 4px 6px 4px 10px; border-radius: 16px;
+    border: 1px solid var(--tt-abs); color: var(--tt-abs);
+    background: var(--bg-color);
+    background: color-mix(in srgb, var(--tt-abs) 10%, transparent);
+}
+.tt-chip button {
+    background: transparent; border: none; color: inherit; cursor: pointer;
+    padding: 0 2px; font-size: 11px; opacity: .7; width: auto; height: auto;
+}
+.tt-chip button:hover { opacity: 1; color: var(--danger); }
+@media (max-width: 1088px) {
+  .tt-panel { padding: 14px; }
+  .tt-head-right { width: 100%; justify-content: space-between; }
+  .tt-navgroup { flex: 1; justify-content: center; }
+  .tt-month { min-width: 0; font-size: 13px; }
+  .tt-kpis { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); }
+  .tt-kpi-value { font-size: 18px; }
+  .tt-cal-head, .tt-cal { gap: 4px; min-width: 0; }
+  .tt-day { min-height: 46px; padding: 3px 1px; }
+  .tt-day-num { font-size: 12px; }
+  .tt-day-h { font-size: 8px; }
+  .tt-open-row { flex-direction: column; align-items: stretch; }
+  .tt-open-actions { justify-content: space-between; }
+  .tt-mini { padding: 7px 10px !important; font-size: 11px !important; flex: 1 1 auto; justify-content: center; }
+  .tt-actionbar { position: sticky; bottom: 70px; }
+  .tt-abs-btn span { display: inline; }
+}
+.tt-day.current { background: var(--primary-lightest); border-color: var(--primary-color); border-style: dashed; }

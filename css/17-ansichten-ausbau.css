@@ -1,0 +1,199 @@
+/* ProMan · Ausbau: Zeiterfassung-Detail, Hub-Desktop, Kanban, Gantt, Notizen, Reiter, Hub-Held */
+/* ═══════════════════════════════════════════════════════════════
+   ZEITERFASSUNG — Detail der gewählten Tage (Buchungen + Notizen)
+   ═══════════════════════════════════════════════════════════════ */
+.tt-detail{
+  background:var(--surface-color);border:1px solid var(--border-color);border-radius:var(--radius);
+  padding:16px;margin-top:14px;box-shadow:var(--shadow);
+}
+.tt-detail h4{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.tt-detail h4 i{color:var(--wk-graphite)}
+[data-theme="dark"] .tt-detail h4 i{color:var(--accent)}
+.tt-detail-day{margin-bottom:14px}
+.tt-detail-day:last-child{margin-bottom:0}
+.tt-detail-head{
+  display:flex;align-items:center;justify-content:space-between;
+  font-family:var(--ff-data);font-size:11px;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--text-muted);padding-bottom:6px;border-bottom:1px solid var(--border-color);margin-bottom:8px;
+}
+.tt-detail-head b{color:var(--text-main);font-weight:700}
+.tt-detail-row{
+  display:flex;align-items:center;gap:12px;padding:8px 10px;margin-bottom:6px;
+  background:var(--bg-color);border-radius:var(--radius);transition:transform .14s;
+}
+.tt-detail-row:hover{transform:translateX(2px)}
+.tt-detail-row.abs{border-left:4px solid var(--tt-abs,var(--border-color))}
+.tt-detail-row.abs i{color:var(--tt-abs,var(--text-muted));width:18px;text-align:center}
+.tt-detail-h{
+  font-family:var(--ff-data);font-size:15px;font-weight:600;min-width:52px;color:var(--text-main);
+}
+.tt-detail-main{flex:1;min-width:0}
+.tt-detail-main b{display:block;font-size:13.5px;font-weight:600;line-height:1.25}
+.tt-detail-main u{
+  display:block;font-family:var(--ff-data);font-size:10.5px;color:var(--text-muted);
+  text-decoration:none;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.tt-detail-del{
+  width:28px;height:28px;border-radius:8px;flex:0 0 auto;background:transparent !important;
+  border:none !important;color:var(--text-muted) !important;display:grid;place-items:center;cursor:pointer;
+}
+.tt-detail-del:hover{background:var(--danger) !important;color:#fff !important;transform:none !important}
+.tt-detail-empty{
+  display:flex;align-items:center;gap:8px;color:var(--text-muted);font-size:13px;padding:6px 0;
+}
+/* ═══════════════════════════════════════════════════════════════
+   HEUTE — echtes Desktop-Layout (zwei Spalten unter dem Held)
+   ═══════════════════════════════════════════════════════════════ */
+.wk-today{max-width:1240px;margin:0 auto}
+.wk-today-grid{display:flex;flex-direction:column;gap:0}
+.wk-today-main, .wk-today-side{min-width:0}
+.wk-empty.small{padding:18px 16px}
+.wk-empty.small b{font-size:14px}
+@media (min-width:1024px) {
+  /* Ab Tablet quer: Held voll, darunter zwei Spalten */
+  .wk-today-grid{ display:block; }
+  .wk-hero{padding:32px 32px 34px}
+  .wk-hero-num{font-size:64px}
+  .wk-hero-note{font-size:15px}
+  /* Aufgabenliste zweispaltig, damit die Fläche nicht leer wirkt */
+  .wk-today-main .wk-today-list{
+    display:grid;grid-template-columns:repeat(2,1fr);gap:10px;
+  }
+}
+@media (min-width:1360px) {
+  /* Sehr breite Fenster: Hauptliste dreispaltig */
+  .wk-today-main .wk-today-list{grid-template-columns:repeat(3,1fr)}
+}
+@media (min-width:1800px) {
+  .wk-today-main .wk-today-list{grid-template-columns:repeat(4,1fr)}
+}
+/* ═══════════════════════════════════════════════════════════════
+   KANBAN — klarer Aufwandsbalken (wie in der Heute-Ansicht)
+   ═══════════════════════════════════════════════════════════════ */
+.wk-effort{margin-top:8px}
+.wk-effort-head{
+  display:flex;justify-content:space-between;font-family:var(--ff-data);
+  font-size:10.5px;color:var(--text-muted);margin-bottom:4px;
+}
+.wk-effort-head b{color:var(--text-main);font-weight:600}
+.wk-effort-head i.far{margin-right:3px;opacity:.7}
+.wk-effort-bar{
+  height:6px;border-radius:6px;background:var(--bg-color);overflow:hidden;
+  border:1px solid var(--border-color);
+}
+.wk-effort-bar i{
+  display:block;height:100%;background:var(--wk-graphite);border-radius:6px;transition:width .3s;
+}
+[data-theme="dark"] .wk-effort-bar i{background:var(--accent)}
+.wk-effort-bar i.over{background:var(--danger)}
+/* ═══════════════════════════════════════════════════════════════
+   GANTT — Abwesenheiten als eigene Zeile oberhalb der KW-Leiste
+   ═══════════════════════════════════════════════════════════════ */
+.gantt-abs-strip{background:var(--bg-color)}
+.gantt-abs-chip{
+  position:absolute;top:3px;height:18px;border-radius:5px;
+  background:color-mix(in srgb, var(--abs) 22%, transparent);
+  border:1px solid var(--abs);display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:transform .14s, filter .14s;z-index:2;
+}
+.gantt-abs-chip i{font-size:10px;color:var(--abs)}
+.gantt-abs-chip:hover{transform:translateY(-1px);filter:brightness(1.05);z-index:5}
+/* ═══════════════════════════════════════════════════════════════
+   NOTIZEN — linke Liste mit mehr Luft, klarere aktive Markierung
+   ═══════════════════════════════════════════════════════════════ */
+.notes-left-pane{width:360px !important;padding-left:8px !important;padding-right:22px !important;margin-left:6px !important}
+.notes-left-pane > div:first-child{  /* Sortier-Zeile */
+  gap:6px !important;margin-bottom:16px !important;
+}
+.notes-left-pane > div:first-child .secondary{
+  flex:1 1 auto;min-width:0;font-size:12px;padding:8px 10px;justify-content:center;
+}
+.notes-left-pane .draggable-item{
+  padding:12px 14px !important;margin-bottom:8px !important;border-radius:var(--radius) !important;
+  border:1px solid var(--border-color) !important;background:var(--surface-color) !important;
+  box-shadow:var(--shadow);transition:transform .14s, border-color .14s;
+}
+.notes-left-pane .draggable-item:hover{transform:translateX(2px);border-color:var(--wk-graphite-2) !important}
+/* aktive Notiz: gelber Streifen statt blasser Fläche */
+.notes-left-pane .draggable-item[style*="4px solid var(--primary-color)"],
+.notes-left-pane .draggable-item[style*="4px solid"]{
+  border-left-width:4px !important;
+}
+.notes-right-pane{padding-left:20px !important;padding-right:16px !important}
+@media (min-width:600px) and (max-width:1088px) {
+  .notes-left-pane{width:300px !important}
+}
+/* ═══════════════════════════════════════════════════════════════
+   MODAL-TABS — als Reiter lesen, nicht als schwarze Buttons
+   (Die globale Button-Grundfarbe hatte sie überdeckt.)
+   ═══════════════════════════════════════════════════════════════ */
+.modal-tab-btn, .stack-tab-btn{
+  background:transparent !important;color:var(--text-muted) !important;
+  border:none !important;border-bottom:3px solid transparent !important;border-radius:0 !important;
+  font-weight:600 !important;padding:14px 20px !important;transition:color .15s, border-color .15s !important;
+}
+.modal-tab-btn:hover, .stack-tab-btn:hover{
+  color:var(--text-main) !important;background:transparent !important;transform:none !important;
+  box-shadow:none !important;border-bottom-color:var(--border-color) !important;
+}
+.modal-tab-btn.active, .stack-tab-btn.active{
+  color:var(--text-main) !important;background:transparent !important;
+  border-bottom:3px solid var(--wk-magnet) !important;
+}
+[data-theme="dark"] .modal-tab-btn.active, [data-theme="dark"] .stack-tab-btn.active{
+  color:var(--accent) !important;border-bottom-color:var(--accent) !important;
+}
+.modal-tab-btn:active, .stack-tab-btn:active{transform:none !important}
+/* Reiter-Leiste bekommt eine ruhige Unterkante */
+.modal-tabs{
+  border-bottom:1px solid var(--border-color);
+}
+/* ═══════════════════════════════════════════════════════════════
+   HEUTE-HELD — kompakter, mit grafischer Übersicht rechts
+   ═══════════════════════════════════════════════════════════════ */
+.wk-hero.compact{
+  display:flex;gap:28px;align-items:stretch;padding:22px 26px;
+}
+.wk-hero.compact::after{display:none}
+.wk-hero-left{flex:1;min-width:0;display:flex;flex-direction:column}
+.wk-hero.compact .wk-hero-num{font-size:44px;margin-top:2px}
+.wk-hero.compact .wk-hero-num small{font-size:15px}
+.wk-hero-track{position:relative;height:22px;border-radius:8px;background:#333B44;overflow:hidden;margin:10px 0 0;max-width:280px;display:flex;align-items:center}
+.wk-hero-track .wk-elapsed{position:absolute;left:0;top:0;height:100%;background:#ffc93c;opacity:.20;border-radius:8px 0 0 8px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.wk-hero-track .wk-booked{position:absolute;left:0;top:0;height:100%;background:#ffc93c;border-radius:8px 0 0 8px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.wk-hero-track .wk-track-label{position:relative;z-index:2;width:100%;text-align:center;font-size:11px;font-weight:700;color:#FFFFFF;font-family:var(--ff-data);letter-spacing:.01em;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.55)}
+.wk-hero.compact .wk-hero-note{margin-top:10px}
+.wk-hero.compact .wk-hero-acts{margin-top:auto;padding-top:16px}
+/* Statistik-Panel */
+.wk-hero-stats{
+  flex:0 0 300px;display:flex;flex-direction:column;gap:12px;justify-content:center;
+  border-left:1px solid #333B44;padding-left:26px;
+}
+.wk-stat{display:flex;align-items:center;gap:14px}
+.wk-stat-ring{
+  --p:0;flex:0 0 auto;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;
+  background:conic-gradient(#cca300 calc(var(--p)*1%), #333B44 0);
+}
+.wk-stat-ring.ok{background:conic-gradient(#cca300 calc(var(--p)*1%), #333B44 0)}
+.wk-stat-ring.accent{background:conic-gradient(#cca300 calc(var(--p)*1%), #333B44 0)}
+.wk-stat-ring span{
+  width:44px;height:44px;border-radius:50%;background:var(--wk-graphite);display:grid;place-items:center;
+  font-family:var(--ff-data);font-size:15px;font-weight:600;color:#EDEFEB;
+}
+.wk-stat-ring u{font-size:9px;text-decoration:none;color:#9AA3AE;margin-left:1px}
+.wk-stat-txt b{display:block;font-size:13px;color:#EDEFEB;font-weight:600}
+.wk-stat-txt u{display:block;font-family:var(--ff-data);font-size:10.5px;text-decoration:none;color:#9AA3AE;margin-top:2px}
+.wk-stat.wide{border-top:1px solid #333B44;padding-top:12px;margin-top:2px}
+.wk-stat-nums{display:flex;gap:18px;width:100%}
+.wk-stat-nums span{display:flex;flex-direction:column}
+.wk-stat-nums b{font-family:var(--ff-data);font-size:20px;font-weight:600;color:#EDEFEB;line-height:1}
+.wk-stat-nums u{font-size:9.5px;text-decoration:none;color:#9AA3AE;text-transform:uppercase;letter-spacing:.06em;margin-top:4px}
+@media (max-width:899px) {
+  /* Auf schmalen Geräten: Statistik unter den Held, Ringe nebeneinander */
+  .wk-hero.compact{flex-direction:column;gap:18px;padding:20px}
+  .wk-hero-stats{flex:none;border-left:none;border-top:1px solid #333B44;padding-left:0;padding-top:18px;
+    flex-direction:row;flex-wrap:wrap;gap:16px}
+  .wk-stat{flex:1 1 40%}
+  .wk-stat.wide{flex:1 1 100%;border-top:1px solid #333B44;padding-top:14px}
+  .wk-hero-track{max-width:none}
+}

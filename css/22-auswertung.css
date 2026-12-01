@@ -1,0 +1,167 @@
+/* ProMan · Zeitraum-Filter, Auswertung, Eingabefelder iOS */
+/* ============================================================
+   ZEITRAUM-FILTER (Zeiterfassung & Budget) + AUSWERTUNG
+   ============================================================ */
+.tt-range {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+    background: var(--surface-color); border: 1px solid var(--border-color);
+    border-radius: var(--radius); padding: 10px 14px; margin-bottom: 16px;
+}
+.tt-range-label { font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.tt-range-label i { color: var(--primary-color); }
+.tt-range-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; }
+.tt-range-chip.secondary {
+    font-size: 12px !important; padding: 5px 11px !important; border-radius: 16px !important; font-weight: 500 !important;
+    background: var(--bg-color) !important; color: var(--text-main) !important;
+    border: 1px solid var(--border-color) !important; cursor: pointer; white-space: nowrap;
+    min-height: 0 !important; width: auto;
+}
+.tt-range-chip.secondary:hover { border-color: var(--primary-color) !important; }
+.tt-range-chip.secondary[aria-pressed="true"] {
+    background: var(--wk-magnet, var(--primary-color)) !important; border-color: var(--wk-magnet, var(--primary-color)) !important;
+    color: var(--wk-graphite, #fff) !important;
+}
+.tt-range-chip:focus-visible, .tt-rg summary:focus-visible, .tt-rg-link:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.tt-range-dates { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tt-range-dates label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); margin: 0; }
+.tt-range-dates input[type="date"] { margin: 0; padding: 5px 8px; font-size: 12px; width: auto; min-height: 0; }
+.tt-range-sep { color: var(--text-muted); }
+.tt-range-reset { font-size: 12px !important; padding: 5px 10px !important; min-height: 0 !important; }
+/* Auswertung */
+.tt-report-range { font-size: 13px; font-weight: 600; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.tt-rg-title { font-size: 13px; margin: 4px 0 10px; color: var(--text-main); }
+.tt-rg-list { display: flex; flex-direction: column; gap: 8px; }
+.tt-rg-title span { font-weight: 400; color: var(--text-muted); }
+.tt-rg-list:not(.expanded) > .tt-rg-extra { display: none; }
+.tt-rg-more.secondary {
+    display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%;
+    margin-top: 8px; padding: 9px 12px !important; font-size: 13px !important; min-height: 0 !important;
+    border-style: dashed !important;
+}
+.tt-rg-more.secondary:hover { border-color: var(--primary-color) !important; border-style: solid !important; }
+.tt-rg-more span { font-weight: 400; color: var(--text-muted); }
+.tt-rg-more:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.tt-rg { border: 1px solid var(--border-color); border-radius: var(--radius); background: var(--bg-color); }
+.tt-rg summary {
+    list-style: none; cursor: pointer; display: grid; align-items: center; gap: 12px;
+    grid-template-columns: 18px minmax(0, 1.4fr) minmax(60px, 1fr) auto 42px;
+    padding: 10px 12px; border-radius: var(--radius);
+}
+.tt-rg summary::-webkit-details-marker { display: none; }
+.tt-rg summary::after { content: none; }
+.tt-rg-icon { color: var(--primary-color); transition: transform .15s; }
+.tt-rg[open] > summary { border-bottom: 1px solid var(--border-color); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.tt-rg-name { font-size: 13px; font-weight: 600; min-width: 0; display: flex; flex-direction: column; }
+.tt-rg-name, .tt-rg-task > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tt-rg-name small, .tt-rg-task small, .tt-rg-num small { font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.tt-rg-bar { height: 6px; border-radius: 3px; background: var(--border-color); overflow: hidden; }
+.tt-rg-bar > span { display: block; height: 100%; background: var(--primary-color); border-radius: 3px; }
+.tt-rg-num { display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tt-rg-share { font-size: 12px; color: var(--text-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.tt-rg-rows { padding: 4px 12px 8px 42px; }
+.tt-rg-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px dashed var(--border-color); }
+.tt-rg-row:last-child { border-bottom: none; }
+.tt-rg-row.done { opacity: .65; }
+.tt-rg-task { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; font-size: 13px; }
+.tt-rg-task small { flex-basis: 100%; }
+.tt-rg-link.secondary {
+    background: none !important; border: none !important; padding: 0 !important; min-height: 0 !important; width: auto;
+    color: var(--text-main) !important; font: inherit; font-weight: 600; cursor: pointer; text-align: left;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+}
+.tt-rg-link.secondary:hover { color: var(--primary-color) !important; text-decoration: underline; }
+@media (max-width: 1088px) {
+  .tt-range { padding: 10px; }
+  .tt-range-chips { flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-bottom: 2px; scrollbar-width: none; }
+  .tt-range-chips::-webkit-scrollbar { display: none; }
+  .tt-range-dates { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tt-range-sep { display: none; }
+  .tt-range-dates label { flex-direction: column; align-items: stretch; gap: 3px; min-width: 0; }
+  .tt-range-dates input[type="date"] { width: 100%; min-width: 0; }
+  .tt-range-reset { grid-column: 1 / -1; justify-content: center; }
+  .tt-rg summary { grid-template-columns: 18px minmax(0, 1fr) auto; }
+  .tt-rg-bar, .tt-rg-share { display: none; }
+  .tt-rg-rows { padding-left: 12px; }
+}
+/* Zeitplan › Verlauf: vergangene Abwesenheiten */
+.sched-past { margin-top: 25px; border-top: 2px solid var(--border-color); }
+.sched-past > summary {
+    list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px;
+    padding: 10px 2px 5px; font-size: 15px; font-weight: 700; color: var(--text-muted);
+}
+.sched-past > summary::-webkit-details-marker { display: none; }
+.sched-past > summary::before { content: '\25B8'; font-size: 12px; transition: transform .15s; }
+.sched-past[open] > summary::before { transform: rotate(90deg); }
+.sched-past > summary:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; border-radius: 6px; }
+.sched-past-list { padding-top: 10px; opacity: .8; }
+/* Workflow-Hintergrundprüfung: Lade-Symbol neben der Suche */
+.wf-bg-indicator { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; flex-shrink: 0; }
+.wf-bg-indicator[hidden] { display: none !important; }
+.wf-bg-spinner {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 2.5px solid var(--border-color); border-top-color: var(--wk-magnet, var(--primary-color));
+    animation: wfBgSpin .8s linear infinite;
+}
+@keyframes wfBgSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .wf-bg-spinner { animation-duration: 2.4s; }
+}
+.wf-bg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 1088px) {
+  .wf-bg-indicator { width: 28px; }
+  .wf-bg-spinner { width: 16px; height: 16px; }
+}
+/* Touch-Ziehen: Karten/Balken „heben sich an", sobald das Gedrückthalten erkannt ist.
+   Auf Touch-Geräten zusätzlich das iOS-Lupe-/Kopier-Menü beim Gedrückthalten unterdrücken. */
+.task-card.wk-drag-armed { transform: scale(1.03); box-shadow: 0 10px 28px rgba(0,0,0,.22) !important; transition: transform .12s ease, box-shadow .12s ease; position: relative; z-index: 5; }
+@media (hover: none) and (pointer: coarse) {
+  .kanban-cards .task-card, .gantt-bar { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+}
+/* ============================================================
+   Eingabefelder: keine erzwungene Mindestbreite (v. a. iOS Safari)
+   Safari gibt Datum-, Zeit-, Zahl- und Textfeldern eine eigene Mindestbreite
+   (nach Schrift und Datumsformat bzw. ca. 20 Zeichen). In Flex- und Grid-Zeilen
+   ist "min-width:auto" der Standard – das Feld darf dann nicht schmaler werden
+   als diese Eigenbreite und schiebt sich über das Nachbarfeld. Darum hier:
+   Felder und Raster-/Zeilen-Zellen dürfen immer bis auf ihren Platz schrumpfen.
+   ============================================================ */
+.form-grid-2 > *, .settings-grid > *, .tt-range-dates > *, .onb-row2 > * { min-width: 0; }
+@media (max-width: 1088px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]),
+    select, textarea { min-width: 0 !important; max-width: 100%; }
+}
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 1088px) {
+    /* Nur iOS (Safari und alle iPhone-Browser, die WebKit nutzen) */
+    /* Native Datums-/Zeit-Darstellung abschalten: erst dann gibt Safari die feste
+           Eigenbreite auf. Antippen öffnet weiterhin den iOS-Datums- bzw. Zeitwähler. */
+    input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"] {
+            -webkit-appearance: none; appearance: none;
+            display: block; width: 100%; min-height: 44px; line-height: 1.2;
+        }
+    input::-webkit-date-and-time-value { text-align: left; margin: 0; min-width: 0; }
+    /* Unter 16px Schriftgrösse vergrössert Safari beim Antippen die ganze Seite */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]),
+        select, textarea { font-size: 16px !important; }
+  }
+}
+/* Abwesenheiten: Umfang ganzer Tag / halber Tag / Stunden (Teil-Kompensation) */
+.tt-scope { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.tt-scope-btn.secondary { font-size: 12px !important; padding: 5px 10px !important; min-height: 0 !important; border-radius: 16px !important; font-weight: 500 !important; }
+.tt-scope-btn.secondary[aria-pressed="true"] { background: var(--wk-magnet, var(--primary-color)) !important; border-color: var(--wk-magnet, var(--primary-color)) !important; color: var(--wk-graphite, #fff) !important; font-weight: 600 !important; }
+.tt-scope-modal { display: flex; }
+.tt-scope-modal .tt-scope-btn.secondary { flex: 1 1 0; font-size: 13px !important; padding: 8px 10px !important; }
+.tt-scope-hours { width: 70px !important; min-width: 0 !important; margin: 0 !important; padding: 4px 8px !important; font-size: 12px; min-height: 0 !important; }
+.tt-scope-unit { font-size: 11px; color: var(--text-muted); }
+.tt-partial { margin: -4px 0 15px; padding: 12px; border: 1px dashed var(--border-color); border-radius: var(--radius); background: var(--bg-color); }
+.tt-partial[hidden] { display: none; }
+.tt-partial-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tt-partial-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-muted); min-width: 0; margin: 0; }
+.tt-partial-grid input { margin: 0; min-width: 0; }
+.tt-partial-hint { font-size: 11px; color: var(--text-muted); margin: 8px 0 0; }
+@media (max-width: 480px) {
+  .tt-partial-grid { grid-template-columns: 1fr 1fr; }
+  .tt-partial-grid label:last-child { grid-column: 1 / -1; }
+}
+/* Kalender: Teil-Abwesenheit als kleines Symbol in der Ecke, der Tag behält seine normale Farbe */
+.tt-day-part { position: absolute; top: 3px; right: 4px; font-size: 9px; color: var(--tt-abs); }

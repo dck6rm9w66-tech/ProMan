@@ -1,0 +1,109 @@
+/* ProMan · Drag & Drop (Kanban, Checklisten) und Onboarding */
+/* ===== Kanban Drag & Drop (Neuaufbau) ===== */
+/* Platzhalter zeigt die Zielposition; Karten ringsum rücken sichtbar weg */
+.wk-placeholder{
+  border:2px dashed var(--primary-hover);
+  background:color-mix(in srgb, var(--primary-color) 22%, var(--surface-color));
+  border-radius:12px; margin-bottom:10px; box-sizing:border-box;
+  box-shadow:0 0 0 3px color-mix(in srgb, var(--primary-color) 20%, transparent) inset;
+  display:flex; align-items:center; justify-content:center;
+}
+.wk-placeholder::after{
+  content:"Hier ablegen"; font-size:12px; font-weight:800; color:var(--primary-hover);
+  font-family:var(--ff-ui); letter-spacing:.02em;
+}
+/* Karten rücken animiert weg, solange gezogen wird */
+body.wk-dragging .kanban-cards .task-card{ transition:transform .16s ease, margin .16s ease; }
+/* Ghost, der dem Cursor folgt */
+.wk-drag-ghost{ cursor:grabbing !important; }
+.kanban-cards .task-card{ cursor:grab; }
+.kanban-cards .task-card:active{ cursor:grabbing; }
+/* Zielspalte dezent hervorheben */
+.kanban-column.wk-drop-target{ background:color-mix(in srgb, var(--primary-color) 6%, transparent); }
+/* Stack-Ziel (zwei Aufgaben übereinander) */
+.task-card.wk-merge-target{
+  outline:3px solid var(--primary-color); outline-offset:-2px; position:relative; z-index:10000;
+  background:color-mix(in srgb, var(--primary-color) 14%, var(--surface-color)) !important;
+}
+.task-card.wk-merge-target::before{
+  content:"⧉ Als Stack gruppieren"; position:absolute; top:8px; left:50%;
+  background:var(--primary-color); border-radius:999px; z-index:10001; pointer-events:none;
+  box-shadow:0 4px 12px rgba(0,0,0,.28);
+}
+/* ===== Checklistenpunkte: zeigerbasiertes Sortable ===== */
+.cl-placeholder{
+  border:2px dashed var(--primary-hover);
+  background:color-mix(in srgb, var(--primary-color) 30%, var(--surface-color));
+  border-radius:10px; margin-left:25px; margin-bottom:5px; box-sizing:border-box;
+  display:flex; align-items:center; justify-content:center;
+  box-shadow:0 0 0 3px color-mix(in srgb, var(--primary-color) 18%, transparent);
+}
+.cl-placeholder::after{
+  content:"Hier einfügen"; font-size:11px; font-weight:800; color:var(--primary-hover);
+  font-family:var(--ff-ui); letter-spacing:.02em;
+}
+.cl-drag-ghost{ cursor:grabbing !important; }
+.cl-drag{ cursor:grab; }
+/* Mit der Maus ist der ganze Punkt greifbar */
+.checklist-item{ cursor:grab; }
+.checklist-item input, .checklist-item textarea, .checklist-item select,
+.checklist-item button, .checklist-item a, .checklist-item .cl-title{ cursor:auto; }
+.checklist-item .cl-title{ cursor:text; }
+body.cl-dragging{ cursor:grabbing; }
+body.cl-dragging .checklist-item{ transition:transform .15s ease; }
+/* Preset-Checkliste: Punkte mit optionaler Zeit */
+.preset-cl-list{ display:flex; flex-direction:column; gap:6px; margin-bottom:6px; }
+.preset-cl-row{ display:flex; align-items:center; gap:6px; }
+.preset-cl-row .preset-cl-title{ flex:1 1 auto !important; width:auto !important; min-width:0; margin-top:0 !important; padding:7px 9px !important; font-size:12.5px !important; }
+.preset-cl-row .preset-cl-dur{ flex:0 0 70px !important; width:70px !important; text-align:right; margin-top:0 !important; padding:7px 6px !important; font-size:12.5px !important; }
+.preset-cl-row .preset-cl-unit{ font-size:12px; color:var(--text-muted); flex:0 0 auto; }
+.preset-cl-row .preset-mini{ flex:0 0 auto; }
+.preset-cl-add{ font-size:12px; padding:4px 10px; align-self:flex-start; }
+/* ===== Onboarding ===== */
+.onb-overlay{ position:fixed; inset:0; z-index:100000; background:rgba(20,24,28,.55); backdrop-filter:blur(3px); display:flex; align-items:center; justify-content:center; padding:20px; transition:background .3s ease; }
+/* Während der Tour: Hintergrund weniger verdunkeln und Karte an den Rand, damit der angewählte Bereich sichtbar bleibt */
+.onb-overlay.onb-touring{ background:rgba(20,24,28,.18); backdrop-filter:none; justify-content:flex-end; align-items:flex-end; padding:0 24px 24px; pointer-events:none; }
+.onb-overlay.onb-touring .onb-card{ pointer-events:auto; max-width:400px; box-shadow:0 24px 60px rgba(0,0,0,.45); }
+.onb-card{ width:100%; max-width:460px; background:var(--surface-color); border-radius:18px; box-shadow:0 24px 60px rgba(0,0,0,.35); overflow:hidden; display:flex; flex-direction:column; }
+.onb-progress{ height:4px; background:var(--border-color); }
+.onb-progress-fill{ display:block; height:100%; background:var(--primary-color); width:0; transition:width .3s ease; }
+.onb-body{ padding:30px 30px 8px; }
+.onb-footer{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:16px 24px 22px; }
+.onb-nav{ display:flex; gap:8px; margin-left:auto; }
+.onb-skip{ background:transparent !important; border:none !important; color:var(--text-muted) !important; font-size:13px; padding:8px 4px !important; cursor:pointer; box-shadow:none !important; }
+.onb-skip:hover{ color:var(--text-main) !important; text-decoration:underline; }
+.onb-tour, .onb-step{ text-align:center; }
+.onb-tour-ic, .onb-step-ic{ width:64px; height:64px; margin:6px auto 14px; border-radius:50%; background:color-mix(in srgb, var(--primary-color) 16%, var(--surface-color)); display:flex; align-items:center; justify-content:center; }
+.onb-tour-ic i, .onb-step-ic i{ font-size:26px; color:var(--primary-color); }
+.onb-card h2{ margin:0 0 8px; font-size:20px; color:var(--text-main); }
+.onb-card p{ margin:0 auto; font-size:14px; line-height:1.55; color:var(--text-muted); max-width:340px; }
+.onb-dots{ display:flex; gap:6px; justify-content:center; margin-top:18px; }
+.onb-dots span{ width:7px; height:7px; border-radius:50%; background:var(--border-color); }
+.onb-dots span.on{ background:var(--primary-color); }
+.onb-hint{ margin-bottom:16px !important; }
+.onb-field{ text-align:left; }
+.onb-field input, .onb-field textarea{ width:100%; }
+.onb-row2{ display:flex; flex-wrap:wrap; gap:12px; }
+/* min-width statt flex:1 allein: so weicht ein zu breites natives Zeit-Feld (z. B. Safari mit AM/PM-Segmenten)
+   in die naechste Zeile aus, anstatt die zweite Textbox zu ueberlappen. */
+.onb-row2 label{ flex:1 1 140px; min-width:140px; display:flex; flex-direction:column; font-size:12px; color:var(--text-muted); gap:4px; }
+.onb-row2 input{ min-width:0; }
+.onb-week{ display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+.onb-day{ width:44px; height:40px; border-radius:10px !important; border:1px solid var(--border-color) !important; background:var(--bg-color) !important; color:var(--text-main) !important; font-weight:700; cursor:pointer; box-shadow:none !important; transition:all .2s ease; }
+.onb-day.on{ background:var(--primary-color) !important; color:#22262B !important; border-color:var(--primary-color) !important; }
+@media (max-width:520px) {
+  .onb-body{ padding:24px 20px 6px; }
+  .onb-footer{ padding:14px 16px 18px; }
+}
+/* Preset-Checkliste: Verschieben */
+.preset-cl-row .preset-cl-drag{ flex:0 0 auto; color:var(--text-muted); cursor:grab; padding:2px; font-size:12px; touch-action:none; }
+.preset-cl-row .preset-cl-drag:active{ cursor:grabbing; }
+.preset-cl-ghost{ cursor:grabbing; display:flex; align-items:center; gap:6px; padding:2px 0; }
+.preset-cl-ph{ border:2px dashed var(--primary-hover); background:color-mix(in srgb, var(--primary-color) 22%, var(--surface-color)); border-radius:8px; margin-bottom:6px; }
+/* Onboarding: Demo-Daten-Button & fixe Spalte */
+.onb-demo-btn{ margin:16px auto 6px; display:inline-flex; align-items:center; gap:8px; padding:10px 18px; border:1px solid var(--primary-color) !important; background:color-mix(in srgb, var(--primary-color) 12%, var(--surface-color)) !important; color:var(--primary-hover) !important; border-radius:10px; font-weight:700; cursor:pointer; box-shadow:none !important; }
+.onb-demo-btn:hover{ background:color-mix(in srgb, var(--primary-color) 22%, var(--surface-color)) !important; }
+.onb-demo-note{ font-size:12px; color:var(--text-muted); max-width:340px; margin:0 auto; line-height:1.45; }
+.onb-fixed-col{ margin-top:8px; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--text-main); padding:8px 10px; background:var(--bg-color); border:1px dashed var(--border-color); border-radius:8px; }
+.onb-fixed-col i{ color:var(--primary-color); }
+.onb-fixed-col span{ color:var(--text-muted); font-size:12px; }

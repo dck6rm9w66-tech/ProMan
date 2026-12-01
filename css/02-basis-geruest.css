@@ -1,0 +1,42 @@
+/* ProMan · Basis: Seitenleiste, Kopfzeile, Inhaltsbereich */
+/* Sidebar (Desktop) - Frosted Glass */
+.sidebar { width: 250px; background-color: var(--glass-surface); border-right: 1px solid var(--border-color); flex-direction: column; padding: 20px 0; z-index: 10; flex-shrink: 0; transition: width 0.3s; box-shadow: var(--glass-edge);}
+.sidebar.collapsed { width: 70px; }
+.sidebar.collapsed .nav-text, .sidebar.collapsed .logo-text { display: none; }
+.sidebar.collapsed .nav-item { justify-content: center; padding: 12px 0; }
+.sidebar.collapsed .logo { padding: 0 0 20px 0; justify-content: center; }
+.logo { padding: 0 20px 20px; font-size: 24px; font-weight: bold; color: var(--primary-color); border-bottom: 1px solid var(--border-color); margin-bottom: 10px; display: flex; align-items: center; gap: 10px; white-space: nowrap; overflow:hidden;}
+.nav-item { padding: 12px 20px; cursor: pointer; display: flex; align-items: center; gap: 15px; color: var(--text-muted); white-space: nowrap; overflow:hidden;}
+.nav-item i { width: 20px; text-align: center; font-size: 16px; }
+/* Sidebar groups */
+.nav-section-label { padding: 16px 20px 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--text-muted); opacity: 0.7; white-space: nowrap; overflow: hidden; display: flex; align-items: center; justify-content: space-between; }
+.nav-section-label .nav-section-arrow { font-size: 9px; cursor: pointer; padding: 2px 4px; transition: transform 0.2s; }
+.nav-section-label .nav-section-arrow.open { transform: rotate(90deg); }
+.sidebar.collapsed .nav-section-label { display: none; }
+.nav-group-items { overflow: hidden; transition: max-height 0.25s ease; }
+.nav-group-items.collapsed { max-height: 0 !important; }
+.nav-divider { margin: 6px 20px; border: none; border-top: 1px solid var(--border-color); opacity: 0.5; }
+.sidebar.collapsed .nav-divider { margin: 6px 10px; }
+/* Main Area & Topbar */
+.main-content { flex: 1; display: flex; flex-direction: column; overflow-y: auto; position: relative; z-index: 1;}
+.topbar { 
+    position: sticky; 
+    top: 0; 
+    display: flex; 
+    justify-content: space-between; 
+    align-items: center; 
+    padding: 10px 20px; 
+    /* iPhone (als Home-Bildschirm-App, "black-translucent"): Inhalt startet bewusst unter der
+       Uhrzeit-/Empfangsleiste, die Topbar polstert den Abstand selbst via safe-area-inset-top nach.
+       env() ist 0px im normalen Browser-Tab, aendert dort also nichts. */
+    padding-top: calc(10px + var(--wk-safe-t));
+    z-index: 100;
+}
+.topbar-left { display: flex; align-items: center; gap: 15px; margin-right: 16px; }
+.topbar-actions { display: flex; gap: 10px; align-items: center; }
+/* Content-Area */
+.content-area { flex: 1; padding: 20px; overflow: visible; position: relative; z-index: 1; }
+/* Global Timer in Topbar */
+.global-timer-container { display: flex; gap: 10px; }
+.global-timer { background-color: rgba(239, 68, 68, 0.1); border: 1px solid var(--danger); color: var(--danger); padding: 5px 10px; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: bold; animation: pulse 2s infinite; cursor: pointer; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); } 70% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }

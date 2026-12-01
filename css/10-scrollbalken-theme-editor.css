@@ -1,0 +1,75 @@
+/* ProMan · Scrollbalken und Theme-Editor */
+/* ========================================================================= */
+/* ========================= CUSTOM SCROLLBARS ============================= */
+/* ========================================================================= */
+/* Für Firefox */
+/* Für Chrome, Edge, Safari */
+::-webkit-scrollbar {
+    width: 8px; 
+    height: 8px; 
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+    border-radius: var(--radius);
+}
+::-webkit-scrollbar-thumb {
+    background-color: var(--text-muted);
+    opacity: 0.5;
+    border-radius: 10px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+    background-color: var(--primary-color);
+}
+::-webkit-scrollbar-corner {
+    background: transparent;
+}
+/* Spezifische Anpassung für Dark Mode */
+[data-theme="dark"] ::-webkit-scrollbar-thumb {
+    background-color: #4b5563; 
+}
+[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--primary-color);
+}
+@media (max-width: 1088px) {
+  /* ========================================================================= */
+  /* ====================== THEME EDITOR ===================================== */
+  /* ========================================================================= */
+  /* Theme Editor – responsive */
+  #set-theme .settings-grid,
+    #set-theme > div:nth-child(2) { grid-template-columns: 1fr !important; }
+}
+/* Toggle Switch für Theme-Editor */
+/* Range-Input im Theme-Editor */
+input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 5px !important;
+    border-radius: 3px;
+    background: var(--border-color) !important;
+    outline: none;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    min-height: auto !important;
+    cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--primary-color);
+    cursor: pointer;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+    transition: transform 0.15s;
+}
+input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+input[type="range"]::-moz-range-thumb {
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--primary-color); cursor: pointer;
+    border: none; box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+}

@@ -1,0 +1,201 @@
+/* ProMan · Werkstatt-Design: Farben, Gantt mobil, Mikrointeraktionen, Glas entfernen */
+/* ═══════════════════════════════════════════════════════════════
+   FARB-FEINSCHLIFF — ausnahmslos Graphit/Gelb, kein Blau
+   ═══════════════════════════════════════════════════════════════ */
+/* „Aktiv" hebt sich mit dem gelben Magneten ab, nicht mit Blau */
+.secondary.active,
+.nav-item.active,
+button.active:not(.wk-lens):not(.secondary):not(.modal-tab-btn):not(.stack-tab-btn):not(.dep-lvl):not(.cl-assignee-btn):not(.cl-start-btn){
+  background:var(--accent) !important;color:var(--accent-ink) !important;
+  border-color:var(--accent) !important;
+}
+[data-theme="dark"] .secondary.active,
+[data-theme="dark"] .nav-item.active{
+  background:var(--accent) !important;color:#22262B !important;
+}
+/* Verweise/Links: Graphit mit gelbem Unterstrich statt blauer Schrift */
+.wk-linkbtn{color:var(--text-main) !important;position:relative}
+.wk-linkbtn::after{content:'';position:absolute;left:8px;right:8px;bottom:3px;height:2px;
+  background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .2s}
+.wk-linkbtn:hover::after{transform:scaleX(1)}
+/* Fortschrittsbalken, Zeitschienen: Graphit als Füllung */
+.pb-container > div:not([class]):not(.pb-fill){background:var(--wk-graphite) !important}
+/* Checkboxen/Radios in Graphit statt Systemblau */
+input[type="checkbox"], input[type="radio"]{accent-color:var(--wk-graphite)}
+[data-theme="dark"] input[type="checkbox"],[data-theme="dark"] input[type="radio"]{accent-color:var(--accent)}
+/* Fokusrahmen in Graphit */
+:focus-visible{outline-color:var(--wk-graphite) !important}
+[data-theme="dark"] :focus-visible{outline-color:var(--accent) !important}
+/* Kanban-Karte in Bearbeitung: der Magnetstreifen (aus js/31-shell.js) trägt die
+   Bedeutung; ein evtl. blauer Rahmen wird neutralisiert */
+.task-card{border-color:var(--border-color) !important}
+.task-card:hover{border-color:var(--wk-graphite-2) !important}
+/* dep-badge: war blaustichig */
+.dep-badge{
+  background:var(--bg-color) !important;color:var(--text-main) !important;
+  border:1px solid var(--border-color) !important;
+}
+.dep-badge i{color:var(--text-muted) !important}
+/* Aktive Planer-Tabs (Kalender/Gantt), Sortierknöpfe */
+/* Platzhalter: greift über Variable automatisch */
+/* ═══════════════════════════════════════════════════════════════
+   GANTT — auf dem Telefon in voller Höhe, horizontal scrollbar
+   Vorher deckelte max-height:calc(100vh-250px) die Ansicht, sodass
+   bei vielen Aufgaben nicht alle Zeilen sichtbar waren.
+   ═══════════════════════════════════════════════════════════════ */
+.timeline-track-container{
+  overflow-x:auto;
+  overflow-y:hidden;      /* Zeilen fliessen in voller Höhe, Seite scrollt vertikal */
+  max-height:none !important;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+}
+.timeline-track-container::-webkit-scrollbar{height:9px}
+.timeline-track-container::-webkit-scrollbar-thumb{background:#C9CEC7;border-radius:9px}
+[data-theme="dark"] .timeline-track-container::-webkit-scrollbar-thumb{background:#3A424C}
+@media (min-width:1024px) {
+  /* Auf grossen Fenstern darf die Gantt-Fläche wieder einen eigenen
+   Scrollbereich haben, damit die Kopfzeile stehen bleibt. */
+  .timeline-track-container{
+    overflow-y:auto;
+    max-height:calc(100vh - 240px) !important;
+  }
+  .timeline-track-container::-webkit-scrollbar{width:9px}
+}
+/* ═══════════════════════════════════════════════════════════════
+   MIKROINTERAKTIONEN — überall dort, wo etwas passiert
+   ═══════════════════════════════════════════════════════════════ */
+/* Alles, was klickbar ist, gibt beim Antippen leicht nach */
+button, .task-card, .nav-item, .clickable-row, .wk-tab, .wk-rail-item,
+.wk-lens, .stack-card, .note-card, .tile, .chip, .wk-chip,
+.tt-day, .day, .wk-quickrow, .dep-badge{
+  transition:transform .16s cubic-bezier(.2,.8,.2,1), box-shadow .16s, background-color .16s, border-color .16s, color .16s;
+}
+button:active:not(.wk-lens):not(.wk-tab),
+.task-card:active, .stack-card:active, .note-card:active, .tile:active,
+.chip:active, .wk-chip:active, .wk-fab-opt:active, .btn:active{
+  transform:scale(.96);
+}
+.clickable-row:active{transform:scale(.995)}
+/* Karten heben sich beim Überfahren leicht an */
+.task-card:hover{transform:translateY(-2px)}
+.stack-card:hover, .note-card:hover, .tile:hover{transform:translateY(-2px)}
+/* Sekundär- und Primärknöpfe: sanftes Anheben */
+button:not(.wk-tab):not(.wk-rail-item):not(.wk-lens):hover{transform:translateY(-1px)}
+button:not(.wk-tab):not(.wk-rail-item):not(.wk-lens):active{transform:translateY(0) scale(.97)}
+/* Tableiste: aktives Symbol federt kurz */
+.wk-tab[aria-current="page"] i{animation:wk-pop .32s cubic-bezier(.34,1.56,.5,1)}
+.wk-rail-item[aria-current="page"] i{animation:wk-pop .32s cubic-bezier(.34,1.56,.5,1)}
+@keyframes wk-pop{0%{transform:scale(1)}45%{transform:scale(1.22)}100%{transform:scale(1)}}
+/* Schienensymbole schieben sich beim Überfahren leicht hoch */
+.wk-rail-item:hover i{transform:translateY(-2px)}
+/* Kopfzeilen-Icons drehen/wippen dezent */
+.topbar-actions .icon-btn:hover i{transform:scale(1.12); color:var(--wk-graphite) !important}
+.topbar-actions .icon-btn i{transition:transform .18s}
+.topbar-actions .icon-btn:active i{transform:scale(.9)}
+/* Namenskürzel in der Kopfzeile */
+.wk-userchip{
+  width:38px;height:38px;border-radius:50%;flex:0 0 auto;margin-left:2px;
+  background:var(--wk-graphite);color:#EDEFEB;border:none;cursor:pointer;
+  font-family:var(--ff-data);font-size:12px;font-weight:600;
+  display:grid;place-items:center;transition:transform .18s, box-shadow .18s;
+}
+.wk-userchip:hover{transform:scale(1.06);box-shadow:0 0 0 3px var(--accent)}
+.wk-userchip:active{transform:scale(.94)}
+[data-theme="dark"] .wk-userchip{background:#3A424C}
+/* Held auf „Heute": Zahl zählt sich beim Erscheinen kurz herauf */
+.wk-hero-cta:hover{transform:translateY(-2px)}
+.wk-hero-cta:active{transform:translateY(0) scale(.97)}
+/* Sanftes Einschweben der Inhaltsfläche bei jedem Ansichtswechsel */
+/* Gestaffeltes Erscheinen der Heute-Karten */
+/* Kalendertage der Zeiterfassung reagieren spürbar */
+.tt-day:hover, .day:hover{transform:translateY(-2px);z-index:2}
+.tt-day:active, .day:active{transform:scale(.93)}
+/* Prüfpunkt-Kästchen: Häkchen springt beim Abhaken */
+.checklist-item.checked .checkbox{animation:wk-check .3s cubic-bezier(.34,1.56,.5,1)}
+@keyframes wk-check{0%{transform:scale(.7)}55%{transform:scale(1.18)}100%{transform:scale(1)}}
+/* Dialoge steigen sanft auf */
+.modal-overlay.active .modal-content{animation:wk-modal .34s cubic-bezier(.2,.85,.25,1)}
+@keyframes wk-modal{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
+/* Plaketten/Chips: leichtes Wippen beim Überfahren */
+.badge:hover, .stack-badge:hover, .dep-badge:hover{transform:translateY(-1px)}
+/* Aufgabenkarte wird gezogen: hebt deutlich ab */
+.task-card.dragging, .draggable-item.dragging{
+  transform:scale(1.03) rotate(-1deg) !important;box-shadow:0 18px 40px -12px rgba(34,38,43,.5) !important;opacity:.95;
+}
+/* Rückmeldung (Toast) schwingt herein */
+.toast, #toast{animation:wk-toast .32s cubic-bezier(.34,1.4,.5,1)}
+@keyframes wk-toast{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+/* „Zeit manuell eintragen" leuchtet nach dem Sprung kurz auf */
+.tt-flash{animation:wk-flash 1.2s ease}
+@keyframes wk-flash{
+  0%{box-shadow:0 0 0 0 rgba(255,201,60,0)}
+  20%{box-shadow:0 0 0 3px var(--accent)}
+  100%{box-shadow:0 0 0 0 rgba(255,201,60,0)}
+}
+/* Kopf-Aktionsreihe der Zeiterfassung: zwei Knöpfe nebeneinander */
+.tt-head-cta{display:inline-flex;gap:8px;flex-wrap:wrap}
+/* FAB-Symbol pulst ganz dezent, damit es als Einstieg auffällt */
+.mobile-fab:not(.wk-fab-open){animation:wk-fabidle 3.5s ease-in-out infinite}
+@keyframes wk-fabidle{0%,100%{box-shadow:0 14px 40px -14px rgba(34,38,43,.5)}50%{box-shadow:0 14px 40px -10px rgba(34,38,43,.6)}}
+@media (prefers-reduced-motion:reduce) {
+  /* Wer Bewegung reduziert, bekommt sie nicht */
+  *, *::before, *::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
+}
+/* ═══════════════════════════════════════════════════════════════
+   GLAS ENTFERNEN + LETZTE BLAUTÖNE — Suche, Einstellungen, Menüs
+   Der alte Milchglas-Effekt wird durch feste Flächen ersetzt,
+   damit Dialoge und Aufklappmenüs klar in Gelb/Graphit stehen.
+   ═══════════════════════════════════════════════════════════════ */
+:root{
+  --glass-dropdown:var(--surface-color);
+}
+[data-theme="dark"]{
+  --glass-dropdown:var(--surface-color);
+}
+/* Milchglas ausnahmslos abschalten */
+.modal-content,
+.dropdown-content,
+.sidebar,
+.topbar{
+  backdrop-filter:none !important;-webkit-backdrop-filter:none !important;
+}
+.modal-content{
+  background:var(--surface-color) !important;
+  border:1px solid var(--border-color) !important;
+  box-shadow:0 24px 60px -20px rgba(0,0,0,.5) !important;
+}
+.dropdown-content{
+  background:var(--surface-color) !important;
+  box-shadow:0 14px 40px -14px rgba(0,0,0,.4) !important;
+}
+/* Suchdialog: Kopf in Graphit statt durchscheinend */
+#globalSearchInput{background:transparent !important}
+.modal-content .fa-search{color:var(--text-muted) !important}
+/* Blauer Umschlag/Schatten an Knöpfen weg — Graphit statt Blau */
+/* Alte Seitenleisten-Navigation (versteckt, aber Regel neutralisieren) */
+.nav-item:hover, .nav-item.active{
+  background:var(--accent) !important;color:var(--accent-ink) !important;
+  border-right:3px solid var(--wk-graphite) !important;
+}
+/* Icons oben rechts: nie blau, immer Graphit (im Dunkeln hell) */
+.topbar-actions .icon-btn,
+.topbar-actions .icon-btn i{color:var(--text-main) !important}
+.topbar-actions .icon-btn:hover{
+  border-color:var(--wk-graphite) !important;background:var(--bg-color) !important;
+}
+[data-theme="dark"] .topbar-actions .icon-btn:hover i{color:var(--accent) !important}
+/* Benachrichtigungs-Punkt und Zähler in Signalrot/Gelb, nicht blau */
+.notif-badge{background:var(--danger) !important;color:#fff !important}
+/* Filter-Chips aktiv: gelb */
+.filter-chip.active, .chip.active{background:var(--accent) !important;color:var(--accent-ink) !important;border-color:var(--accent) !important}
+/* Sämtliche fest verdrahteten Primär-Blautöne aus dem JS einfangen:
+   Elemente, die inline auf die alte Blaufarbe gesetzt sind, tragen
+   sie als style-Attribut — hier nicht direkt greifbar, aber die
+   Variable --primary-color ist bereits Graphit, sodass
+   style="color:var(--primary-color)" automatisch mitzieht. */
+/* Icons, die im JS fest auf var(--primary-color) gesetzt sind, sind
+   damit bereits Graphit. Zusätzlich die verbliebenen Font-Awesome-
+   Akzente in Listen/Sortierung: */
+.fa-bullseye{color:var(--wk-graphite) !important}
+[data-theme="dark"] .fa-bullseye{color:var(--accent) !important}

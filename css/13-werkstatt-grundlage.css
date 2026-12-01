@@ -1,0 +1,163 @@
+/* ProMan · Werkstatt-Design: Tokens, Schiene, Tableiste, Kopfzeile, Karten */
+/* ───────── Farbwerte und Masse ───────── */
+h1,h2,h3,h4{ font-family:var(--ff-ui); letter-spacing:-.2px; }
+/* Zahlen, Zeiten, Kürzel bekommen die technische Schrift */
+.kpi-value,.hero-num,.tt-kpi-value,.tt-day-h,.tt-month,.global-timer,.count,.notif-badge,.tt-open-missing{ font-family:var(--ff-data); }
+/* ───────── Altes Gerüst stilllegen ─────────
+   Die Elemente bleiben im DOM, damit renderSidebar(), switchView()
+   und die Mobile-Menüs weiterhin auf sie zugreifen können. */
+.sidebar,
+.bottom-nav{ display:none !important; }
+/* ═══════════════════════════════════════════════════════════
+   SCHIENE (Tablet, Desktop)
+   ═══════════════════════════════════════════════════════════ */
+.wk-rail{
+  display:none;flex:0 0 var(--wk-rail);background:var(--wk-graphite);
+  flex-direction:column;align-items:center;padding:18px 0 14px;gap:3px;z-index:60;
+}
+.wk-logo{
+  width:38px;height:38px;border-radius:11px;background:none;color:#fff;
+  display:grid;place-items:center;font-weight:800;font-size:14px;border:none;cursor:default;
+  margin-bottom:18px;font-family:var(--ff-ui);text-transform:lowercase;letter-spacing:-.5px;
+}
+.wk-rail-item{
+  width:68px;padding:9px 0 7px;border-radius:12px;border:none;background:none;cursor:pointer;
+  display:grid;place-items:center;gap:5px;color:#9AA3AE;font-family:var(--ff-ui);
+}
+.wk-rail-item i{font-size:19px; transition:transform .18s cubic-bezier(.34,1.5,.5,1)}
+.wk-rail-item small{font-size:10px;font-weight:600;line-height:1.1;text-align:center}
+.wk-rail-item:hover{color:#E4E7EA;background:rgba(255,255,255,.06)}
+.wk-rail-item[aria-current="page"]{color:#22262B;background:var(--wk-magnet)}
+.wk-spacer{flex:1}
+.wk-rail-new{
+  width:44px;height:44px;border-radius:14px;background:var(--wk-graphite-2) !important;color:var(--wk-magnet) !important;
+  border:none !important;cursor:pointer;display:grid;place-items:center;margin-bottom:12px;font-size:18px;transition:.16s;
+}
+.wk-rail-new i{color:var(--wk-magnet) !important}
+.wk-rail-new:hover{filter:brightness(1.3);background:var(--wk-graphite-2) !important;color:var(--wk-magnet) !important}
+/* ═══════════════════════════════════════════════════════════
+   LINSENSCHIENE — der gelbe Magnet zeigt die aktive Form
+   ═══════════════════════════════════════════════════════════ */
+.wk-lensrail{
+  position:relative;margin:12px 20px 0;padding:5px;border-radius:999px;
+  background:var(--wk-graphite);display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.35);flex-shrink:0;
+}
+.wk-lensrail::-webkit-scrollbar{display:none}
+.wk-lensrail[hidden]{display:none}
+.wk-magnet{
+  position:absolute;top:5px;bottom:5px;border-radius:999px;background:var(--wk-magnet);z-index:0;
+  box-shadow:0 2px 0 rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.5);
+  transition:transform .42s cubic-bezier(.34,1.42,.5,1),width .42s cubic-bezier(.34,1.42,.5,1);
+}
+.wk-lens{
+  position:relative;z-index:1;flex:0 0 auto;padding:0 15px;height:38px;border-radius:999px;
+  border:none;background:none;cursor:pointer;display:flex;align-items:center;gap:7px;
+  color:#A8B1BB;font-family:var(--ff-ui);font-size:13px;font-weight:600;white-space:nowrap;
+}
+.wk-lens i{font-size:13px}
+.wk-lens[aria-selected="true"]{color:#22262B}
+/* ═══════════════════════════════════════════════════════════
+   TABLEISTE (Telefon)
+   ═══════════════════════════════════════════════════════════ */
+.wk-tabbar{
+  position:fixed;left:0;right:0;bottom:0;z-index:900;display:flex;
+  padding:6px 6px calc(6px + var(--wk-safe-b));
+  background:var(--glass-dropdown);
+  -webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);
+  border-top:1px solid var(--border-color);
+}
+.wk-tab{
+  flex:1;min-height:var(--wk-tap);border-radius:14px;border:none;background:none;cursor:pointer;position:relative;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  color:var(--text-muted);font-family:var(--ff-ui);
+}
+.wk-tab i{font-size:18px}
+.wk-tab small{font-size:10px;font-weight:600}
+.wk-tab[aria-current="page"]{color:var(--text-main)}
+.wk-tab[aria-current="page"] .wk-tab-ind{opacity:1;transform:scaleX(1)}
+.wk-tab-ind{
+  position:absolute;top:2px;width:26px;height:3px;border-radius:3px;background:var(--wk-magnet);
+  opacity:0;transform:scaleX(.2);transition:.28s cubic-bezier(.34,1.42,.5,1);
+}
+/* ═══════════════════════════════════════════════════════════
+   KOPFZEILE — ruhiger, mit gestreckter Werkstattschrift
+   ═══════════════════════════════════════════════════════════ */
+.topbar{
+  min-height:64px !important;
+  background:linear-gradient(var(--bg-color) 74%,rgba(0,0,0,0)) !important;
+  border-bottom:none !important;box-shadow:none !important;
+}
+#viewTitle{
+  font-size:26px !important;font-weight:700;font-stretch:104%;letter-spacing:-.5px;
+}
+.topbar .secondary.icon-btn{
+  border-radius:12px !important;border:1px solid var(--border-color) !important;
+  background:var(--surface-color) !important;min-width:42px;min-height:42px;
+}
+.topbar button{border-radius:12px}
+/* ═══════════════════════════════════════════════════════════
+   KARTEN UND SPALTEN — Magnetstreifen statt flacher Kachel
+   ═══════════════════════════════════════════════════════════ */
+.task-card{
+  border:1px solid var(--border-color);border-radius:var(--radius) !important;
+  box-shadow:var(--shadow) !important;position:relative;
+}
+.task-card::after{
+  content:'';position:absolute;right:0;top:0;bottom:0;width:5px;
+  background:var(--card-strip,var(--border-color));
+  border-top-right-radius:var(--radius);border-bottom-right-radius:var(--radius);
+}
+.task-card:hover{border-color:#B9BFB6; box-shadow:0 6px 18px -8px rgba(34,38,43,.28) !important}
+.kanban-column{
+  background:transparent !important;border:none !important;box-shadow:none !important;
+}
+.kanban-header{
+  background:transparent !important;
+  font-size:13px;font-weight:700;display:flex;align-items:center;gap:7px;
+}
+.kanban-col-dot{ width:10px;height:10px;border-radius:50%;flex:0 0 auto; }
+/* Tafelraster: sehr feine Struktur auf der Arbeitsfläche */
+.main-content{
+  background-image:linear-gradient(rgba(34,38,43,.028) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(34,38,43,.028) 1px,transparent 1px);
+  background-size:22px 22px;
+}
+[data-theme="dark"] .main-content{
+  background-image:linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px);
+}
+/* Knöpfe */
+button:not(.secondary):not(.icon-btn):not(.wk-lens):not(.wk-tab):not(.wk-rail-item):not(.modal-tab-btn):not(.stack-tab-btn):not(.dep-lvl):not(.cl-assignee-btn):not(.cl-start-btn){
+  border-radius:12px;
+}
+@media (max-width:599px) {
+  /* ═══════════════════════════════════════════════════════════
+   TELEFON  (bis 599 px)
+   ═══════════════════════════════════════════════════════════ */
+  .wk-tabbar{display:flex}
+  .wk-rail{display:none}
+  .content-area{padding:12px 16px calc(110px + var(--wk-safe-b)) !important}
+  .wk-lensrail{margin:10px 16px 0}
+  #viewTitle{font-size:23px !important}
+  .mobile-fab{bottom:calc(88px + var(--wk-safe-b)) !important}
+  .tt-actionbar{bottom:calc(84px + var(--wk-safe-b))}
+}
+@media (min-width:600px) {
+  /* ═══════════════════════════════════════════════════════════
+   TABLET UND GRÖSSER  (ab 600 px) — Schiene statt Tableiste
+   ═══════════════════════════════════════════════════════════ */
+  .wk-rail{display:flex}
+  .wk-tabbar{display:none}
+  .content-area{padding:16px 24px 40px !important}
+  .wk-lensrail{margin:12px 24px 0}
+  #viewTitle{font-size:31px !important}
+}
+@media (min-width:1024px) {
+  /* Ab 1024 px darf die Schiene etwas breiter atmen */
+  :root{--wk-rail:96px}
+  .wk-rail-item{width:76px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .wk-magnet,.wk-tab-ind,.task-card{transition-duration:.001ms !important}
+}

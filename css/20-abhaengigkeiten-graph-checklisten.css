@@ -1,0 +1,283 @@
+/* ProMan · Abhängigkeiten-Graph, Hub-Mini-Karten, Checklistenpunkte */
+/* ═══════════════════════════════════════════════════════════════
+   ABHÄNGIGKEITEN — freier Node-Graph mit gezeichneten Verbindungen
+   ═══════════════════════════════════════════════════════════════ */
+.dep-canvas-wrap{
+  margin-top:18px;overflow:auto;border:1px solid var(--border-color);border-radius:var(--radius);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--border-color) 40%, transparent) 1px, transparent 1px) 0 0/26px 26px,
+    linear-gradient(0deg, color-mix(in srgb, var(--border-color) 40%, transparent) 1px, transparent 1px) 0 0/26px 26px,
+    var(--bg-color);
+  max-height:calc(100vh - 220px);
+}
+.dep-canvas{position:relative;min-width:100%}
+.dep-edges{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.dep-edge{fill:none;stroke:#ffc93c;stroke-width:3;opacity:1}
+.dep-edge-checklist{stroke:#ffc93c;stroke-dasharray:5 4;opacity:1;stroke-width:3}
+.dep-edge-milestone{stroke-dasharray:2 4}
+.dep-gnode{
+  position:absolute;background:var(--surface-color);border:1px solid var(--border-color);
+  border-radius:12px;box-shadow:var(--shadow);display:flex;align-items:center;gap:10px;
+  padding:0 14px;cursor:grab;
+  border-left:4px solid var(--wk-graphite);
+}
+.dep-gnode:hover{transform:translateY(-2px);box-shadow:0 8px 20px -8px rgba(0,0,0,.35);z-index:5}
+.dep-gnode.dep-dragging{opacity:.45;cursor:grabbing}
+.dep-gnode.type-stack{border-left-color:var(--primary-color)}
+.dep-gnode.type-task{border-left-color:var(--wk-graphite)}
+.dep-gnode.type-checklist{border-left-color:var(--wk-graphite);border-style:solid;border-radius:9px;padding:0 12px;gap:7px;background:color-mix(in srgb, var(--wk-graphite) 5%, var(--surface-color));}
+.dep-gnode.type-checklist .dep-gnode-ic{font-size:11px;width:20px;height:20px}
+.dep-gnode.type-checklist .dep-gnode-type{font-size:8.5px}
+.dep-gnode.type-milestone{border-left-color:#E8A317}
+.dep-gnode.done{opacity:.6}
+.dep-gnode.locked{border-left-color:var(--danger)}
+.dep-gnode.is-start{box-shadow:0 0 0 2px color-mix(in srgb, var(--wk-magnet) 45%, transparent), var(--shadow)}
+.dep-gnode-ic{
+  flex:0 0 auto;width:34px;height:34px;border-radius:9px;display:grid;place-items:center;
+  background:var(--bg-color);color:var(--wk-graphite);font-size:14px;
+}
+[data-theme="dark"] .dep-gnode-ic{color:var(--accent)}
+.dep-gnode.type-stack .dep-gnode-ic{color:var(--primary-color)}
+.dep-gnode.type-checklist .dep-gnode-ic{color:var(--wk-graphite)}
+.dep-gnode.type-milestone .dep-gnode-ic{color:#E8A317}
+.dep-gnode-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.dep-gnode-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dep-gnode-type{font-family:var(--ff-data);font-size:9px;text-transform:uppercase;letter-spacing:.05em;color:var(--text-muted)}
+.dep-gnode-done{color:var(--success);flex:0 0 auto}
+/* Anschlusspunkte */
+.dep-gport{
+  position:absolute;top:50%;transform:translateY(-50%);width:16px;height:16px;border-radius:50%;
+  display:grid;place-items:center;font-size:10px;
+}
+.dep-gport.in{left:-8px;background:var(--border-color)}
+.dep-gport.out{right:-8px;background:var(--wk-graphite-2)}
+.dep-gport.out.locked{background:var(--danger);color:#fff;width:20px;height:20px;right:-10px}
+/* Drop-Ziel */
+.dep-gnode.dep-drop-ok{
+  outline:2px solid var(--success) !important;outline-offset:2px;
+  box-shadow:0 0 0 5px color-mix(in srgb, var(--success) 20%, transparent) !important;
+}
+body.dep-linking .dep-gnode:not(.dep-dragging){outline:1px dashed var(--border-color)}
+/* Aktiver Filter: kleiner roter Punkt an der äußeren oberen rechten Kante — analog zur Benachrichtigungs-Badge, aber ohne Zahl */
+.filter-active-dot {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--danger);
+  pointer-events: none;
+}
+/* Heute — Mini-Karten für Stacks/Meilensteine/Checkpunkte */
+.wk-today-item .wk-c-kind{
+  display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;
+  text-transform:uppercase;letter-spacing:.04em;color:var(--wk-graphite);
+  background:var(--bg-color);border:1px solid var(--border-color);border-radius:6px;padding:2px 7px;
+}
+[data-theme="dark"] .wk-today-item .wk-c-kind{color:var(--accent)}
+.wk-today-item .wk-c-parent{
+  display:inline-flex;align-items:center;font-size:11px;color:var(--text-muted);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px;
+}
+/* Abhängigkeiten — Gruppen-Rahmen (Stack umschliesst Elemente, Aufgabe ihre Checkpunkte) */
+.dep-hull{
+  position:absolute;border-radius:16px;pointer-events:none;z-index:0;
+}
+.dep-hull-stack{
+  border:1.5px dashed color-mix(in srgb, var(--hc) 55%, transparent);
+  background:color-mix(in srgb, var(--hc) 6%, transparent);
+}
+.dep-hull-task{
+  border:2px solid color-mix(in srgb, var(--hc) 55%, transparent);
+  background:color-mix(in srgb, var(--hc) 8%, transparent);
+  border-radius:12px;
+}
+.dep-hull-label{
+  position:absolute;top:-20px;left:12px;right:12px;
+  background:var(--surface-color);
+  padding:2px 10px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.5;
+  color:var(--hc);border:1.5px solid color-mix(in srgb, var(--hc) 45%, transparent);
+  display:inline-flex;align-items:center;gap:6px;pointer-events:none;
+  /* Einzeilig halten und sauber mit Auslassungspunkten kürzen statt abschneiden */
+  width:max-content;max-width:calc(100% - 24px);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  box-shadow:0 1px 3px rgba(0,0,0,.08);
+}
+.dep-hull-label i{flex:0 0 auto;opacity:.85}
+.dep-gnode{z-index:2}
+.dep-edges{z-index:1}
+/* Klickbarer Schloss-Port zum Lösen von Verbindungen */
+.dep-gport.in.linked{
+  background:#ffc93c;color:#22262B;cursor:pointer;pointer-events:auto;
+  width:20px;height:20px;left:-10px;transition:background .15s,transform .15s;
+}
+.dep-gport.in.linked:hover{background:var(--danger);color:#fff;transform:translateY(-50%) scale(1.15)}
+.dep-gport.in.linked.locked{background:#ffc93c}
+.dep-gport.out.end{background:var(--wk-graphite-2)}
+/* Ausgangspunkt einer Verbindung gelb */
+.dep-gport.out:not(.end){background:#ffc93c}
+/* Abhängigkeiten — Verbinden-Modus (Touch-freundlich) */
+.dep-connect-btn.on{
+  background:var(--wk-magnet) !important;color:#22262B !important;border-color:var(--wk-magnet) !important;
+}
+body.dep-connect-active .dep-canvas .dep-gnode{cursor:crosshair}
+.dep-gnode.dep-tap-src{
+  outline:3px solid var(--wk-magnet) !important;outline-offset:2px;
+  box-shadow:0 0 0 6px color-mix(in srgb, var(--wk-magnet) 30%, transparent) !important;z-index:6 !important;
+}
+@media (pointer:coarse) {
+  /* Grössere Tap-Ziele auf Touch */
+  .dep-gport.in.linked{width:26px;height:26px;left:-13px}
+  .dep-gnode{min-height:64px}
+}
+/* Heute — Stunden je Bucket: Legende mit Stundenzahlen */
+/* Verlauf — Abwesenheits-Karte mit schönen Rundungen */
+.agenda-card.absence{
+  display:flex;align-items:center;gap:12px;
+  background:color-mix(in srgb, var(--abs) 8%, var(--surface-color));
+  border:1px solid color-mix(in srgb, var(--abs) 35%, var(--border-color));
+  border-left:4px solid var(--abs);
+  border-radius:var(--radius);
+  padding:10px 14px;margin-bottom:8px;cursor:pointer;overflow:hidden;
+  transition:transform .14s, box-shadow .14s;
+}
+.agenda-card.absence:hover{transform:translateY(-1px);box-shadow:var(--shadow)}
+.agenda-card.absence .agenda-ic{
+  flex:0 0 auto;width:34px;height:34px;border-radius:9px;
+  display:grid;place-items:center;color:#fff;font-size:14px;
+}
+.agenda-card.absence .agenda-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.agenda-card.absence .agenda-body b{font-size:13px;font-weight:600}
+.agenda-card.absence .agenda-sub{font-size:11px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agenda-card.absence .agenda-hours{
+  flex:0 0 auto;font-family:var(--ff-data);font-size:12px;font-weight:600;
+  color:var(--abs);background:color-mix(in srgb, var(--abs) 12%, transparent);
+  padding:3px 9px;border-radius:8px;
+}
+/* Hub — Abwesenheits-Mini-Karte */
+.wk-today-item .wk-c-hours{
+  font-family:var(--ff-data);font-size:12px;font-weight:600;color:var(--text-muted);
+}
+.wk-today-absence .wk-card-foot{display:flex;justify-content:space-between;align-items:center}
+/* Checklistenpunkt: kompakte Start-/Ende-Datumsfelder */
+.cl-datespan{display:inline-flex;align-items:center;gap:3px;margin-right:6px}
+.cl-datelbl{font-size:9px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);font-weight:700;padding-right:2px}
+.cl-datespan input[type="date"]{max-width:130px}
+.cl-datespan input[type="time"]{max-width:88px}
+@media (max-width:1089px) {
+  .cl-datespan{flex-wrap:wrap}
+}
+/* Kurzes Hervorheben eines angesteuerten Checklistenpunkts */
+.checklist-item.cl-highlight .cl-swipe-container{
+  animation:clHighlightPulse 2.2s ease-out;
+}
+@keyframes clHighlightPulse{
+  0%,100%{box-shadow:0 0 0 0 transparent}
+  15%{box-shadow:0 0 0 3px var(--primary-color); background:color-mix(in srgb, var(--primary-color) 12%, var(--surface-color))}
+  60%{box-shadow:0 0 0 2px color-mix(in srgb, var(--primary-color) 50%, transparent)}
+}
+/* …-Kürzel oben rechts: nur auf Tablet/Telefon (buendelt Darkmode, Export & Backup, Profil).
+   Auf dem Desktop bleiben die einzelnen Knoepfe in der Kopfzeile. */
+.wk-morechip{ display:grid; order:99; }
+@media (min-width:1089px) {
+  .wk-morechip{ display:none !important; }
+}
+@media (max-width:1088px) {
+  /* Profil-Kuerzel steckt mobil im …-Menue */
+  #wkUserChip{ display:none !important; }
+}
+/* Hub — Checkpunkt-Karten: schräges Streifenmuster über dem farbigen Randstreifen
+   (macht Checkpunkte optisch von Aufgaben unterscheidbar) */
+.wk-cp-striped::after{
+  background-color:var(--card-strip, var(--border-color)) !important;
+  background-image:repeating-linear-gradient(45deg,
+      rgba(255,255,255,0.7) 0, rgba(255,255,255,0.7) 3px,
+      transparent 3px, transparent 7px) !important;
+  width:8px !important;
+}
+/* Checklistenpunkt: Dauer-Felder (Stunden + Minuten) */
+.cl-durspan .cl-dur-h{ width:52px; text-align:right; }
+.cl-durunit{ font-size:10px; color:var(--text-muted); margin:0 4px 0 1px; }
+/* Checklistenpunkt: schmale Avatar-Auswahl */
+.cl-assignee-pick{ position:relative; flex:0 0 auto; }
+.cl-assignee-btn{
+  width:30px; height:30px; padding:0; border:1px solid transparent; background:transparent !important; cursor:pointer;
+  display:grid; place-items:center; border-radius:8px; transition:all .2s ease; color:var(--text-main);
+}
+.cl-assignee-btn:hover{ background-color:var(--bg-color) !important; border-color:var(--border-color); box-shadow:0 4px 6px rgba(0,0,0,0.05); transform:translateY(-1px); }
+.cl-assignee-btn .avatar-wrap{ border:none !important; box-shadow:none !important; width:24px; height:24px; }
+.cl-assignee-empty{
+  width:24px; height:24px; border-radius:50%; display:grid; place-items:center;
+  background:transparent; border:1px dashed var(--border-color); color:var(--text-muted); font-size:11px;
+}
+/* Popup muss über allen anderen Checklistenpunkten liegen */
+.checklist-item:has(.cl-assignee-pick.open){ position:relative; z-index:200; }
+.cl-assignee-menu{
+  display:none; position:absolute; top:34px; left:0; z-index:500; min-width:170px; max-height:240px; overflow-y:auto;
+  background:var(--surface-color); border:1px solid var(--border-color); border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,0.18); padding:5px;
+}
+.cl-assignee-pick.open .cl-assignee-menu{ display:block; }
+.cl-assignee-opt{
+  display:flex; align-items:center; gap:8px; width:100%; padding:5px 7px; border:none !important; background:var(--surface-color) !important;
+  cursor:pointer; border-radius:7px !important; font-size:12px; color:var(--text-main) !important; text-align:left; font-weight:500 !important;
+}
+.cl-assignee-opt:hover{ background:var(--bg-color) !important; color:var(--text-main) !important; box-shadow:none !important; }
+.cl-assignee-opt .avatar-wrap{ width:22px; height:22px; font-size:9px; border:none !important; box-shadow:none !important; }
+/* Checklistenpunkt: Start-Button im Stil der Sekundär-Icon-Buttons (transparent, dezent) */
+.cl-startspan{ position:relative; display:inline-flex; align-items:center; gap:3px; flex-wrap:nowrap; }
+.cl-startspan .cl-start-date, .cl-startspan .cl-start-time{
+  height:26px; font-size:11px; font-family:var(--ff-data); color:var(--text-main);
+  border:1px solid var(--border-color); border-radius:7px; padding:1px 3px; background:var(--surface-color);
+  cursor:pointer;
+}
+.cl-startspan .cl-start-date{ width:90px; }
+.cl-startspan .cl-start-time{ width:62px; }
+.cl-hidden{ display:none !important; }
+/* Checklistenpunkt: einzelnes Zeit-Feld (Desktop 48px; Mobil 80px via Media-Query oben) */
+.cl-durspan .cl-dur-hours{ text-align:right; }
+@media (min-width: 1089px) {
+  .cl-durspan .cl-dur-hours{ width:48px !important; }
+}
+/* Abhängigkeiten — Sortier-Dropdown in der Werkzeugleiste */
+.dep-sort{
+  display:inline-flex; align-items:center; gap:6px; padding:6px 10px;
+  background:var(--surface-color); border:1px solid var(--border-color); border-radius:8px;
+  font-size:12px; color:var(--text-muted); cursor:pointer;
+}
+.dep-sort i{ color:var(--primary-color); }
+.dep-sort select{
+  border:none !important; background:transparent !important; font-size:12px !important;
+  color:var(--text-main) !important; cursor:pointer; outline:none !important; padding:0 !important;
+}
+/* Kanban: Rückmeldung beim zeigerbasierten Verschieben (Touch + Maus) */
+.kanban-column.wk-drop-target{
+  outline:2px dashed var(--primary-color); outline-offset:-6px;
+  background:color-mix(in srgb, var(--primary-color) 7%, transparent);
+}
+/* Hüllen-Beschriftung: Text sauber einzeilig kürzen statt abschneiden */
+.dep-hull-labeltxt{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.checklist-item.dragging{ opacity:.45; }
+/* Kanban-Karten: Zeigerbedienung statt nativem Ziehen */
+/* Workflow-Test: gut sichtbares Ergebnisfeld direkt im Editor */
+.wf-test-result{
+  margin-top:10px; padding:10px 12px; border-radius:10px; font-size:12.5px; line-height:1.5;
+  border:1px solid var(--border-color); background:var(--bg-color); color:var(--text-main);
+}
+.wf-test-result.good{ border-color:var(--success); background:color-mix(in srgb, var(--success) 10%, var(--surface-color)); }
+.wf-test-result.warn{ border-color:var(--warning); background:color-mix(in srgb, var(--warning) 12%, var(--surface-color)); }
+.wf-test-result.bad{ border-color:var(--danger); background:color-mix(in srgb, var(--danger) 10%, var(--surface-color)); }
+/* Zwei Aufgaben zusammenführen: Ziel deutlich markieren */
+.task-card.wk-merge-target::before{ transform:translateX(-50%); color:#22262B; font-size:11px; font-weight:800; padding:5px 12px; white-space:nowrap; letter-spacing:.02em;
+}
+/* Checklistenpunkte: Vorschau-Marke – layout-neutral (position:absolute),
+   damit das Einfügen die Liste nicht verschiebt und nichts zittert */
+.checklist-item.drag-over-top::before,
+.checklist-item.drag-over-bottom::after{
+  content:""; position:absolute; left:0; right:0; height:6px; z-index:400; pointer-events:none;
+  background:var(--primary-color); border-radius:6px;
+  box-shadow:0 0 0 2px color-mix(in srgb, var(--primary-color) 25%, transparent);
+}
+.checklist-item.drag-over-top::before{ top:-4px; }
+.checklist-item.drag-over-bottom::after{ bottom:-4px; }
+.checklist-item.drag-over-top, .checklist-item.drag-over-bottom{ box-shadow:none !important; margin-top:0; margin-bottom:0; }

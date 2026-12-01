@@ -1,0 +1,209 @@
+/* ProMan · Abhängigkeiten (Node-System), Kanban-Kachel, Hub-Graphen, Einfüge-Vorschau */
+/* ═══════════════════════════════════════════════════════════════
+   ABHÄNGIGKEITEN — Node-System (Stack › Aufgaben › Checkliste)
+   ═══════════════════════════════════════════════════════════════ */
+.dep-wrap{max-width:1300px;margin:0 auto}
+.dep-toolbar{
+  display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px;
+  padding-bottom:16px;border-bottom:1px solid var(--border-color);
+}
+.dep-title{font-size:18px;font-weight:700;display:flex;align-items:center;gap:9px}
+.dep-title i{color:var(--wk-graphite)}
+[data-theme="dark"] .dep-title i{color:var(--accent)}
+.dep-legend{display:flex;gap:16px;font-size:12px;color:var(--text-muted)}
+.dep-legend span{display:inline-flex;align-items:center;gap:6px}
+.dep-lg-start{
+  font-family:var(--ff-data);font-weight:800;font-style:normal;color:var(--wk-graphite);
+  background:var(--wk-magnet);width:18px;height:18px;border-radius:5px;display:inline-grid;place-items:center;font-size:12px;
+}
+.dep-lg-lock{color:var(--danger)}
+.dep-levels{display:flex;gap:6px;margin-left:auto}
+.dep-lvl{
+  display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;
+  padding:8px 13px;border-radius:999px !important;
+  background:var(--surface-color) !important;color:var(--text-muted) !important;
+  border:1px solid var(--border-color) !important;transition:.15s;
+}
+.dep-lvl.on{
+  background:var(--wk-graphite) !important;color:#fff !important;border-color:var(--wk-graphite) !important;
+}
+[data-theme="dark"] .dep-lvl.on{background:var(--accent) !important;color:#22262B !important;border-color:var(--accent) !important}
+.dep-lvl:hover{transform:translateY(-1px)}
+/* Stack-Gruppe */
+/* Waagerechte Kette */
+/* Startpfeil */
+/* Verbindungsglied zwischen Knoten */
+.dep-link{flex:0 0 34px;align-self:center;display:flex;align-items:center;justify-content:center}
+.dep-link i{display:block;width:100%;height:2px;background:var(--border-color);position:relative}
+.dep-link i::after{
+  content:'';position:absolute;right:-1px;top:-3px;border:4px solid transparent;
+  border-left-color:var(--border-color);
+}
+/* Knoten */
+.dep-empty{
+  display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;
+  padding:48px 20px;border:1px dashed var(--border-color);border-radius:var(--radius);
+}
+.dep-empty i{font-size:30px;color:#B9BFB6}
+.dep-empty b{font-size:16px}
+.dep-empty span{font-size:13px;color:var(--text-muted);max-width:40ch}
+@media (max-width:599px) {
+  .dep-levels{margin-left:0;width:100%}
+  .dep-lvl{flex:1 1 auto;justify-content:center;min-width:0;font-size:11px;padding:6px 8px}
+}
+/* ═══════════════════════════════════════════════════════════════
+   NOTIZEN/CHECKLISTEN — Detailspalte auf schmalen Tablets bändigen
+   Die Steuerzeile eines Checklisten-Punkts lief bei ~1194 px über.
+   ═══════════════════════════════════════════════════════════════ */
+.notes-right-pane, .notes-right-pane *{min-width:0}
+.notes-right-pane .checklist-item{flex-wrap:wrap;gap:6px}
+.notes-right-pane .cl-controls{flex-wrap:wrap;justify-content:flex-end;max-width:100%}
+.notes-right-pane .cl-controls select,
+.notes-right-pane .cl-controls input{max-width:130px}
+@media (max-width:1280px) {
+  .notes-right-pane .cl-controls{flex:1 1 100%;margin-top:6px;margin-left:0;justify-content:flex-start}
+}
+/* ═══════════════════════════════════════════════════════════════
+   KANBAN-KACHEL — einheitlich in allen Spalten, wächst in der Höhe
+   ═══════════════════════════════════════════════════════════════ */
+.task-card{min-height:0 !important;overflow:visible !important;
+  padding:0 !important;   /* innere Struktur bringt eigenes Padding mit */
+}
+.wk-card{display:flex;flex-direction:column;gap:9px;padding:13px 14px 12px}
+.wk-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.wk-card-tags{display:flex;flex-wrap:wrap;gap:5px;flex:1;min-width:0}
+.wk-c-stack, .wk-c-sh, .wk-c-bucket{
+  display:inline-flex;align-items:center;gap:5px;font-family:var(--ff-data);
+  font-size:9.5px;font-weight:600;padding:3px 7px;border-radius:6px;white-space:nowrap;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;
+}
+.wk-c-stack{background:var(--bg-color);color:var(--text-muted);border:1px solid var(--border-color)}
+.wk-c-stack i{color:var(--sc,var(--text-muted))}
+.wk-c-sh{background:color-mix(in srgb, var(--shc) 14%, transparent);color:var(--shc)}
+.wk-c-bucket{background:var(--bg-color);color:var(--text-muted);border:1px solid var(--border-color)}
+.wk-card-actions{display:flex;gap:4px;flex-shrink:0}
+.wk-card .task-title{
+  font-size:14.5px;font-weight:600;line-height:1.3;margin:0;
+  white-space:normal;overflow:visible;word-break:break-word;   /* voller Titel, Umbruch statt Abschnitt */
+  -webkit-line-clamp:unset !important;
+  display:block;
+}
+.wk-card-foot{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding-top:9px;border-top:1px solid var(--bg-color);margin-top:1px;
+}
+.wk-card-foot-l{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;min-width:0}
+.wk-card-foot-l .badge{flex-shrink:0}
+.wk-c-cl, .wk-c-files, .wk-c-due{
+  display:inline-flex;align-items:center;gap:4px;font-family:var(--ff-data);
+  font-size:10.5px;color:var(--text-muted);white-space:nowrap;
+}
+.wk-card-foot-r{flex-shrink:0}
+/* Abgeschlossene Aufgaben: nur Name + Aktionen */
+.wk-card.done{ gap:10px; padding:11px 13px}
+.wk-card.done .task-title.done{
+  flex:1;font-size:13.5px;font-weight:500;color:var(--text-muted);
+  white-space:normal;word-break:break-word;
+}
+.wk-done-ic{color:var(--success);margin-right:5px;text-decoration:none;display:inline-block}
+.wk-card.done .wk-card-actions{order:2; flex-shrink:0}
+/* Aufwandsbalken in der neuen Struktur */
+.wk-card .wk-effort{margin-top:0}
+/* ═══════════════════════════════════════════════════════════════
+   HEUTE — zusätzliche Graphen (Trend, Statusverteilung, Prioritäten)
+   ═══════════════════════════════════════════════════════════════ */
+.wk-graphs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
+.wk-graph-card{
+  background:var(--surface-color);border:1px solid var(--border-color);border-radius:var(--radius);
+  padding:15px 16px;box-shadow:var(--shadow);
+}
+.wk-graph-h{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:14px}
+.wk-graph-h b{font-size:13px;font-weight:700}
+.wk-graph-h u{font-family:var(--ff-data);font-size:10px;color:var(--text-muted);text-decoration:none}
+/* 7-Tage-Trend */
+.wk-trend{display:flex;align-items:flex-end;gap:8px;height:88px}
+.wk-tr-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
+.wk-tr-bar{position:relative;width:100%;max-width:26px;flex:1;background:var(--bg-color);border-radius:5px;display:flex;align-items:flex-end;overflow:hidden}
+.wk-tr-fill{position:relative;width:100%;background:var(--wk-graphite);border-radius:5px;min-height:2px;transition:height .4s;z-index:1}
+.wk-tr-fill.full{background:var(--success)}
+[data-theme="dark"] .wk-tr-fill{background:var(--accent)}
+.wk-tr-col u{font-family:var(--ff-data);font-size:9.5px;color:var(--text-muted);text-decoration:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+/* Statusverteilung */
+.wk-dist{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--bg-color);margin-bottom:12px}
+.wk-dist-seg{height:100%;transition:width .4s}
+.wk-dist-legend{display:flex;flex-wrap:wrap;gap:12px}
+.wk-dist-legend span{display:inline-flex;align-items:center;gap:5px;font-family:var(--ff-data);font-size:11px;color:var(--text-muted)}
+.wk-dist-legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
+/* Prioritäten */
+.wk-prio{display:flex;flex-direction:column;gap:9px}
+.wk-prio-row{display:flex;align-items:center;gap:10px}
+.wk-prio-lbl{font-size:11px;font-weight:600;width:56px;flex-shrink:0}
+.wk-prio-track{flex:1;height:8px;border-radius:5px;background:var(--bg-color);overflow:hidden}
+.wk-prio-track i{display:block;height:100%;border-radius:5px;transition:width .4s;min-width:2px}
+.wk-prio-row b{font-family:var(--ff-data);font-size:13px;width:22px;text-align:right}
+@media (max-width:1023px) {
+  .wk-graphs{grid-template-columns:1fr}
+}
+@media (min-width:600px) and (max-width:1023px) {
+  .wk-graphs{grid-template-columns:repeat(2,1fr)}
+  .wk-graph-card:last-child{grid-column:1/-1}
+}
+/* ═══════════════════════════════════════════════════════════════
+   ABHÄNGIGKEITEN — Drag&Drop zum Verknüpfen
+   ═══════════════════════════════════════════════════════════════ */
+.dep-hint{color:var(--text-muted);opacity:.85}
+.dep-hint i{color:var(--wk-graphite)}
+[data-theme="dark"] .dep-hint i{color:var(--accent)}
+/* Während des Ziehens alle möglichen Ziele dezent markieren */
+/* gültiges Ziel */
+/* ungültiges Ziel */
+/* ═══════════════════════════════════════════════════════════════
+   KANBAN — endgültige Absicherung der automatischen Kachelhöhe
+   Keine Kachel und kein Innenelement darf Inhalt unten abschneiden.
+   ═══════════════════════════════════════════════════════════════ */
+.kanban-cards{align-items:stretch}
+.kanban-cards > .task-card{
+  height:auto !important;min-height:0 !important;max-height:none !important;
+  overflow:visible !important;flex:0 0 auto;align-self:stretch;
+}
+.kanban-cards > .task-card > .wk-card{height:auto;overflow:visible}
+.wk-card > *{overflow:visible}
+.wk-card .task-title{max-height:none !important}
+/* ═══════════════════════════════════════════════════════════════
+   KANBAN & GANTT — deutliche Einfüge-Vorschau beim Ziehen
+   ═══════════════════════════════════════════════════════════════ */
+/* Deutliche Einfügelinie statt zartem Schatten */
+.kanban-cards .task-card{position:relative}
+.task-card.drag-over-top::before,
+.task-card.drag-over-bottom::after{
+  content:'';position:absolute;left:-2px;right:-2px;height:4px;border-radius:4px;
+  background:var(--wk-magnet);box-shadow:0 0 0 2px color-mix(in srgb, var(--wk-magnet) 40%, transparent);
+  z-index:10;
+}
+.task-card.drag-over-top::before{top:-7px; background-image:radial-gradient(circle 5px at 4px 2px, var(--wk-graphite) 40%, transparent 42%)}
+.task-card.drag-over-bottom::after{bottom:-7px; background-image:radial-gradient(circle 5px at 4px 2px, var(--wk-graphite) 40%, transparent 42%)}
+/* kleiner „Fangpunkt" am linken Ende der Linie */
+.task-card.drag-over-top, .task-card.drag-over-bottom{box-shadow:var(--shadow) !important}
+.task-card.drag-over-merge{
+  outline:2px dashed var(--wk-magnet) !important;outline-offset:2px;
+  box-shadow:0 0 0 4px color-mix(in srgb, var(--wk-magnet) 18%, transparent) !important;
+}
+/* die gezogene Karte selbst deutlich abheben (Geist) */
+.task-card.dragging{opacity:.4}
+/* Leere Spalte, in die abgelegt werden kann */
+.kanban-column.drag-over-zone .kanban-cards{
+  outline:2px dashed var(--wk-magnet);outline-offset:-6px;border-radius:var(--radius);
+  background:color-mix(in srgb, var(--wk-magnet) 6%, transparent);
+}
+/* Abgeschlossen-Kachel mit Bucket/Stakeholder */
+.wk-card.done{flex-direction:row;align-items:center}
+.wk-card-done-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.wk-card-done-tags{display:flex;flex-wrap:wrap;gap:5px}
+/* ═══════════════════════════════════════════════════════════════
+   GANTT — Balken während des Ziehens deutlich als Vorschau zeigen
+   ═══════════════════════════════════════════════════════════════ */
+.gantt-bar-dragging{
+  outline:2px solid var(--wk-magnet) !important;
+  box-shadow:0 6px 20px -6px rgba(0,0,0,.4), 0 0 0 4px color-mix(in srgb, var(--wk-magnet) 25%, transparent) !important;
+  opacity:.9;z-index:20 !important;transition:none !important;
+}

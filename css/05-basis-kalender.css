@@ -1,0 +1,60 @@
+/* ProMan · Basis: Kalender, Jahresansicht, Fortschrittsbalken */
+/* Calendar & Year View */
+.calendar-grid { display: grid; gap: 10px; margin-top: 20px;}
+.cal-day-header { text-align: center; font-weight: bold; padding: 10px; background: var(--surface-color); border-radius: var(--radius); border: 1px solid var(--border-color); }
+.cal-day { background: var(--surface-color); min-height: 70px; padding: 4px; border-radius: var(--radius); border: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 2px; scroll-margin-top: 100px; }
+.cal-day.empty { background: transparent; border: none; }
+.cal-day.today { border: 2px solid var(--wk-magnet, #FFC93C); }
+/* Drag & Drop: Aufgaben/Stacks aus Ganztägig/Backlog in die Planung ziehen */
+.sched-drop-hover { outline: 2px dashed var(--primary-color) !important; outline-offset: -2px; background-color: var(--primary-lightest) !important; }
+.cal-event { isolation: isolate; position: relative; font-size: 11px; padding: 4px 6px; border-radius: 4px; cursor: pointer; display: flex; flex-direction: column; align-items: stretch; gap: 4px; font-weight: 500; overflow: hidden; }
+.cal-event-title { display: flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; gap: 4px; }
+.cal-event:hover { filter: brightness(0.95); }
+.cal-event.span-start { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: -3px; padding-right: 8px;}
+.cal-event.span-start::after { content: ''; position: absolute; right: -10px; top: 0; bottom: 0; width: 10px; background: inherit; z-index: -1;}
+.cal-event.span-middle { border-radius: 0; margin-left: -3px; margin-right: -3px; padding-left: 8px; padding-right: 8px;}
+.cal-event.span-middle::before { content: ''; position: absolute; left: -10px; top: 0; bottom: 0; width: 10px; background: inherit; z-index: -1;}
+.cal-event.span-middle::after { content: ''; position: absolute; right: -10px; top: 0; bottom: 0; width: 10px; background: inherit; z-index: -1;}
+.cal-event.span-end { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -3px; padding-left: 8px;}
+.cal-event.span-end::before { content: ''; position: absolute; left: -10px; top: 0; bottom: 0; width: 10px; background: inherit; z-index: -1;}
+.year-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-top: 20px; }
+.month-card { background: var(--surface-color); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 15px; cursor: pointer; transition: 0.2s; display:flex; flex-direction: column; scroll-margin-top: 100px; min-height: 170px; }
+.month-card:hover { border-color: var(--primary-color); transform: translateY(-2px); box-shadow: var(--shadow); }
+.month-card.current { border-color: var(--wk-magnet, #FFC93C) !important; border-width: 2px; background: #FFF6DA; background: color-mix(in srgb, var(--wk-magnet, #FFC93C) 18%, var(--surface-color)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--wk-magnet, #FFC93C) 30%, transparent); }
+.month-card.current .month-card-title { color: var(--text-main); font-weight: 800; border-bottom: 2px solid var(--wk-magnet, #FFC93C); }
+.month-card-title { font-weight: bold; font-size: 15px; margin-bottom: 5px; text-align: center; border-bottom: 1px solid var(--border-color); padding-bottom: 8px; }
+/* Jahresansicht: Einträge je Monat mit Titel */
+.month-card-list { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; overflow: hidden; }
+.mc-item { display: flex; align-items: center; gap: 6px; font-size: 11.5px; line-height: 1.35; padding: 2px 4px; border-radius: 4px; cursor: pointer; min-width: 0; }
+.mc-item:hover { background: var(--bg-color); }
+.mc-item.is-done { opacity: 0.55; }
+.mc-item.is-done .mc-title { text-decoration: line-through; }
+.mc-day { font-family: var(--ff-data); color: var(--text-muted); font-size: 10.5px; min-width: 20px; text-align: right; flex-shrink: 0; }
+.mc-item i { font-size: 10px; flex-shrink: 0; width: 12px; text-align: center; }
+.mc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.mc-more { font-size: 10.5px; color: var(--text-muted); padding: 2px 4px 0 30px; }
+/* Progress Bars */
+.pb-container { width:100%; height:6px; overflow:hidden; margin-top:5px; }
+.pb-fill { background:var(--success); height:100%; border-radius:4px; transition: width 0.3s; }
+.pb-fill.secondary { background:var(--success); opacity: 0.65; }
+.pb-container > .pb-fill.pb-fill-alt { background:var(--wk-graphite, #22262B) !important; opacity:1 !important; }
+[data-theme="dark"] .pb-container > .pb-fill.pb-fill-alt { background:var(--accent) !important; }
+/* Fortschritts-Spalte der Listenansicht: in einer Tabellenzelle hat der Flex-Container
+   keine feste Breite, dadurch lief die prozentuale Breite des Balkens ins Leere. */
+.list-progress-cell { display:flex; align-items:center; gap:8px; width:100%; min-width:110px; }
+.list-progress-cell .pb-container { flex:1 1 auto; min-width:60px; margin-top:0; }
+.list-progress-cell small { flex:0 0 auto; min-width:32px; text-align:right; font-family:var(--ff-data); }
+/* Verwaltung: Balken der verbuchten Stunden je Woche (letzte vier Wochen) */
+.wh-chart-wrap { margin: 6px 0 12px; }
+.wh-head { display:flex; justify-content:space-between; align-items:baseline; font-size:11px; color:var(--text-muted); margin-bottom:4px; }
+.wh-head b { font-family:var(--ff-data); color:var(--text-main); font-size:12px; }
+/* Wochenbalken: Groessen und Farben werden bewusst inline gesetzt (siehe buildWeeklyHoursChartHtml).
+   Hier bewusst KEINE Hoehen/Flex-Angaben, sonst ueberschreiben sie die berechneten Pixelhoehen
+   und alle Balken werden gleich hoch bzw. verschwinden. */
+.wh-chart { padding-top:2px; }
+.wh-val { font-family:var(--ff-data); }
+.wh-fill { transition:height .3s; }
+.wh-col u { font-family:var(--ff-data); }
+.time-pb-container { width:100%; background:var(--border-color); border-radius:4px; height:8px; display:flex; overflow:hidden; margin-top:5px; }
+.time-pb-spent { background:var(--success); height:100%; transition: 0.3s; }
+.time-pb-spent.over { background:var(--danger); }

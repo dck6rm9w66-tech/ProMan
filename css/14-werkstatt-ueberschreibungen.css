@@ -1,0 +1,96 @@
+/* ProMan · Werkstatt-Design: ältere Elemente überschreiben */
+/* ═══════════════════════════════════════════════════════════════
+   TIEFE GESTALTUNGSSCHICHT — alte Elemente durchgängig überschreiben
+   Gelb-Schwarz-Werkstatt, konsequent bis in Dialoge, Tabellen,
+   Plaketten und Menüs.
+   ═══════════════════════════════════════════════════════════════ */
+/* ── Knöpfe: Graphit als Grundfarbe, Magnet als Signal ── */
+button:not(.secondary):not(.icon-btn):not(.wk-lens):not(.wk-tab):not(.wk-rail-item):not(.modal-tab-btn):not(.stack-tab-btn):not(.dep-lvl):not(.cl-assignee-btn):not(.cl-assignee-opt):not(.cl-start-btn):not(.wk-rail-user):not(.wk-fab-opt):not(.mobile-fab):not(.onb-day){
+  background:var(--wk-graphite) !important;color:#fff !important;border:1px solid var(--wk-graphite) !important;
+  border-radius:12px !important;font-weight:600;font-family:var(--ff-ui);
+}
+button:not(.secondary):not(.icon-btn):not(.wk-lens):not(.wk-tab):not(.wk-rail-item):not(.modal-tab-btn):not(.stack-tab-btn):not(.dep-lvl):not(.cl-assignee-btn):not(.cl-assignee-opt):not(.cl-start-btn):not(.wk-rail-user):not(.wk-fab-opt):not(.mobile-fab):hover{ background:var(--wk-graphite-2) !important; box-shadow:0 4px 14px -8px rgba(34,38,43,.35) !important;
+}
+.secondary{
+  background:var(--surface-color) !important;color:var(--text-main) !important;
+  border:1px solid var(--border-color) !important;border-radius:12px !important;font-weight:600;
+}
+.secondary:hover{border-color:var(--wk-graphite-2) !important}
+.secondary.active{color:#22262B !important;
+}
+.icon-btn{border-radius:12px !important}
+/* ── Eingabefelder ── */
+input:not([type="color"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+select, textarea{
+  border-radius:10px !important;border:1px solid var(--border-color) !important;
+  background:var(--bg-color) !important;font-family:var(--ff-ui);
+}
+.modal-content input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
+.modal-content select, .modal-content textarea{
+  border-radius:10px !important;background:var(--bg-color) !important;
+}
+input:focus, select:focus, textarea:focus{
+  border-color:var(--primary-color) !important;background:var(--surface-color) !important;outline:none;
+}
+/* ── Plaketten: technische Schrift, klare Signalfarben ── */
+.badge{
+  border-radius:6px !important;font-family:var(--ff-data);font-size:10.5px !important;
+  font-weight:600 !important;letter-spacing:.02em;
+}
+.badge.high{background:rgba(217,52,43,.12) !important;color:var(--danger) !important}
+.badge.medium{background:rgba(232,163,23,.16) !important;color:#8A6100 !important}
+.badge.low{background:rgba(31,148,99,.12) !important;color:var(--success) !important}
+[data-theme="dark"] .badge.medium{color:var(--warning) !important}
+.stack-badge{
+  border-radius:6px !important;font-family:var(--ff-data);background:var(--bg-color) !important;
+  border:1px solid var(--border-color) !important;font-size:10px !important;
+}
+.dep-badge{
+  border-radius:8px !important;box-shadow:none !important;font-family:var(--ff-ui);
+}
+.wf-badge{border-radius:6px !important;font-family:var(--ff-data)}
+/* ── Filter-Chips ── */
+.chip{border-radius:999px !important;background:var(--surface-color) !important;font-family:var(--ff-ui)}
+/* ── Kanban: Kopf ruhiger, Karten mit Magnetstreifen (Streifenfarbe kommt aus js/31-shell.js) ── */
+.kanban-board{gap:16px}
+.kanban-header{
+  font-family:var(--ff-ui);text-transform:none;letter-spacing:-.1px;
+  border-bottom:2px solid var(--col-color, var(--border-color)) !important;
+}
+.kanban-header .badge, .kanban-header span[style*="background"]{
+  font-family:var(--ff-data) !important;
+}
+.task-title{font-family:var(--ff-ui);font-weight:600;letter-spacing:-.1px}
+.pb-container{border-radius:4px !important;background:var(--bg-color) !important}
+.pb-container > div{border-radius:4px !important}
+/* ── Tabellen ── */
+.data-table{
+  border-radius:var(--radius) !important;border:1px solid var(--border-color) !important;
+  box-shadow:var(--shadow) !important;overflow:hidden;
+}
+.data-table th{
+  font-family:var(--ff-data) !important;font-size:10px !important;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--text-muted) !important;font-weight:600 !important;
+  background:var(--bg-color) !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;
+}
+/* ── Dialoge ── */
+.modal-overlay{background:rgba(18,21,25,.5) !important}
+.modal-content{
+  border-radius:var(--radius) !important;
+}
+.modal-header{
+  border-bottom:1px solid var(--border-color) !important;
+}
+.modal-header h2, .modal-header h3{font-family:var(--ff-ui);font-weight:700;letter-spacing:-.2px}
+/* ── Aufklapp-Menüs ── */
+.dropdown-content{
+  border-radius:var(--radius) !important;border:1px solid var(--border-color) !important;
+}
+/* ── Zeitkonto-Panel an die neue Sprache angleichen ── */
+.tt-panel{border-radius:var(--radius);box-shadow:var(--shadow)}
+.tt-kpi-value, .kpi-value{font-family:var(--ff-data)}
+.tt-abs-btn{border-radius:999px !important}
+.tt-day{border-radius:10px}
+/* ── Suchfeld, Benachrichtigungen ── */
+.notif-badge{font-family:var(--ff-data);border-radius:999px}
+.global-timer{border-radius:10px !important;font-family:var(--ff-data)}

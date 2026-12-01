@@ -1,0 +1,89 @@
+/* ProMan · Basis: Kanban-Board, Karten, Plaketten, Listenansicht */
+/* KANBAN BOARD - FIXIERTES LAYOUT */
+.kanban-board { display: flex; height: calc(100vh - 120px); overflow-x: auto; padding-bottom: 10px; align-items: stretch; }
+.kanban-column { 
+    flex: 1; 
+    min-width: 320px; 
+    border-radius: var(--radius); 
+    display: flex; 
+    flex-direction: column; 
+    overflow: hidden;
+}
+.kanban-header { 
+    padding: 15px; 
+    justify-content: space-between; 
+    backdrop-filter: var(--glass-blur); 
+    -webkit-backdrop-filter: var(--glass-blur);
+    flex-shrink: 0;
+    box-shadow: var(--glass-edge);
+}
+.kanban-cards { 
+    flex: 1; 
+    padding: 10px; 
+    overflow-y: auto; 
+    display: flex; 
+    flex-direction: column; 
+    gap: 10px; 
+}
+/* Drag Classes */
+.draggable-item { cursor: grab; transition: box-shadow 0.15s, transform 0.15s; border: 2px solid transparent; position: relative; }
+.draggable-item:active { cursor: grabbing; }
+.drag-over-top { box-shadow: 0 -4px 0 0 var(--primary-color), var(--shadow) !important; z-index: 5; }
+.drag-over-bottom { box-shadow: 0 4px 0 0 var(--primary-color), var(--shadow) !important; z-index: 5; }
+.drag-over-merge { border-color: var(--primary-color) !important; border-style: dashed !important; z-index: 5; }
+.kanban-column.done-column.drag-over-zone { background-color: rgba(16, 185, 129, 0.05) !important; border-color: var(--success) !important; border-style: dashed !important; }
+.kanban-column.done-column.drag-over-zone .kanban-cards > * { opacity: 0.15; }
+.kanban-column.done-column.drag-over-zone::after { content: "ZUM ABSCHLIEssEN ABLEGEN"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 14px; font-weight: bold; color: var(--success); text-align: center; background: var(--surface-color); padding: 15px 20px; border-radius: var(--radius); box-shadow: var(--shadow); pointer-events: none; z-index: 100; width: 80%; }
+/* Task Card */
+.task-card { background-color: var(--surface-color); height:auto !important; }
+.task-title { margin-bottom: 5px; font-size: 14px;}
+/* Kompakt-Ansicht */
+.task-card.compact { padding: 10px; display: flex; flex-direction: column; justify-content: center; gap: 6px;}
+.task-card.compact .task-title { margin-bottom: 0; font-size: 13px; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+.is-completed { opacity: 0.55; filter: grayscale(60%); transition: opacity 0.2s, filter 0.2s; }
+.is-completed:hover { opacity: 0.95; filter: grayscale(0%); }
+/* --- KOMPAKT-ANSICHT: BALKEN UNTEREINANDER --- */
+.task-card.compact .pb-container,
+.task-card.compact .time-pb-container {
+    flex: 0 0 auto !important; 
+    width: 100% !important;
+    height: 6px !important;
+    margin: 0 !important;
+}
+/* Badges & Dependency Badges */
+.badge { padding: 3px 8px; }
+.stakeholder-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 12px; font-size: 11px; color: white; margin-bottom: 8px; font-weight: 500;}
+.stack-badge { background: rgba(0,0,0,0.05); color: var(--text-main); padding: 2px 6px; display: inline-flex; align-items: center; gap: 4px; margin-bottom: 5px; font-weight: bold;}
+[data-theme="dark"] .stack-badge { background: rgba(255,255,255,0.1); }
+.dep-badge { padding: 4px 6px 4px 12px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; margin: 0 5px 5px 0; max-width: 100%; white-space: nowrap;}
+.dep-badge-cl { font-size: 11px; padding: 2px 4px 2px 8px; margin: 2px 4px 2px 0; }
+.dep-badge .del-btn { cursor: pointer; background: rgba(239, 68, 68, 0.1); color: var(--danger); border-radius: 50%; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; font-size: 11px; transition: 0.2s; flex-shrink: 0;}
+.dep-badge .del-btn:hover { background: var(--danger); color: white; transform: scale(1.1); }
+/* List View & Tables */
+.data-table { width: 100%; border-collapse: separate; border-spacing: 0; background-color: var(--surface-color); margin-bottom: 20px; }
+.data-table th, .data-table td { padding: 10px 15px; text-align: left; border-bottom: 1px solid var(--border-color); }
+/* Sticky Header für die Hauptliste (läuft unter der Topbar) */
+.content-area .data-table th { 
+    position: sticky; 
+    top: 0; 
+    z-index: 5; 
+    background-color: var(--glass-surface); 
+    backdrop-filter: var(--glass-blur); 
+    -webkit-backdrop-filter: var(--glass-blur); 
+    border-bottom: 1px solid var(--border-color);
+}
+/* Tabellen in Einstellungen: Kein Sticky, keine Überlappung */
+#settingsModal .data-table th {
+    position: static !important;
+    background-color: rgba(0,0,0,0.02) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+[data-theme="dark"] #settingsModal .data-table th {
+    background-color: rgba(255,255,255,0.02) !important;
+}
+.table-row-group { background-color: rgba(0,0,0,0.04); }
+[data-theme="dark"] .table-row-group { background-color: rgba(255,255,255,0.05); }
+.data-table tbody tr.clickable-row { cursor: pointer; transition: background 0.2s; }
+.data-table tbody tr.clickable-row:hover { background:var(--primary-lightest) !important; }
+[data-theme="dark"] .data-table tbody tr.clickable-row:hover { background-color: rgba(255,255,255,0.05); }

@@ -1,0 +1,147 @@
+/* ProMan · Animationen (Motion), Ansicht-Modi, Schnellwechsler */
+/* ═══════════════════════════════════════════════════════════════
+   UI-ANIMATIONEN (Motion) — Federkurven & Hilfsklassen
+   --pm-spring* werden per JS als linear()-Federkurven gesetzt.
+   ═══════════════════════════════════════════════════════════════ */
+.pm-anim{transition:none !important}
+.pm-on .modal-overlay.active .modal-content{animation:none}
+.pm-full button, .pm-full .task-card, .pm-full .nav-item, .pm-full .clickable-row, .pm-full .wk-tab, .pm-full .wk-rail-item,
+.pm-full .wk-lens, .pm-full .stack-card, .pm-full .note-card, .pm-full .tile, .pm-full .chip, .pm-full .wk-chip,
+.pm-full .tt-day, .pm-full .day, .pm-full .wk-quickrow, .pm-full .dep-badge, .pm-full .wk-graph-card, .pm-full .hw-type, .pm-full .hw-viewbtn{
+  transition:transform var(--pm-spring-d,.34s) var(--pm-spring,cubic-bezier(.34,1.45,.5,1)), box-shadow .22s, background-color .16s, border-color .16s, color .16s;
+}
+.pm-full .wk-graph-card:not(.editing):hover{transform:translateY(-3px);box-shadow:0 12px 26px -16px rgba(34,38,43,.38)}
+.pm-full .hw-type:hover,.pm-full .hw-viewbtn:hover{transform:translateY(-2px)}
+.pm-full .wk-magnet{transition:transform var(--pm-spring-soft-d,.42s) var(--pm-spring-soft,cubic-bezier(.34,1.42,.5,1)),width var(--pm-spring-soft-d,.42s) var(--pm-spring-soft,cubic-bezier(.34,1.42,.5,1))}
+.pm-full .wk-tab-ind{transition:opacity .2s,transform var(--pm-spring-d,.3s) var(--pm-spring,cubic-bezier(.34,1.42,.5,1))}
+/* layoutId-Markierung der Navigation */
+.pm-full .wk-rail{position:relative}
+.pm-pill{position:absolute;z-index:0;border-radius:12px;background:var(--wk-magnet);pointer-events:none;transform-origin:0 0}
+.pm-pill.ind{border-radius:3px}
+.wk-rail-item > *{position:relative;z-index:1}
+/* Der Eintrag selbst liegt immer ÜBER dem gleitenden Kasten. Sonst machte das allgemeine
+   button:hover-Anheben (transform) bzw. das Eindrücken beim Klick den Eintrag zu einer eigenen
+   Stapelebene – Icon und Text rutschten unter den gelben Kasten und waren unsichtbar, solange
+   der Zeiger auf dem Icon stehen blieb (Aufblitzen am Ende der Animation). */
+.wk-rail-item{position:relative;z-index:1}
+.wk-rail-item.pm-pill-host{background:transparent !important}
+.wk-tab.pm-pill-host .wk-tab-ind{opacity:0 !important}
+/* SVG-Teile wachsen aus ihrer eigenen Grundlinie bzw. Mitte */
+.hw-svg rect{transform-box:fill-box;transform-origin:50% 100%}
+.hw-svg circle,.hw-svg polygon{transform-box:fill-box;transform-origin:50% 50%}
+.hw-pie-svg{transform-origin:50% 50%}
+/* „Aus": auch die bisherigen CSS-Animationen abschalten */
+.pm-off *, .pm-off *::before, .pm-off *::after{animation:none !important;transition:none !important}
+@media (max-width:599px) {
+  /* Motion übernimmt das Einblenden beim Ansichtswechsel. Die älteren CSS-Einblendungen
+   liefen bei JEDEM Neuzeichnen erneut (also nach jeder Interaktion) und liessen
+   Karten aufblitzen – sie werden deshalb abgeschaltet, sobald Motion aktiv ist. */
+  /* Workflow-Bedingungen auf dem Telefon: Feld und Operator je eine volle Zeile,
+   damit lange Texte wie „ist länger her als … Stunden" lesbar bleiben */
+  #wf_edit_conditions_list .wf-rule-row{flex-wrap:wrap}
+  #wf_edit_conditions_list .wf-rule-row > div:nth-child(1),
+  #wf_edit_conditions_list .wf-rule-row > div:nth-child(2){flex:1 1 100% !important;min-width:0}
+  #wf_edit_conditions_list .wf-rule-row select{width:100%;height:38px}
+  #wf_edit_conditions_list .wf-cond-val-container{flex:1 1 auto;min-width:0}
+}
+/* Sofortiger Zustandswechsel ohne Übergänge (Übergabe Gleit-Markierung → Eintrag) */
+.pm-snap, .pm-snap *{transition:none !important}
+.wk-rail-item.pm-pill-host:not(.pm-arrived){color:#9AA3AE}
+.pm-full .wk-rail-item.pm-pill-host{transition:color .12s ease}
+@media (hover:hover) and (pointer:fine) {
+  /* Hub-Widgets am Desktop direkt verschiebbar: Greif-Cursor und Ziehbalken beim Überfahren */
+  .hw-grid .hw-card{cursor:grab}
+  .hw-grid .hw-card button{cursor:pointer}
+  .hw-grid .hw-card .hw-tablewrap{cursor:auto}
+  .hw-grid .hw-card::before{
+    content:'';position:absolute;top:5px;left:50%;width:30px;height:4px;margin-left:-15px;border-radius:2px;
+    background:var(--text-muted);opacity:0;transition:opacity .15s;pointer-events:none;z-index:2
+  }
+  .hw-grid .hw-card:hover::before{opacity:.35}
+  .hw-grid .hw-card.hw-dragging::before{opacity:.6}
+}
+.hw-card.hw-dragging{box-shadow:0 18px 36px -18px rgba(34,38,43,.45) !important}
+body.hw-dragging-on, body.hw-dragging-on *{cursor:grabbing !important;user-select:none !important;-webkit-user-select:none !important}
+/* Onboarding: Währung und Firmenlogo */
+.onb-cur .onb-day{width:auto;min-width:72px;padding:0 14px !important}
+.onb-logo-prev{margin-top:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-height:40px}
+.onb-logo-prev img{max-height:60px;max-width:220px;border:1px solid var(--border-color);border-radius:6px;background:#fff;padding:4px}
+.onb-logo-prev span{font-size:12px;color:var(--text-muted)}
+.onb-field #onb_logo_btn{width:auto}
+/* ═══════════════════════════════════════════════════════════
+   ANSICHT-MODI  Basic · Medium · Pro
+   data-ui-min="medium" → erst ab Medium sichtbar, "pro" → nur in Pro.
+   ═══════════════════════════════════════════════════════════ */
+.ui-basic [data-ui-min="medium"],
+.ui-basic [data-ui-min="pro"],
+.ui-medium [data-ui-min="pro"],
+.ui-medium [data-ui-max="basic"],
+.ui-pro [data-ui-max="basic"]{ display:none !important; }
+/* Auswahlkarten (Einstellungen + Onboarding) */
+.ui-mode-section{ margin-bottom:20px; padding-bottom:20px; border-bottom:1px solid var(--border-color); }
+.ui-mode-cards{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; }
+button.ui-mode-card{
+  position:relative; display:flex; flex-direction:column; align-items:flex-start; gap:6px; text-align:left;
+  padding:14px 14px 13px; min-height:0; height:auto; white-space:normal; line-height:1.35;
+  border:1.5px solid var(--border-color) !important; border-radius:14px !important; background:var(--surface-color); color:var(--text-main);
+  cursor:pointer; transition:border-color .15s, box-shadow .15s, transform .15s, background-color .15s;
+}
+button.ui-mode-card:hover{ border-color:var(--wk-magnet, #FFC93C) !important; transform:translateY(-1px); }
+button.ui-mode-card.on{ border-color:var(--wk-magnet, #FFC93C) !important; box-shadow:0 0 0 3px rgba(255,201,60,.28); background:color-mix(in srgb, var(--surface-color) 90%, #FFC93C 10%); }
+.ui-mode-ic{ width:32px; height:32px; border-radius:9px; display:grid; place-items:center; background:var(--wk-graphite, #22262B); color:#fff; font-size:14px; }
+button.ui-mode-card.on .ui-mode-ic{ background:var(--wk-magnet, #FFC93C); color:#22262B; }
+.ui-mode-name{ font-weight:800; font-size:14px; }
+.ui-mode-name em{ font-style:normal; font-weight:600; font-size:10px; letter-spacing:.03em; text-transform:uppercase; color:var(--text-muted); margin-left:4px; }
+.ui-mode-desc{ font-size:11.5px; color:var(--text-muted); }
+.ui-mode-check{ position:absolute; top:10px; right:10px; width:20px; height:20px; border-radius:50%; display:grid; place-items:center; font-size:10px; background:var(--wk-magnet, #FFC93C); color:#22262B; opacity:0; transform:scale(.6); transition:opacity .15s, transform .15s; }
+button.ui-mode-card.on .ui-mode-check{ opacity:1; transform:none; }
+@media (max-width:640px) {
+  .ui-mode-cards{ grid-template-columns:1fr; }
+  button.ui-mode-card{ display:grid; grid-template-columns:32px 1fr; column-gap:12px; row-gap:2px; padding:12px 40px 12px 12px; }
+  .ui-mode-ic{ grid-row:1 / span 2; }
+}
+/* im Onboarding etwas kompakter */
+.onb-field .ui-mode-cards{ grid-template-columns:1fr; gap:8px; }
+.onb-field button.ui-mode-card{ display:grid; grid-template-columns:32px 1fr; column-gap:12px; row-gap:2px; padding:12px 40px 12px 12px; }
+.onb-field .ui-mode-ic{ grid-row:1 / span 2; }
+/* ═══════════════════════════════════════════════════════════
+   SCHNELLWECHSLER Ansicht-Modus (Kopfzeile, Mitte)
+   Bewusst unauffällig: ein einziger Text-Knopf ohne Fläche – drei Punkte zeigen die
+   Stufe (●○○ Basic, ●●○ Medium, ●●● Pro). Jeder Klick schaltet zur nächsten Stufe.
+   ═══════════════════════════════════════════════════════════ */
+.ui-quick{ display:flex; align-items:center; justify-content:center; }
+.ui-quick:empty{ display:none; }
+#uiQuick button.ui-quick-btn{
+  display:inline-flex; align-items:center; gap:7px; height:28px; min-height:0; padding:0 10px;
+  border:none !important; border-radius:8px !important; background:transparent !important; box-shadow:none !important;
+  color:var(--text-muted) !important; font-family:var(--ff-ui); font-size:12px; font-weight:600; letter-spacing:.02em;
+  cursor:pointer; white-space:nowrap; transform:none !important; opacity:.75;
+  transition:opacity .15s, background-color .15s, color .15s;
+}
+#uiQuick button.ui-quick-btn:hover,
+#uiQuick button.ui-quick-btn:focus-visible{ opacity:1; color:var(--text-main) !important; background:color-mix(in srgb, var(--text-main) 6%, transparent) !important; outline:none; }
+#uiQuick button.ui-quick-btn:active{ transform:scale(.96) !important; }
+.ui-quick-dots{ display:inline-flex; gap:3px; }
+.ui-quick-dot{ width:5px; height:5px; border-radius:50%; background:currentColor; opacity:.28; transition:opacity .2s, background-color .2s; }
+.ui-quick-dot.on{ opacity:1; }
+#uiQuick button.ui-quick-btn:hover .ui-quick-dot.on{ background:var(--wk-magnet, #FFC93C); }
+@media (min-width:1090px) {
+  .topbar{ display:grid !important; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); column-gap:16px; row-gap:0; flex-shrink:0; }
+  .topbar-left{ grid-column:1; grid-row:1; min-width:0; margin-right:0; }
+  .topbar-left #viewTitle{ overflow:hidden; text-overflow:ellipsis; }
+  .ui-quick{ grid-column:2; grid-row:1; justify-self:center; }
+  .topbar-actions{ grid-column:3; grid-row:1; justify-self:end; }
+  .topbar .filter-area{ grid-column:1 / -1; grid-row:2; }
+  .topbar .filter-chips:not(:empty){ margin-top:6px; }
+}
+@media (min-width:600px) and (max-width:1089px) {
+  .ui-quick{ position:absolute; left:50%; top:calc(50% + var(--wk-safe-t) / 2); transform:translate(-50%,-50%); z-index:2; }
+  .topbar-left{ max-width:calc(50% - 60px); }
+  .topbar-left #viewTitle{ overflow:hidden; text-overflow:ellipsis; }
+}
+@media (max-width:599px) {
+  /* Telefon: neben Titel und Knöpfen ist kein Platz – der Knopf sitzt klein direkt unter dem Titel */
+  .topbar-left{ padding-bottom:14px; }
+  .ui-quick{ position:absolute; left:9px; bottom:3px; z-index:2; }
+  #uiQuick button.ui-quick-btn{ height:22px; padding:0 6px; font-size:11px; }
+}

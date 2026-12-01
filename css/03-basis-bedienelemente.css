@@ -1,0 +1,63 @@
+/* ProMan · Basis: Knöpfe, Eingabefelder, Editor, Filter, Avatare */
+/* Buttons & Inputs */
+button { background-color: var(--primary-color); color: white; border: none; padding: 8px 16px; border-radius: var(--radius); cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;}
+button:hover { background-color: var(--primary-hover); transform: translateY(-1px); box-shadow:none !important; }
+button:active { transform: translateY(1px); box-shadow: 0 0 5px var(--primary-light); }
+button.secondary { background-color: transparent; border: 1px solid transparent; color: var(--text-main); transition: all 0.2s ease;}
+button.secondary:hover { background-color: var(--bg-color); border-color: var(--border-color); box-shadow: 0 4px 6px rgba(0,0,0,0.05); transform: translateY(-1px); }
+button.secondary:active { transform: translateY(1px); box-shadow: none; }
+button.secondary.active { background-color: var(--primary-light); color: var(--primary-color); border-color: var(--primary-color); }
+button.icon-btn { padding: 6px; font-size: 12px; }
+button.secondary[style*="color:var(--danger)"]:hover { border-color: var(--danger); box-shadow: 0 0 8px rgba(239, 68, 68, 0.3); }
+button.secondary[style*="color:var(--success)"]:hover { border-color: var(--success); box-shadow: 0 0 8px rgba(16, 185, 129, 0.3); }
+/* Inputs im Modal */
+.modal-content input:not([type="color"]):not([type="checkbox"]):not([type="file"]), 
+.modal-content select, 
+.modal-content textarea { 
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+}
+input:not([type="color"]):not([type="checkbox"]):not([type="file"]), select, textarea { width: 100%; padding: 12px 15px; border: 1px solid var(--border-color); border-radius: var(--radius); background-color: var(--bg-color); color: var(--text-main); margin-top: 5px; outline: none; transition: all 0.2s; font-size: 14px; box-sizing: border-box;}
+input:focus, select:focus, textarea:focus, .rte-content:focus { border-color: var(--primary-color); background-color: var(--surface-color); box-shadow: 0 0 0 3px var(--primary-light);}
+input[type="checkbox"] { width: auto; margin-top: 0; cursor: pointer; box-shadow: none;}
+.form-label { font-size: 11px; font-weight: 700; color: var(--text-main); opacity: 0.9; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 2px;}
+/* Rich Text Editor */
+.rte-toolbar { background-color: var(--glass-surface); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--border-color); border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; padding: 5px; display: flex; gap: 5px; align-items: center; margin-top: 5px; flex-wrap: wrap; box-shadow: var(--glass-edge);}
+.rte-toolbar button { padding: 4px 8px; font-size: 12px; border: 1px solid transparent; }
+.rte-toolbar button:hover { border-color: var(--border-color); }
+.rte-content { min-height: 100px; max-height: 500px; overflow-y: auto; background: var(--surface-color); border: 1px solid var(--border-color); border-radius: 0 0 var(--radius) var(--radius); padding: 12px 15px; font-size: 14px; outline: none; transition: all 0.2s; }
+.rte-content h3 { font-size: 1.4em; font-weight: bold; margin: 12px 0 6px 0; color: var(--text-main); }
+.rte-content h4 { font-size: 1.1em; font-weight: bold; margin: 10px 0 5px 0; color: var(--text-main); }
+.rte-content p { font-size: 1em; margin: 0 0 8px 0; line-height: 1.5; color: var(--text-main); }
+.rte-content a { color: var(--primary-color); text-decoration: underline; cursor: pointer; }
+.rte-content ul, .rte-content ol { margin-left: 20px; margin-bottom: 10px; padding-left: 10px; }
+.rte-content li { margin-bottom: 4px; }
+.rte-content table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+.rte-content th, .rte-content td { border: 1px solid var(--border-color); padding: 5px; }
+.rte-content th { background: rgba(0,0,0,0.05); }
+.rte-content mark { background-color: yellow; color: black; }
+[data-theme="dark"] .rte-content span[style*="background-color: yellow"],
+[data-theme="dark"] .rte-content span[style*="background-color: rgb(255, 255, 0)"],
+[data-theme="dark"] .rte-content mark { color: #000000 !important; }
+/* Filter Chips & Search */
+.filter-area { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.filter-chips { display: flex; gap: 5px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--border-color); font-size: 11px; padding: 4px 8px; display: flex; align-items: center; gap: 5px; }
+.chip i { cursor: pointer; color: var(--text-muted); }
+.chip i:hover { color: var(--danger); }
+/* Multi-Select Filters */
+.ms-wrapper { position: relative; width: 100%; margin-bottom: 5px; }
+.ms-btn { width: 100%; background: var(--bg-color); border: 1px solid var(--border-color); padding: 10px; border-radius: var(--radius); text-align: left; cursor: pointer; color: var(--text-main); font-size: 13px; display: flex; justify-content: space-between; align-items: center; transition: all 0.2s;}
+.ms-btn.active-filter { color: var(--primary-color); font-weight: bold; border-color: var(--primary-color); background: var(--primary-lightest); }
+.ms-dropdown { display: none; position: absolute; top: 100%; left: 0; width: 100%; background-color: var(--glass-dropdown); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--border-color); border-radius: var(--radius); box-shadow: 0 10px 25px rgba(0,0,0,0.2); z-index: 1050; max-height: 250px; overflow-y: auto; margin-top: 5px; }
+.ms-dropdown.open { display: block; }
+.ms-option { padding: 8px 10px; display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+.ms-option:hover { background: rgba(0,0,0,0.05); }
+[data-theme="dark"] .ms-option:hover { background: rgba(255,255,255,0.05); }
+.ms-actions { display: flex; justify-content: space-between; padding: 8px; border-bottom: 1px solid var(--border-color); background-color: var(--glass-dropdown); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); position: sticky; top: 0;}
+.ms-actions span { font-size: 11px; cursor: pointer; color: var(--primary-color); font-weight: bold; }
+/* Avatars */
+.avatar-wrap { display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1; overflow: hidden; background: #cca300; color: #22262B; border-radius: 50%; flex-shrink: 0; border: 2px solid var(--surface-color); box-shadow: var(--shadow); font-weight: 700;}
+.avatar-wrap img { width: 100%; height: 100%; object-fit: cover; }
+.avatar-sm { width: 24px; height: 24px; font-size: 10px; }
+.avatar-md { width: 32px; height: 32px; font-size: 12px; }
