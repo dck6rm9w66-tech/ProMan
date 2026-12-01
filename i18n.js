@@ -1,6 +1,9 @@
 // ProMan · Übersetzungen (de / en / fr) und Übersetzungs-Helfer
 const i18n = {
     de: {
+        wfo_risk_min: "ist mindestens",
+        wfo_risk_none: "hat kein Termin-Risiko",
+        wfo_risk_any: "hat ein Termin-Risiko",
         btn_risk: "Termin-Risiko",
         chip_risk: "Termin-Risiko:",
         hw_v_list: "Liste",
@@ -255,6 +258,9 @@ const i18n = {
         wf_act_send_email: "Sende E-Mail mit Infos..."
     },
     en: {
+        wfo_risk_min: "is at least",
+        wfo_risk_none: "has no deadline risk",
+        wfo_risk_any: "has a deadline risk",
         btn_risk: "Deadline risk",
         chip_risk: "Deadline risk:",
         hw_v_list: "List",
@@ -511,6 +517,9 @@ const i18n = {
         wf_act_set_stat: "Set Status to...", wf_act_set_prio: "Set Priority to...", wf_act_set_ass: "Assign User...", wf_act_set_buck: "Move to Bucket...", wf_act_set_sh: "Assign Stakeholder...", wf_act_add_note: "Add Note...", wf_act_notif_bell: "Create Notification (Bell)...", wf_act_notif_toast: "Create Notification (Toast)...", wf_act_notif_modal: "Create Notification (Modal)...", wf_act_notif_push: "Create Notification (Push)...", wf_act_set_due_rel: "Shift Due Date by X Days", wf_act_set_start_tdy: "Set Start Date to Today", wf_act_clear_due: "Remove Due Date", wf_act_add_est: "Increase Estimated Time by X Hrs", wf_act_set_est: "Set Estimated Time to X Hrs", wf_hours: "Hours", wf_days_from_now: "Days from today", wf_no_val_needed: "(No value needed)", wf_act_send_email: "Send Email with info..."
     },
     fr: {
+        wfo_risk_min: "est au moins",
+        wfo_risk_none: "sans risque d’échéance",
+        wfo_risk_any: "a un risque d’échéance",
         btn_risk: "Risque d’échéance",
         chip_risk: "Risque d’échéance :",
         hw_v_list: "Liste",

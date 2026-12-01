@@ -143,6 +143,7 @@ function getWfFieldOptionsHtml(selected = '') {
         { v: 'hasChecklist',   l: t('wf_f_has_cl'),        grp: 'wf_grp_status' },
         { v: 'hasAttachment',  l: t('wf_f_has_att'),       grp: 'wf_grp_status' },
         { v: 'isOverdue',      l: t('wf_f_overdue'),       grp: 'wf_grp_status' },
+        { v: 'deadlineRisk',   l: _t('hw_w_fc_risk'),      grp: 'wf_grp_status' },
         { v: 'dueDate',        l: t('wf_f_due'),          grp: 'wf_grp_date' },
         { v: 'startDate',      l: t('wf_f_start'),        grp: 'wf_grp_date' },
         { v: 'lastBooking',    l: _t('wf_f_last_booking'), grp: 'wf_grp_date' },
@@ -179,6 +180,7 @@ function getWfFieldOptionsHtml(selected = '') {
 function getWfFieldType(field) {
     if(field === 'lastBooking') return 'since';
     if(field === 'nextBooking') return 'until';
+    if(field === 'deadlineRisk') return 'risk';
     if(['dueDate','startDate'].includes(field)) return 'date';
     if(['estimatedTime','spentTime','spentTime_thisWeek','duration_days','effort_remaining','checklistDone','taskCount','checklistOpenCount','checklistDoneCount','budgetRemainingPct','budgetConsumedPct','budgetRemainingAmount','budgetConsumedAmount'].includes(field)) return 'number';
     if(['isPaused','hasChecklist','hasAttachment','isOverdue'].includes(field)) return 'boolean';
@@ -194,6 +196,7 @@ function getWfOpOptionsHtml(selected = '', fieldType = 'text') {
         date:    [['date_past',t('wfo_past')],['date_future',t('wfo_future')],['date_less',t('wfo_less_days')],['date_more',t('wfo_more_days')],['date_equals',t('wfo_exact_date')],['is_empty',t('wfo_unset')],['not_empty',t('wfo_set')]],
         number:  [['equals',t('wfo_eq')],['not_equals',t('wfo_neq')],['greater_than',t('wfo_gt')],['less_than',t('wfo_lt')],['is_empty',t('wfo_empty_zero')]],
         until:   [['until_less_h',_t('wfo_until_less_h')],['until_less_d',_t('wfo_until_less_d')],['until_more_h',_t('wfo_until_more_h')],['until_more_d',_t('wfo_until_more_d')],['until_none',_t('wfo_until_none')]],
+        risk:    [['equals',t('wfo_is')],['not_equals',t('wfo_is_not')],['risk_min',_t('wfo_risk_min')],['not_empty',_t('wfo_risk_any')],['is_empty',_t('wfo_risk_none')]],
         since:   [['since_more_h',_t('wfo_since_more_h')],['since_more_d',_t('wfo_since_more_d')],['since_less_h',_t('wfo_since_less_h')],['since_less_d',_t('wfo_since_less_d')],['since_never',_t('wfo_since_never')]],
     };
     return (ops[fieldType] || ops.text).map(([v,l]) => `<option value="${v}" ${selected===v?'selected':''}>${l}</option>`).join('');
@@ -228,6 +231,13 @@ function renderWfConditionValueInput(rowEl) {
     if(op === 'date_equals') {
         html = `<input type="date" class="wf-cond-val" value="${preselect}">`;
         container.innerHTML = html; return;
+    }
+    if(field === 'deadlineRisk') {
+        /* „ist mindestens" vergleicht die Schwere: Im Plan < Knapp < Gefährdet < Überfällig */
+        const defs = FC_RISK_DEFS().filter(d => op !== 'risk_min' || d[0] in WF_RISK_RANK);
+        const sel = defs.some(d => d[0] === preselect) ? preselect : (op === 'risk_min' ? 'tight' : defs[0][0]);
+        html = `<select class="wf-cond-val">` + defs.map(d => `<option value="${d[0]}" ${d[0] === sel ? 'selected' : ''}>${d[1]}</option>`).join('') + `</select>`;
+        container.innerHTML = html; rowEl.dataset.val = sel; return;
     }
     if(fieldType === 'number') {
         html = `<input type="number" class="wf-cond-val" value="${preselect}" placeholder="..." step="0.25">`;
@@ -491,6 +501,24 @@ function wfNextBookingInfo(entity) {
     return { nextMs, closed };
 }
 
+/* Termin-Risiko für Workflow-Bedingungen.
+   Workflows laufen oft, bevor die geänderte Aufgabe gespeichert ist (z. B. beim Anlegen oder im Dialog):
+   Dann wird das Risiko mit genau dieser Fassung des Elements berechnet und der Zwischenspeicher danach
+   wieder verworfen. */
+const WF_RISK_RANK = { ok: 0, tight: 1, risk: 2, overdue: 3 };
+function wfDeadlineRisk(entity) {
+    const isTask = ('projectName' in entity);
+    const list = isTask ? appData.tasks : appData.projectStacks;
+    const get = () => isTask ? riskOfTask(entity) : riskOfStack(entity);
+    const idx = list.findIndex(x => x.id === entity.id);
+    if (idx > -1 && list[idx] === entity) return get();
+    const prev = idx > -1 ? list[idx] : null;
+    if (idx > -1) list[idx] = entity; else list.push(entity);
+    _fcRiskCache = null;
+    try { return get(); }
+    finally { if (idx > -1) list[idx] = prev; else list.splice(list.indexOf(entity), 1); _fcRiskCache = null; }
+}
+
 function evaluateConditions(entity, conditions, logic = 'AND') {
     if(!conditions || conditions.length === 0) return true;
 
@@ -515,6 +543,10 @@ function evaluateConditions(entity, conditions, logic = 'AND') {
         if(cond.field === 'isOverdue') {
             const due = entity.dueDate;
             eVal = due ? new Date(due) < new Date() && !isTaskDone(entity) && entity.status !== 'completed' : false;
+        }
+        if(cond.field === 'deadlineRisk') {
+            eVal = wfDeadlineRisk(entity) || '';
+            if(cond.operator === 'risk_min') return eVal in WF_RISK_RANK && cond.value in WF_RISK_RANK && WF_RISK_RANK[eVal] >= WF_RISK_RANK[cond.value];
         }
         if(cond.field === 'checklistDone') {
             const cl = entity.checklist || [];
@@ -913,6 +945,7 @@ function triggerWorkflows(eventName, context) {
     } catch(err) { console.error('Workflows konnten nicht gelesen werden', err); return; }
     
     if(activeWfs.length === 0) return;
+    _fcRiskCache = null;   /* Termin-Risiko neu berechnen – das auslösende Element wurde evtl. gerade verändert */
 
     let globalViewNeedsUpdate = false;
     let globalStructureChanged = false;
