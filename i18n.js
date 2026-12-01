@@ -1,6 +1,14 @@
 // --- 1. STATE, DATA MODEL & TRANSLATION ---
 const i18n = {
     de: {
+        hw_v_list: "Liste",
+        rk_none: "Keine Aufgaben in dieser Stufe.",
+        rk_show: "Aufgaben anzeigen",
+        rk_hint_ok: "Der Restaufwand passt mit Reserve (höchstens 70 % der verfügbaren Zeit) bis zum Fälligkeitstermin.",
+        rk_hint_tight: "Der Restaufwand braucht 70–100 % der verfügbaren Zeit bis zum Termin – wenig Puffer.",
+        rk_hint_risk: "Der Restaufwand ist grösser als die verfügbare Zeit bis zum Termin – ohne Anpassung wird es zu spät.",
+        rk_hint_overdue: "Der Fälligkeitstermin ist bereits vorbei.",
+        rk_hint_noest: "Ohne Schätzung und ohne Checkliste lässt sich das Risiko nicht berechnen – eine Schätzung ergänzen.",
         hw_fc_basis_cap: "Basis: Kapazität je Person",
         hw_fc_unplanned_n: "{n} ohne Aufwand",
         hw_w_fc_finish_t: "Fertigstellung Aufgaben",
@@ -246,6 +254,14 @@ const i18n = {
         wf_act_send_email: "Sende E-Mail mit Infos..."
     },
     en: {
+        hw_v_list: "List",
+        rk_none: "No tasks in this category.",
+        rk_show: "Show tasks",
+        rk_hint_ok: "The remaining effort fits comfortably (at most 70 % of the available time) before the due date.",
+        rk_hint_tight: "The remaining effort needs 70–100 % of the available time before the due date – little buffer.",
+        rk_hint_risk: "The remaining effort exceeds the available time before the due date – it will be late without changes.",
+        rk_hint_overdue: "The due date has already passed.",
+        rk_hint_noest: "Without an estimate or checklist the risk cannot be calculated – add an estimate.",
         hw_fc_basis_cap: "Based on capacity per person",
         hw_fc_unplanned_n: "{n} without effort",
         hw_w_fc_finish_t: "Task completion forecast",
@@ -493,6 +509,14 @@ const i18n = {
         wf_act_set_stat: "Set Status to...", wf_act_set_prio: "Set Priority to...", wf_act_set_ass: "Assign User...", wf_act_set_buck: "Move to Bucket...", wf_act_set_sh: "Assign Stakeholder...", wf_act_add_note: "Add Note...", wf_act_notif_bell: "Create Notification (Bell)...", wf_act_notif_toast: "Create Notification (Toast)...", wf_act_notif_modal: "Create Notification (Modal)...", wf_act_notif_push: "Create Notification (Push)...", wf_act_set_due_rel: "Shift Due Date by X Days", wf_act_set_start_tdy: "Set Start Date to Today", wf_act_clear_due: "Remove Due Date", wf_act_add_est: "Increase Estimated Time by X Hrs", wf_act_set_est: "Set Estimated Time to X Hrs", wf_hours: "Hours", wf_days_from_now: "Days from today", wf_no_val_needed: "(No value needed)", wf_act_send_email: "Send Email with info..."
     },
     fr: {
+        hw_v_list: "Liste",
+        rk_none: "Aucune tâche dans cette catégorie.",
+        rk_show: "Afficher les tâches",
+        rk_hint_ok: "L'effort restant tient largement (au plus 70 % du temps disponible) avant l'échéance.",
+        rk_hint_tight: "L'effort restant nécessite 70 à 100 % du temps disponible avant l'échéance – peu de marge.",
+        rk_hint_risk: "L'effort restant dépasse le temps disponible avant l'échéance – retard sans ajustement.",
+        rk_hint_overdue: "L'échéance est déjà dépassée.",
+        rk_hint_noest: "Sans estimation ni checklist, le risque ne peut pas être calculé – ajoutez une estimation.",
         hw_fc_basis_cap: "Base : capacité par personne",
         hw_fc_unplanned_n: "{n} sans effort",
         hw_w_fc_finish_t: "Achèvement des tâches",

@@ -1545,7 +1545,7 @@ document.addEventListener('keydown', function (e) {
     if (handled) e.preventDefault();
 });
 
-function saveToLocal(skipRender = false) { try { ensureFixedStatuses(); migratePausedTasks(); } catch (e) {} recordEntityChanges(); try { undoNoteChange(); } catch (e) {} localStorage.setItem('proman_v2_data', JSON.stringify(appData)); if(!skipRender){ renderFilterChips(); renderView(); updateNotificationsBadge(); updateActiveUserIcon(); syncMobileFilterMenu(); } }
+function saveToLocal(skipRender = false) { _fcRiskCache = null; try { ensureFixedStatuses(); migratePausedTasks(); } catch (e) {} recordEntityChanges(); try { undoNoteChange(); } catch (e) {} localStorage.setItem('proman_v2_data', JSON.stringify(appData)); if(!skipRender){ renderFilterChips(); renderView(); updateNotificationsBadge(); updateActiveUserIcon(); syncMobileFilterMenu(); } }
 function toggleSidebar() { document.getElementById('app-sidebar').classList.toggle('collapsed'); }
 
 function _rawToast(msg, type='success') {
@@ -6338,7 +6338,7 @@ function renderChecklists(c, mode = 'checklists') {
                 <i class="fas ${parentType === 'stack' ? 'fa-folder' : 'fa-tasks'}" style="color:var(--primary-color)"></i>
                 <span class="cl-grp-title">${lockedIcon}${pausedIcon}${parentName} ${isCompleted ? '(' + t('col_completed') + ')' : ''}</span>
                 ${isCompleted ? doneRatingHtml(parentType === 'stack' ? 'stack' : 'task', parentType === 'stack' ? appData.projectStacks.find(x => x.id === parentId) : appData.tasks.find(x => x.id === parentId)) : ''}
-                ${stackBadge} ${metaBadges} ${avatarHtml}
+                ${stackBadge} ${metaBadges} ${avatarHtml} ${parentType === 'stack' ? riskChipHtml(riskOfStack(_grpEnt)) : riskChipHtml(riskOfTask(_grpEnt))}
                 <span style="margin-left:auto;">${wkActsHtml(parentType === 'stack' ? 'stack' : 'task', parentId)}</span>
             </h4><div style="display:flex; flex-direction:column; gap:5px;">`;
         
@@ -6364,7 +6364,7 @@ function renderChecklists(c, mode = 'checklists') {
                             <input type="checkbox" class="cl-done" ${item.done ? 'checked' : ''} onchange="updateGlobalCl('${parentType}', '${parentId}', ${originalIdx}, 'done', this.checked)">
                             <div style="display: flex; flex-direction: column; flex: 1; min-width: 0; justify-content: center;">
                                 <div style="display: flex; align-items: center; width: 100%;">
-                                    ${clLocked}<input type="text" class="cl-title" value="${item.title}" placeholder="..." onblur="updateGlobalCl('${parentType}', '${parentId}', ${originalIdx}, 'title', this.value)" onkeypress="if(event.key==='Enter') this.blur()">
+                                    ${clLocked}<input type="text" class="cl-title" value="${item.title}" placeholder="..." onblur="updateGlobalCl('${parentType}', '${parentId}', ${originalIdx}, 'title', this.value)" onkeypress="if(event.key==='Enter') this.blur()">${riskOfItem(item, parentType, _grpEnt) === 'overdue' ? riskChipHtml('overdue', true) : ''}
                                     <button type="button" class="secondary icon-btn cl-info-btn" onclick="this.closest('.checklist-item').classList.toggle('show-details')" title="${_t('cl_more_title')}" aria-label="${_t('cl_more_title')}"><i class="fas fa-ellipsis-vertical"></i></button>
                                 </div>
                             </div>
@@ -6735,6 +6735,7 @@ function createTaskCard(task) {
         const clInfo = clTot ? `<span class="wk-c-cl"><i class="fas fa-check-square"></i> ${clDone}/${clTot}</span>` : '';
         const filesInfo = (task.files && task.files.length) ? `<span class="wk-c-files" data-ui-min="medium"><i class="fas fa-paperclip"></i> ${task.files.length}</span>` : '';
         const dueInfo = task.dueDate ? `<span class="wk-c-due"><i class="far fa-calendar-alt"></i> ${task.dueDate}</span>` : '';
+        const riskInfo = (() => { try { return riskChipHtml(riskOfTask(task)); } catch (e) { return ''; } })();
 
         card.innerHTML = `<div class="wk-card">
             <div class="wk-card-top">
@@ -6746,7 +6747,7 @@ function createTaskCard(task) {
             <div class="wk-card-foot">
                 <div class="wk-card-foot-l">
                     <span class="badge ${task.priority}" data-ui-min="medium">${prioLabels[task.priority]}</span>
-                    ${clInfo}${filesInfo}${dueInfo}
+                    ${clInfo}${filesInfo}${dueInfo}${riskInfo}
                 </div>
                 <div class="wk-card-foot-r" data-ui-min="medium">${avatarHtml}</div>
             </div>
@@ -7319,6 +7320,7 @@ function renderList(c) {
        weil die Nachrüstung nur beim Laden gespeicherter Stände greift. */
     if(!appData.settings.listColumns) appData.settings.listColumns = { assignee: true, stakeholder: true, bucket: false, status: true, priority: true, startDate: false, dueDate: true, recurrence: false, timeSpent: false, description: false, checklist: false, files: false, notes: false, progress: true };
     const cols = appData.settings.listColumns;
+    if (cols.risk === undefined) cols.risk = true;   /* neue Spalte „Termin-Risiko" standardmässig sichtbar */
     try {
     let html = `
     <div style="margin-bottom: 15px; display: flex; justify-content: flex-end;">
@@ -7335,6 +7337,7 @@ function renderList(c) {
                 <div style="font-size:11px; font-weight:bold; color:var(--text-muted); margin-bottom:10px; border-bottom:1px solid var(--border-color); padding-bottom:5px;">${t('planning')}</div>
                 <label style="display:flex; align-items:center; gap:8px; margin-bottom:8px; cursor:pointer;"><input type="checkbox" ${cols.startDate?'checked':''} onchange="toggleListCol('startDate', this.checked)"> ${t('start_date')}</label>
                 <label style="display:flex; align-items:center; gap:8px; margin-bottom:8px; cursor:pointer;"><input type="checkbox" ${cols.dueDate?'checked':''} onchange="toggleListCol('dueDate', this.checked)"> ${t('due_date')}</label>
+                <label style="display:flex; align-items:center; gap:8px; margin-bottom:8px; cursor:pointer;"><input type="checkbox" ${cols.risk?'checked':''} onchange="toggleListCol('risk', this.checked)"> ${_t('hw_w_fc_risk')}</label>
                 <label style="display:flex; align-items:center; gap:8px; margin-bottom:8px; cursor:pointer;"><input type="checkbox" ${cols.recurrence?'checked':''} onchange="toggleListCol('recurrence', this.checked)"> ${t('recurrence')}</label>
                 <label style="display:flex; align-items:center; gap:8px; margin-bottom:8px; cursor:pointer;"><input type="checkbox" ${cols.timeSpent?'checked':''} onchange="toggleListCol('timeSpent', this.checked)"> ${_t('col_time_bar')}</label>
                 <label style="display:flex; align-items:center; gap:8px; margin-bottom:15px; cursor:pointer;"><input type="checkbox" ${cols.progress?'checked':''} onchange="toggleListCol('progress', this.checked)"> ${_t('col_progress_bar')}</label>
@@ -7357,6 +7360,7 @@ function renderList(c) {
     if(cols.priority) html += `<th onclick="toggleSort('priority')">${_t('col_prio_short')} ${getSortIcon('priority')}</th>`;
     if(cols.startDate) html += `<th onclick="toggleSort('startDate')">${t('start_date')} ${getSortIcon('startDate')}</th>`;
     if(cols.dueDate) html += `<th onclick="toggleSort('dueDate')">${t('due_date')} ${getSortIcon('dueDate')}</th>`;
+    if(cols.risk) html += `<th>${_t('hw_w_fc_risk')}</th>`;
     if(cols.recurrence) html += `<th>${t('recurrence')}</th>`;
     if(cols.timeSpent) html += `<th width="150">${t('list_time')}</th>`;
     if(cols.progress) html += `<th width="150">${t('list_prog')}</th>`;
@@ -7377,7 +7381,7 @@ function renderList(c) {
             && (t_obj.checklist || []).some(cl => !cl.done && (cl.dueDate || '').split('T')[0] >= _todayIso));
         if(_extra.length) filteredTasks = filteredTasks.concat(_extra);
     }
-    let middleColSpan = 0; if(cols.stakeholder) middleColSpan++; if(cols.bucket) middleColSpan++; if(cols.status) middleColSpan++; if(cols.priority) middleColSpan++; if(cols.startDate) middleColSpan++; if(cols.dueDate) middleColSpan++; if(cols.recurrence) middleColSpan++;
+    let middleColSpan = 0; if(cols.stakeholder) middleColSpan++; if(cols.bucket) middleColSpan++; if(cols.status) middleColSpan++; if(cols.priority) middleColSpan++; if(cols.startDate) middleColSpan++; if(cols.dueDate) middleColSpan++; if(cols.risk) middleColSpan++; if(cols.recurrence) middleColSpan++;
     let endColSpan = 0; if(cols.timeSpent) endColSpan++; if(cols.progress) endColSpan++; if(cols.description) endColSpan++; if(cols.checklist) endColSpan++; if(cols.files) endColSpan++; if(cols.notes) endColSpan++;
 
     const _yaList = yaBuckets();
@@ -7395,7 +7399,7 @@ function renderList(c) {
         
         let kwBadge = ''; if(stack.dueDate) { const kw = getISOWeek(new Date(stack.dueDate)); kwBadge = `<span style="font-size:10px; color:var(--primary-color); border:1px solid var(--primary-light); padding:1px 4px; border-radius:3px; margin-left:10px;">${_t('cw')} ${kw}</span>`; }
 
-        html += `<td data-c="name" data-label="${_t('dl_projektstack')}" colspan="${middleColSpan + 1}"><b><i class="fas fa-folder" style="color:var(--primary-color)"></i> ${lockedIcon}${stack.status === 'paused' ? `<i class="fas fa-pause wk-paused-ic" style="color:var(--warning); margin-right:6px;" title="${_t('paused')}"></i>` : ''}${stack.name}</b> ${doneRatingHtml('stack', stack)} ${shBadge} ${bucketText} ${badge} <span style="font-size:12px; color:var(--text-muted); margin-left:10px;">${stack.startDate||''} - ${stack.dueDate||'-'} ${kwBadge}</span></td>`;
+        html += `<td data-c="name" data-label="${_t('dl_projektstack')}" colspan="${middleColSpan + 1}"><b><i class="fas fa-folder" style="color:var(--primary-color)"></i> ${lockedIcon}${stack.status === 'paused' ? `<i class="fas fa-pause wk-paused-ic" style="color:var(--warning); margin-right:6px;" title="${_t('paused')}"></i>` : ''}${stack.name}</b> ${doneRatingHtml('stack', stack)} ${shBadge} ${bucketText} ${badge} <span style="font-size:12px; color:var(--text-muted); margin-left:10px;">${stack.startDate||''} - ${stack.dueDate||'-'} ${kwBadge}</span>${cols.risk ? ' ' + riskChipHtml(riskOfStack(stack)) : ''}</td>`;
         
         if(endColSpan > 0) {
             html += `<td data-c="overview" data-label="${_t('dl_uebersicht')}" colspan="${endColSpan}" style="padding: 5px 15px;">`;
@@ -7450,6 +7454,7 @@ function generateListRow(task, isIndented) {
     
     let kwBadge = ''; if(task.dueDate) { const kw = getISOWeek(new Date(task.dueDate)); kwBadge = `<div style="font-size:9px; color:var(--primary-color); border:1px solid var(--primary-light); padding:1px 3px; border-radius:3px; display:inline-block; margin-top:2px;">${_t('cw')} ${kw}</div>`; }
     if(cols.dueDate) rHtml += `<td data-c="due"${task.dueDate ? '' : ' data-empty="1"'} data-label="${_t('dl_faelligkeit')}"><span style="font-size:12px; display:block;"><i class="far fa-calendar-alt"></i> ${task.dueDate||'-'}</span>${kwBadge}</td>`;
+    if(cols.risk) { const _rk = riskOfTask(task); rHtml += `<td data-c="risk"${_rk ? '' : ' data-empty="1"'} data-label="${_t('hw_w_fc_risk')}">${_rk ? riskChipHtml(_rk) : '-'}</td>`; }
     
     if(cols.recurrence) { const recMap = {none: '-', daily: t('daily'), weekly: t('weekly'), monthly: t('monthly'), yearly: t('yearly'), custom: t('custom')}; rHtml += `<td data-c="rec"${(!task.recurrence || task.recurrence === 'none') ? ' data-empty="1"' : ''} data-label="${_t('dl_wiederholung')}"><span style="font-size:11px;">${recMap[task.recurrence] || '-'}</span></td>`; }
 
@@ -8936,6 +8941,17 @@ function handleDependencyLinkClick(targetName) {
     }, 50);
 }
 
+/* Verlauf: Termin-Risiko als kleines Icon in der linken Namensspalte */
+function tlRiskIcon(item) {
+    try {
+        let cat = null;
+        if (item.type === 'task') cat = riskOfTask(item.d);
+        else if (item.type === 'stack') cat = riskOfStack(item.d);
+        else if (item.type === 'milestone') cat = riskOfItem(item.d, 'stack', (appData.projectStacks || []).find(s => s.id === item.stackId));
+        else if (item.type === 'task-checklist') cat = riskOfItem(item.d, 'task', (appData.tasks || []).find(x => x.id === item.taskId));
+        return riskChipHtml(cat, true);
+    } catch (e) { return ''; }
+}
 function renderTimeline(c) {
     let sortHtml = getSortButtonsHTML(timelineSortKey, 'timelineSortKey');
     
@@ -9160,7 +9176,7 @@ function renderTimeline(c) {
         let itemOpacity = isComp ? 'opacity:0.6; filter:grayscale(50%);' : '';
 
         let rowHtml = `<div class="gantt-row ${isComp?'is-completed':''}" style="${itemOpacity}; width: ${trackWidth + 220}px;">
-            <div class="timeline-left-col" style="font-size:11px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; padding-left:${paddingLeft}; padding-right:10px; cursor:pointer; font-weight:${fontWeight}; display:flex; align-items:center;" onclick="${clickFn}"><span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis;">${name}</span>${item.type === 'task-checklist' && item.taskId ? clBookBtnHtml(item.taskId, item.d.id, 'cl-book-cal cl-book-xs') : ''}</div>
+            <div class="timeline-left-col" style="font-size:11px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; padding-left:${paddingLeft}; padding-right:10px; cursor:pointer; font-weight:${fontWeight}; display:flex; align-items:center;" onclick="${clickFn}"><span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis;">${name}</span>${tlRiskIcon(item)}${item.type === 'task-checklist' && item.taskId ? clBookBtnHtml(item.taskId, item.d.id, 'cl-book-cal cl-book-xs') : ''}</div>
             <div style="flex:1; position:relative; height:100%; border-left:1px solid var(--border-color); overflow: hidden;">
                 <div class="gantt-bar ${isDiamond?'is-diamond':''}" style="left:${finalStartX}px; width:${isDiamond?'20px':width+'px'}; ${barStyle}" title="${itemPositions[entityId].name} (${progressPct}%)" onclick="${clickFn}">
                     ${progressOverlay}${dragHandles}
@@ -11979,7 +11995,8 @@ const HW_VIEWS = {
     heatmap: { icon: 'fa-border-all',          key: 'hw_v_heatmap' },
     gauge:   { icon: 'fa-gauge-high',          key: 'hw_v_gauge' },
     kpi:     { icon: 'fa-hashtag',             key: 'hw_v_kpi' },
-    table:   { icon: 'fa-table-list',          key: 'hw_v_table' }
+    table:   { icon: 'fa-table-list',          key: 'hw_v_table' },
+    list:    { icon: 'fa-list-ul',             key: 'hw_v_list' }
 };
 
 /* Widget-Katalog: Titel, erlaubte Darstellungen, Standard-Optionen und Datenquelle */
@@ -12008,7 +12025,7 @@ const HW_TYPES = {
     fc_budget:      { group: 'forecast', icon: 'fa-sack-dollar',       key: 'hw_w_fc_budget',   desc: 'hw_d_fc_budget',   view: 'hbar',  views: ['hbar', 'bar', 'gauge', 'table', 'kpi'], opts: { limit: 8 }, data: (c) => hwDataFcBudget(c) },
     fc_throughput:  { group: 'forecast', icon: 'fa-arrow-trend-up',    key: 'hw_w_fc_through',  desc: 'hw_d_fc_through',  view: 'bar',   views: ['bar', 'line', 'area', 'table', 'kpi'], opts: { stack: '', user: '' }, data: (c) => hwDataFcThroughput(c) },
     fc_backlog:     { group: 'forecast', icon: 'fa-arrow-trend-down',  key: 'hw_w_fc_backlog',  desc: 'hw_d_fc_backlog',  view: 'area',  views: ['area', 'line', 'bar', 'table', 'kpi'], opts: { stack: '', user: '' }, data: (c) => hwDataFcBacklog(c) },
-    fc_risk:        { group: 'forecast', icon: 'fa-triangle-exclamation', key: 'hw_w_fc_risk',  desc: 'hw_d_fc_risk',     view: 'donut', views: ['donut', 'pie', 'bar', 'hbar', 'stacked', 'table', 'kpi'], opts: { stack: '', user: '' }, data: (c) => hwDataFcDeadlineRisk(c) },
+    fc_risk:        { group: 'forecast', icon: 'fa-triangle-exclamation', key: 'hw_w_fc_risk',  desc: 'hw_d_fc_risk',     view: 'donut', views: ['donut', 'list', 'pie', 'bar', 'hbar', 'stacked', 'table', 'kpi'], opts: { stack: '', user: '' }, data: (c) => hwDataFcDeadlineRisk(c) },
     fc_capacity:    { group: 'forecast', icon: 'fa-battery-half',      key: 'hw_w_fc_capacity', desc: 'hw_d_fc_capacity', view: 'bar',   views: ['bar', 'line', 'area', 'table', 'kpi'], opts: { stack: '', user: 'me' }, data: (c) => hwDataFcCapacity(c) }
 };
 
@@ -12730,36 +12747,116 @@ function hwDataFcBacklog(c) {
 /* 7 · Termin-Risiko: reicht die Kapazität bis zum Fälligkeitstag? (je Person nach Fälligkeit aufsummiert) */
 /* Einstufung offener Aufgaben mit Termin – gemeinsam für das Widget „Termin-Risiko" und den Hub:
    ok / tight / risk / overdue / noest. Liefert die Listen je Stufe und eine Zuordnung Aufgabe → Stufe. */
-function fcDeadlineRisk(c) {
+function fcDeadlineRisk(c, planIn) {
     const today = ttTodayIso(); const tgt = ttTargetHours() || 8;
     const cats = { ok: [], tight: [], risk: [], overdue: [], noest: [] };
-    const byPerson = {};
-    /* Restaufwand und Tageskapazität wie in der Fertigstellungsprognose (fcSchedule): Schätzung, sonst
-       Checklisten-Hochrechnung; bei ausgeschöpfter Schätzung nicht 0, sondern der hochgerechnete Rest */
-    const plan = fcSchedule();
+    /* Direkt aus der Terminplanung (fcSchedule) abgeleitet, damit Termin-Risiko und Fertigstellungs-
+       prognose immer übereinstimmen: Anteil der verfügbaren Arbeitstage bis zum Termin, der bis zur
+       voraussichtlichen Fertigstellung verbraucht wird – ≤ 70 % Im Plan, ≤ 100 % Knapp, darüber Gefährdet. */
+    const plan = planIn || fcSchedule();
     fcOpenTasks(c).forEach(tk => {
         const due = String(tk.dueDate || '').slice(0, 10); if (!due) return;
         if (due < today) { cats.overdue.push(tk); return; }
         const p = plan[tk.id];
-        if (!p || p.noBasis) { cats.noest.push(tk); return; }
-        const k = tk.assigneeId || ('_' + tk.id);
-        (byPerson[k] = byPerson[k] || []).push({ tk, due, rem: p.rem, cap: p.cap || tgt });
-    });
-    Object.values(byPerson).forEach(list => {
-        list.sort((a, b) => a.due.localeCompare(b.due));
-        let cum = 0;
-        list.forEach(x => {
-            cum += x.rem;
-            const cap = Math.max(1, fcWorkdays(today, x.due)) * x.cap;
-            const ratio = cum / cap;
-            cats[ratio <= 0.7 ? 'ok' : ratio <= 1 ? 'tight' : 'risk'].push(x.tk);
-        });
+        if (!p || p.noBasis || !p.eta) { cats.noest.push(tk); return; }
+        if (p.eta > due) { cats.risk.push(tk); return; }
+        const avail = Math.max(1, fcWorkdays(today, due)), used = Math.max(1, fcWorkdays(today, p.eta));
+        cats[used / avail <= 0.7 ? 'ok' : 'tight'].push(tk);
     });
     const map = {}; Object.keys(cats).forEach(k => cats[k].forEach(tk => { map[tk.id] = k; }));
     return { cats, map };
 }
 const FC_RISK_DEFS = () => [['ok', _t('hw_fc_r_ok'), 'var(--success)', 'fa-circle-check'], ['tight', _t('hw_fc_r_tight'), 'var(--warning)', 'fa-gauge-high'], ['risk', _t('hw_fc_r_risk'), 'var(--danger)', 'fa-triangle-exclamation'],
                             ['overdue', _t('wf_f_overdue'), '#8E1B1B', 'fa-calendar-xmark'], ['noest', _t('hw_fc_r_noest'), HW_OTHER_COLOR, 'fa-circle-question']];
+/* ---- Termin-Risiko für alle Ansichten (Liste, Kanban, Verlauf, Checklisten, Milestones, Hub) ----
+   Einmal je Datenstand berechnet (saveToLocal leert den Zwischenspeicher). */
+var _fcRiskCache = null;   /* var: saveToLocal kann schon beim Laden laufen */
+function fcRiskCtx() {
+    if (_fcRiskCache && _fcRiskCache.day === ttTodayIso()) return _fcRiskCache;
+    const today = ttTodayIso();
+    let plan = {}, risk = { cats: { ok: [], tight: [], risk: [], overdue: [], noest: [] }, map: {} };
+    try { plan = fcSchedule(); risk = fcDeadlineRisk({}, plan); } catch (e) { console.warn('Termin-Risiko', e); }
+    /* Stacks: überfällig, wenn der Zieltermin vorbei ist; sonst Vergleich der voraussichtlichen
+       Fertigstellung (letzte Aufgabe laut Terminplanung) mit dem Zieltermin */
+    const stack = {};
+    (appData.projectStacks || []).forEach(s => {
+        if (s.status === 'completed' || s.status === 'paused') return;
+        const due = String(s.dueDate || '').slice(0, 10); if (!due) return;
+        if (due < today) { stack[s.id] = 'overdue'; return; }
+        const open = (appData.tasks || []).filter(tk => tk.projectStackId === s.id && !isTaskDone(tk) && !tk.isPaused);
+        if (!open.length) { stack[s.id] = 'ok'; return; }
+        const etas = open.map(tk => plan[tk.id]).filter(p => p && p.eta).map(p => p.eta);
+        if (!etas.length) { stack[s.id] = 'noest'; return; }
+        const eta = etas.reduce((m, x) => x > m ? x : m, today);
+        const late = fcDaysBetween(due, eta);
+        stack[s.id] = late > 0 ? 'risk' : late > -3 ? 'tight' : 'ok';
+    });
+    _fcRiskCache = { day: today, task: risk.map, cats: risk.cats, stack, plan };
+    return _fcRiskCache;
+}
+function riskOfTask(tk) { if (!tk || isTaskDone(tk)) return null; return fcRiskCtx().task[tk.id] || null; }
+function riskOfStack(s) { if (!s || s.status === 'completed') return null; return fcRiskCtx().stack[s.id] || null; }
+/* Checklistenpunkt / Milestone: überfällig, wenn sein eigener Termin vorbei ist – sonst Risiko des übergeordneten Elements */
+function riskOfItem(item, parentType, parent) {
+    if (!item || item.done) return null;
+    const due = String(item.dueDate || '').slice(0, 10);
+    if (due && due < ttTodayIso()) return 'overdue';
+    return parentType === 'stack' ? riskOfStack(parent) : riskOfTask(parent);
+}
+/* Chip: compact = nur Icon (z. B. schmale Spalte im Verlauf) */
+function riskChipHtml(cat, compact) {
+    if (!cat) return '';
+    const d = FC_RISK_DEFS().find(x => x[0] === cat); if (!d) return '';
+    return `<span class="wk-c-risk r-${cat}${compact ? ' is-compact' : ''}" data-ui-min="medium" title="${_t('hw_w_fc_risk')}: ${d[1]}"><i class="fas ${d[3]}"></i>${compact ? '' : ' ' + d[1]}</span>`;
+}
+
+/* Aufgaben je Risikostufe als Liste (Widget-Ansicht „Liste" und Hub-Dialog) */
+function fcRiskGroups(cats) {
+    const plan = fcRiskCtx().plan;
+    return FC_RISK_DEFS().map(d => ({ key: d[0], label: d[1], color: d[2], icon: d[3],
+        items: (cats[d[0]] || []).slice().sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || ''))).map(tk => {
+            const p = plan[tk.id]; const st = tk.projectStackId ? (appData.projectStacks || []).find(s => s.id === tk.projectStackId) : null;
+            const due = String(tk.dueDate || '').slice(0, 10);
+            const bits = [];
+            if (due) bits.push(_t('hw_fc_due') + ' ' + ttFmtDate(due));
+            if (p && p.eta && d[0] !== 'noest') bits.push(_t('hw_fc_eta') + ' ' + ttFmtDate(p.eta));
+            if (p && p.rem !== undefined && !p.noBasis) bits.push(hwFmt(p.rem, 'h') + ' ' + _t('hw_fc_rest'));
+            return { id: tk.id, label: tk.projectName || _t('unnamed'), stack: st ? st.name : '', detail: bits.join(' · '), assignee: tk.assigneeId || '' };
+        }) }));
+}
+function fcRiskListHtml(groups, only, compact) {
+    const gs = only ? groups.filter(g => g.key === only) : groups;
+    const any = gs.some(g => g.items.length);
+    if (!any) return compact ? hwEmpty() : `<div class="rk-empty"><i class="fas fa-circle-check"></i> ${_t('rk_none')}</div>`;
+    return `<div class="rk-list${compact ? ' is-compact' : ''}">${gs.filter(g => g.items.length || only).map(g => `
+        <div class="rk-grp r-${g.key}">
+            <div class="rk-grp-h"><i class="fas ${g.icon}"></i><b>${hwEsc(g.label)}</b><span class="wk-count">${g.items.length}</span></div>
+            ${g.items.map(it => `<div role="button" tabindex="0" class="rk-row" onclick="fcRiskClose(); openModal('${it.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}" title="${hwEsc(it.label)}">
+                <span class="rk-row-main"><b>${hwEsc(it.label)}</b>${it.stack ? `<u><i class="fas fa-folder"></i> ${hwEsc(it.stack)}</u>` : ''}</span>
+                <span class="rk-row-meta">${hwEsc(it.detail)}</span>
+                ${it.assignee ? `<span class="rk-row-av">${getAvatarHtml(it.assignee, 'avatar-sm')}</span>` : ''}
+            </div>`).join('')}
+        </div>`).join('')}</div>`;
+}
+/* Hub: Klick auf eine Risiko-Kennzahl öffnet die Liste der betroffenen Aufgaben */
+let _rkActive = 'ok';
+function fcRiskOpen(cat) {
+    _rkActive = cat || _rkActive;
+    let ov = document.getElementById('riskModal');
+    if (!ov) { ov = document.createElement('div'); ov.id = 'riskModal'; ov.className = 'modal-overlay'; document.body.appendChild(ov);
+        ov.addEventListener('mousedown', (ev) => { if (ev.target === ov) fcRiskClose(); }); }
+    const ctx = fcRiskCtx(); const groups = fcRiskGroups(ctx.cats);
+    ov.innerHTML = `<div class="modal-content bottom-sheet-mobile rk-modal" role="dialog" aria-modal="true" aria-labelledby="rkTitle">
+        <div class="modal-header"><h2 id="rkTitle"><i class="fas fa-triangle-exclamation"></i> ${_t('hw_w_fc_risk')}</h2>
+            <button type="button" class="secondary icon-btn" onclick="fcRiskClose()" aria-label="${_t('close')}"><i class="fas fa-xmark"></i></button></div>
+        <div class="modal-body-simple rk-wrap"><div class="rk-tabs" role="tablist">${groups.map(g => `<button type="button" role="tab" aria-selected="${g.key === _rkActive}"  class="${g.key === _rkActive ? '' : 'secondary '}rk-tab r-${g.key}${g.key === _rkActive ? ' is-active' : ''}" onclick="fcRiskOpen('${g.key}')"><i class="fas ${g.icon}"></i> ${hwEsc(g.label)} <span class="wk-count">${g.items.length}</span></button>`).join('')}</div>
+        <p class="rk-hint">${_t('rk_hint_' + _rkActive)}</p>
+        <div class="rk-body">${fcRiskListHtml(groups, _rkActive, false)}</div></div>
+    </div>`;
+    ov.classList.add('active');
+}
+function fcRiskClose() { const ov = document.getElementById('riskModal'); if (ov) ov.classList.remove('active'); }
+
 function hwDataFcDeadlineRisk(c) {
     const { cats } = fcDeadlineRisk(c);
     const defs = FC_RISK_DEFS();
@@ -12767,7 +12864,7 @@ function hwDataFcDeadlineRisk(c) {
     const items = defs.map(d => ({ key: d[0], label: d[1], color: d[2], value: cats[d[0]].length, detail: names(cats[d[0]]) }));
     const total = items.reduce((s, i) => s + i.value, 0);
     const bad = cats.risk.length + cats.overdue.length;
-    return { kind: 'cat', items, total, unit: 'n', keepOrder: true, sub: _tf('hw_fc_with_due_n', { n: total }),
+    return { kind: 'cat', items, total, unit: 'n', keepOrder: true, sub: _tf('hw_fc_with_due_n', { n: total }), groups: fcRiskGroups(cats),
         kpi: { value: bad, unit: 'n', label: _t('hw_fc_r_risk') + ' / ' + _t('wf_f_overdue'), detail: cats.risk.length ? names(cats.risk) : '', tone: bad ? 'neg' : 'pos' } };
 }
 
@@ -13154,6 +13251,7 @@ function hwRenderView(view, ds) {
         case 'gauge': return hwViewGauge(ds);
         case 'kpi': return hwViewKpi(ds);
         case 'table': return hwViewTable(ds);
+        case 'list': return ds.groups ? fcRiskListHtml(ds.groups, null, true) : hwViewTable(ds);
     }
     return hwEmpty();
 }
@@ -13522,7 +13620,7 @@ function renderToday(c) {
     const openCount = overdue.length + dueToday.length + soon.length;
     /* Termin-Risiko (wie Widget „Termin-Risiko"): Im Plan / Knapp / Gefährdet / Überfällig */
     let _risk = { cats: { ok: [], tight: [], risk: [], overdue: [], noest: [] }, map: {} };
-    try { _risk = fcDeadlineRisk({}); } catch (e) {}
+    try { const _rc = fcRiskCtx(); _risk = { cats: _rc.cats, map: _rc.task }; } catch (e) {}
 
     /* Bisher vergangene Arbeitszeit heute: vom Arbeitsbeginn bis jetzt, gedeckelt auf das Tagessoll. */
     const _target = info.target || ttTargetHours();
@@ -13585,11 +13683,9 @@ function renderToday(c) {
         ${hubPro ? `<div class="wk-hero-stats">
             ${ring(weekPct, t('today_week_quota'), ttNum(weekIst) + ' / ' + ttNum(weekSoll) + ' h', weekPct>=100?'ok':'')}
             ${ring(donePct, t('today_week_progress'), _tf('today_week_progress_sub', { d: doneThisWeek, o: openAll }), 'accent')}
-            <div class="wk-stat wide"><div class="wk-stat-nums wk-risk-nums" title="${t('hw_d_fc_risk')}">
-                <span class="r-ok"><b>${_risk.cats.ok.length}</b><u>${t('hw_fc_r_ok')}</u></span>
-                <span class="r-tight"><b>${_risk.cats.tight.length}</b><u>${t('hw_fc_r_tight')}</u></span>
-                <span class="r-risk"><b>${_risk.cats.risk.length}</b><u>${t('hw_fc_r_risk')}</u></span>
-                <span class="r-overdue"><b>${overdue.length}</b><u>${t('today_overdue')}</u></span>
+            <div class="wk-stat wide"><div class="wk-stat-nums wk-risk-nums">
+                ${[['ok', 'hw_fc_r_ok'], ['tight', 'hw_fc_r_tight'], ['risk', 'hw_fc_r_risk'], ['overdue', 'wf_f_overdue'], ['noest', 'hw_fc_r_noest']].map(([k, lk]) =>
+                    `<button type="button" class="secondary r-${k}" onclick="fcRiskOpen('${k}')" title="${t('rk_show')}: ${t(lk)}"><b>${_risk.cats[k].length}</b><u>${t(lk)}</u></button>`).join('')}
             </div></div>
         </div>
         <div class="wk-hero-ticker">
@@ -13675,7 +13771,7 @@ function renderToday(c) {
         const box = document.getElementById(id);
         if (!box) return;
         list.forEach(it => {
-            if (it.kind === 'task') { box.appendChild(hubRiskChip(createTaskCard(it.obj), _risk.map[it.obj.id])); }
+            if (it.kind === 'task') { box.appendChild(createTaskCard(it.obj)); }
             else { box.appendChild(createTodayItemCard(it)); }
         });
     };
@@ -13683,18 +13779,6 @@ function renderToday(c) {
     fill('wkTodaySoon', soon);
     fill('wkTodayNext', nextWeek);
     fill('wkTodayLater', later);
-}
-
-/* Termin-Risiko als Chip neben dem Fälligkeitsdatum einer Hub-Karte */
-function hubRiskChip(card, cat) {
-    if (!cat || cat === 'noest') return card;
-    const d = FC_RISK_DEFS().find(x => x[0] === cat); if (!d) return card;
-    const foot = card.querySelector('.wk-card-foot-l'); if (!foot) return card;
-    const chip = document.createElement('span');
-    chip.className = 'wk-c-risk r-' + cat; chip.title = _t('hw_w_fc_risk') + ': ' + d[1];
-    chip.innerHTML = `<i class="fas ${d[3]}"></i> ${d[1]}`;
-    foot.appendChild(chip);
-    return card;
 }
 
 /* Mini-Karte für Stacks, Meilensteine und Checkpunkte in der Heute-Ansicht */
@@ -13766,7 +13850,7 @@ function createTodayItemCard(it) {
         </div>
         <div class="task-title">${escapeHtmlToday(name)}</div>
         <div class="wk-card-foot">
-            <div class="wk-card-foot-l"><span class="wk-c-due"><i class="far fa-calendar-alt"></i> ${dueStr}</span></div>
+            <div class="wk-card-foot-l"><span class="wk-c-due"><i class="far fa-calendar-alt"></i> ${dueStr}</span>${(() => { try { return riskChipHtml(it.kind === 'stack' ? riskOfStack(it.obj) : riskOfItem(it.obj, it.kind === 'milestone' ? 'stack' : 'task', it.parent)); } catch (e) { return ''; } })()}</div>
         </div>
     </div>`;
     return card;
