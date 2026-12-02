@@ -137,7 +137,7 @@ function renderWorkflowsView(c) {
                 .sort((a, b) => (b.isNew - a.isNew) || a.name.localeCompare(b.name));
             const shown = open ? list : list.slice(0, LIMIT);
             const n = fresh.size;
-            html += `<div class="wfv-card${wf.active ? '' : ' inactive'}" data-wf="${wf.id}" onclick="wfOpenContainer('${wf.id}')">
+            html += `<div class="wfv-card${wf.active ? '' : ' inactive'}" data-wf="${wf.id}" onclick="wfOpenContainer('${wf.id}')"${admin ? ` ondblclick="tileDblClick(event, () => openWfEditor('${wf.id}'))"` : ''}>
                 ${n && wf.active ? `<span class="notif-badge wfv-badge" title="${escapeHtml(_tf('wfv_new_n', { n }))}">${n}</span>` : ''}
                 <div class="wfv-top">
                     <h4>${escapeHtml(wf.name || 'Workflow')}${wf.active ? '' : ` <span class="wfv-off">${_t('wfv_inactive')}</span>`}</h4>

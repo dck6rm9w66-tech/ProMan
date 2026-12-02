@@ -1,5 +1,16 @@
 /* ProMan · Allgemeine Helfer: Farben, Toasts, Arbeitstage, Avatare */
 
+/* Doppelklick auf eine Kachel: nur auslösen, wenn nicht auf ein eigenes Bedienelement darin geklickt
+   wurde (Knopf, Link, Eingabe, klickbare Zeile/Chip) – und die beim Doppelklick markierte Textstelle
+   wieder aufheben */
+function tileDblClick(ev, fn) {
+    const tile = ev && ev.currentTarget;
+    const hit = ev && ev.target && ev.target.closest && ev.target.closest('button, a, input, select, textarea, label, [role="button"], [onclick]');
+    if (hit && hit !== tile && (!tile || tile.contains(hit))) return;
+    try { const sel = window.getSelection && window.getSelection(); if (sel) sel.removeAllRanges(); } catch (e) {}
+    fn();
+}
+
 /* HTML-Sonderzeichen für die Ausgabe in innerHTML maskieren (& < > ") */
 function escapeHtml(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 

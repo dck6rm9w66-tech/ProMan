@@ -891,7 +891,7 @@ function hwCardHtml(w, mode) {
             <button type="button" class="secondary hw-tool" title="${_t('hw_configure')}" aria-label="${_t('hw_configure')}" onclick="hwOpenConfig('${w.id}')"><i class="fas fa-gear"></i></button>
             <button type="button" class="secondary hw-tool danger" title="${_t('hw_remove')}" aria-label="${_t('hw_remove')}" onclick="hwRemove('${w.id}')"><i class="fas fa-trash"></i></button>
         </div>` : '';
-    const dragAttr = mode === 'preview' ? '' : ` onpointerdown="hwCardPointerDown(event,'${w.id}')"`;
+    const dragAttr = mode === 'preview' ? '' : ` onpointerdown="hwCardPointerDown(event,'${w.id}')" ondblclick="tileDblClick(event, () => hwOpenConfig('${w.id}'))"`;
     return `<div class="wk-graph-card hw-card s${size}${edit ? ' editing' : ''}" data-hw="${w.id}" data-view="${view}"${dragAttr}>
         ${tools}
         <div class="wk-graph-h"><b title="${escapeHtml(_t(def.desc))}">${escapeHtml(hwTitleOf(w))}</b><u>${escapeHtml(ds.sub || '')}${hint ? ' · ' + escapeHtml(hint) : ''}</u></div>
