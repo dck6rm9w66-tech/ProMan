@@ -427,7 +427,8 @@ function fcDeadlineRisk(c, planIn) {
         const p = plan[tk.id];
         if (!p || p.noBasis || !p.eta) { cats.noest.push(tk); return; }
         if (p.late) { cats.risk.push(tk); return; }
-        cats[(p.ratio ?? 1) <= 0.7 ? 'ok' : 'tight'].push(tk);
+        /* heute fällig = kein Puffer mehr → höchstens „Knapp" (erscheint im Hub unter „Fällig") */
+        cats[(p.ratio ?? 1) <= 0.7 && due !== today ? 'ok' : 'tight'].push(tk);
     });
     const map = {}; Object.keys(cats).forEach(k => cats[k].forEach(tk => { map[tk.id] = k; }));
     return { cats, map };
@@ -458,17 +459,28 @@ function fcRiskCtx() {
         const late = fcDaysBetween(due, eta);
         stack[s.id] = late > 0 ? 'risk' : late > -3 ? 'tight' : 'ok';
     });
+    /* heute fällige Stacks sind höchstens „Knapp" */
+    (appData.projectStacks || []).forEach(s => { if (stack[s.id] === 'ok' && String(s.dueDate || '').slice(0, 10) === today) stack[s.id] = 'tight'; });
     _fcRiskCache = { day: today, at: Date.now(), task: risk.map, cats: risk.cats, stack, plan };
     return _fcRiskCache;
 }
 function riskOfTask(tk) { if (!tk || isTaskDone(tk)) return null; return fcRiskCtx().task[tk.id] || null; }
 function riskOfStack(s) { if (!s || s.status === 'completed') return null; return fcRiskCtx().stack[s.id] || null; }
-/* Checklistenpunkt / Milestone: überfällig, wenn sein eigener Termin vorbei ist – sonst Risiko des übergeordneten Elements */
+/* Checklistenpunkt / Milestone:
+   - Termin vorbei (mit Uhrzeit: sobald sie verstrichen ist) → Überfällig
+   - heute fällig → mindestens „Knapp" (der Punkt steht im Hub unter „Fällig"), schlechteres Risiko
+     des übergeordneten Elements (Gefährdet) bleibt erhalten
+   - sonst Risiko des übergeordneten Elements */
+const FC_RISK_SEVERITY = { ok: 0, noest: 0, tight: 1, risk: 2, overdue: 3 };
 function riskOfItem(item, parentType, parent) {
     if (!item || item.done) return null;
+    const today = ttTodayIso();
     const due = String(item.dueDate || '').slice(0, 10);
-    if (due && due < ttTodayIso()) return 'overdue';
-    return parentType === 'stack' ? riskOfStack(parent) : riskOfTask(parent);
+    if (due && due < today) return 'overdue';
+    if (due === today && /T\d{1,2}:\d{2}/.test(String(item.dueDate)) && fcBefore(fcInstant(item.dueDate, fcWorkWindow(), true), [today, fcNowMin()])) return 'overdue';
+    const pr = parentType === 'stack' ? riskOfStack(parent) : riskOfTask(parent);
+    if (due === today) return pr && FC_RISK_SEVERITY[pr] > FC_RISK_SEVERITY.tight ? pr : 'tight';
+    return pr;
 }
 /* Chip: compact = nur Icon (z. B. schmale Spalte im Verlauf) */
 function riskChipHtml(cat, compact) {
