@@ -673,10 +673,37 @@ function pdfChecklistMeta(cl) {
     return meta.join(' · ');
 }
 
+/* ── Bilder im PDF ──────────────────────────────────────────────
+   Alle Bilder werden als JPEG (Qualität hoch = 0.92) eingebettet und auf höchstens 300 Pixel pro Zoll
+   bezogen auf ihre gedruckte Grösse verkleinert (nie vergrössert). Transparenz wird auf Weiss gelegt. */
+const PDF_IMG_PPI = 300, PDF_JPEG_QUALITY = 0.92;
+const pdfTargetPx = (mm) => Math.max(1, Math.round(mm / 25.4 * PDF_IMG_PPI));
+function pdfLoadImage(src) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; }); }
+async function pdfAddImageJpeg(doc, src, x, y, wMm, hMm) {
+    try {
+        const el = typeof src === 'string' ? await pdfLoadImage(src) : src;   /* Daten-URL oder Canvas */
+        const sw = el.naturalWidth || el.width, sh = el.naturalHeight || el.height;
+        const k = Math.min(1, pdfTargetPx(wMm) / sw, pdfTargetPx(hMm) / sh);
+        let data;
+        if (typeof src === 'string' && /^data:image\/jpe?g/i.test(src) && k >= 0.999) data = src;   /* passt schon → nicht neu kodieren */
+        else {
+            const tw = Math.max(1, Math.round(sw * k)), th = Math.max(1, Math.round(sh * k));
+            const cv = document.createElement('canvas'); cv.width = tw; cv.height = th;
+            const c = cv.getContext('2d'); c.fillStyle = '#ffffff'; c.fillRect(0, 0, tw, th);
+            c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(el, 0, 0, tw, th);
+            data = cv.toDataURL('image/jpeg', PDF_JPEG_QUALITY);
+        }
+        doc.addImage(data, 'JPEG', x, y, wMm, hMm);
+    } catch (e) {
+        console.warn('JPEG-Einbettung fehlgeschlagen – Bild wird als PNG eingebettet', e);
+        doc.addImage(typeof src === 'string' ? src : src.toDataURL('image/png'), 'PNG', x, y, wMm, hMm);
+    }
+}
+
 async function createPDF(tasksArray, docTitle, filename, stackObj = null, extraFiles = []) {
     if(typeof window.jspdf === 'undefined' || typeof html2canvas === 'undefined') { return showToast(_t('pdf_loading'), 'error'); }
     showToast(_t('pdf_generating'), 'info');
-    const { jsPDF } = window.jspdf; const doc = new jsPDF('p', 'mm', 'a4');
+    const { jsPDF } = window.jspdf; const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: true });   /* compress: Text/Linien komprimiert */
     {
         const _text = doc.text.bind(doc), _split = doc.splitTextToSize.bind(doc), _width = doc.getTextWidth.bind(doc);
         doc.text = (txt, ...rest) => _text(Array.isArray(txt) ? txt.map(pdfSafe) : pdfSafe(txt), ...rest);
@@ -834,7 +861,8 @@ async function createPDF(tasksArray, docTitle, filename, stackObj = null, extraF
         if(!htmlStr || htmlStr.trim()==='' || htmlStr==='<br>') return y;
         const tempDiv = document.createElement('div'); tempDiv.className = 'rte-content'; tempDiv.style.position = 'absolute'; tempDiv.style.left = '-9999px'; tempDiv.style.top = '0'; tempDiv.style.width = '700px'; tempDiv.style.background = '#ffffff'; tempDiv.style.color = '#000000'; tempDiv.style.padding = '10px'; tempDiv.style.boxSizing = 'border-box'; tempDiv.style.wordBreak = 'break-word'; tempDiv.style.maxHeight = 'none'; tempDiv.style.height = 'auto'; tempDiv.style.overflow = 'visible'; tempDiv.innerHTML = htmlStr; pdfSplitInlineHighlights(tempDiv); document.body.appendChild(tempDiv);
         try {
-            const canvas = await html2canvas(tempDiv, { scale: 2, useCORS: true, windowWidth: 720 });
+            /* so fein rendern, dass die gedruckte Breite 300 ppi erreicht (700 px Layoutbreite) */
+            const canvas = await html2canvas(tempDiv, { scale: Math.max(2, pdfTargetPx(maxWidth) / 700), useCORS: true, windowWidth: 720 });
             if(document.body.contains(tempDiv)) document.body.removeChild(tempDiv);
             const pxPerMm = canvas.width / maxWidth;
             /* Überschrift erst jetzt setzen – die Höhe des Inhalts ist nun bekannt */
@@ -851,7 +879,7 @@ async function createPDF(tasksArray, docTitle, filename, stackObj = null, extraF
                 sctx.fillStyle = '#ffffff'; sctx.fillRect(0, 0, slice.width, slice.height);
                 sctx.drawImage(canvas, 0, srcY, canvas.width, sliceSrcH, 0, 0, canvas.width, sliceSrcH);
                 const sliceMmH = sliceSrcH / pxPerMm;
-                doc.addImage(slice.toDataURL('image/png'), 'PNG', x, destY, maxWidth, sliceMmH);
+                await pdfAddImageJpeg(doc, slice, x, destY, maxWidth, sliceMmH);
                 srcY += sliceSrcH; destY += sliceMmH;
                 if (srcY < totalSrcH) { doc.addPage(); destY = 20; }
             }
@@ -866,7 +894,7 @@ async function createPDF(tasksArray, docTitle, filename, stackObj = null, extraF
         try {
             const imgProps = doc.getImageProperties(appData.settings.companyLogo);
             const logoH = 12; const logoW = (imgProps.width * logoH) / imgProps.height;
-            doc.addImage(appData.settings.companyLogo, 'PNG', M, (bandH - logoH) / 2, logoW, logoH);
+            await pdfAddImageJpeg(doc, appData.settings.companyLogo, M, (bandH - logoH) / 2, logoW, logoH);
             titleX = M + logoW + 6;
         } catch(e) { console.warn('Logo konnte nicht geladen werden', e); }
     }
@@ -965,12 +993,12 @@ async function createPDF(tasksArray, docTitle, filename, stackObj = null, extraF
 
         /* Aktivitätsverlauf (Zeiterfassung + Historie) als Grafik */
         try {
-            const img = await taskActivityChartImage(task);
+            const img = await taskActivityChartImage(task, { scale: pdfTargetPx(contentWidth) / 1000 });
             if (img) {
                 const hMm = img.h / img.w * contentWidth;
                 yPos = sectionTitle(t('activity_chart_title'), yPos, hMm + 2);
                 if (img.hasLogs) { doc.setFontSize(10); doc.setFont("helvetica", "bold"); setInk(); doc.text(ttNum(img.total) + ' h', pageWidth - M, yPos - 5.5, { align: 'right' }); }
-                doc.addImage(img.url, 'PNG', M, yPos - 1, contentWidth, hMm);
+                await pdfAddImageJpeg(doc, img.url, M, yPos - 1, contentWidth, hMm);
                 yPos += hMm + 4;
             }
         } catch (e) { console.warn('Aktivitätsverlauf für PDF fehlgeschlagen', e); }
@@ -998,7 +1026,8 @@ async function createPDF(tasksArray, docTitle, filename, stackObj = null, extraF
         yPos = sectionTitle(t('pdfx_section_title'), yPos); yPos += 2;
 
         for (const file of extraFiles) {
-            const imgs = await captureFileObjectAsImages(file);
+            /* Anhänge fein genug für 300 ppi erfassen (Druckbreite bis 18 cm) */
+            const imgs = await captureFileObjectAsImages(file, 50, null, { maxDim: 3000, pdfScale: 3.6, textScale: 3, type: 'image/jpeg', quality: 0.95 });
             if (imgs.length === 0) {
                 doc.setFontSize(9); setMuted();
                 yPos = printWrappedText(`• ${file.name} (${t('pdfx_not_renderable')})`, M, yPos, contentWidth, 9, false);
@@ -1020,7 +1049,7 @@ async function createPDF(tasksArray, docTitle, filename, stackObj = null, extraF
                     setInk();
                     doc.setDrawColor(BORDER[0], BORDER[1], BORDER[2]); doc.setLineWidth(0.3);
                     doc.rect(M, yPos, imgW, imgH, 'S');
-                    doc.addImage(dataUrl, 'PNG', M, yPos, imgW, imgH);
+                    await pdfAddImageJpeg(doc, dataUrl, M, yPos, imgW, imgH);
                     yPos += imgH + 8;
                 } catch (e) { console.warn('Anhang konnte nicht eingebettet werden', e); }
             }

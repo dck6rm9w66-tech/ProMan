@@ -620,7 +620,7 @@ function taskActivityData(task) {
    Gibt { url, w, h } (logische Pixel) oder null zurück. */
 const ACT_EXPORT_COLORS = { done: '#1f9463', status: null, pause: '#d98a00', resume: '#d98a00', ms: '#8e5bd6', cp: '#3b82c4', prio: '#d9342b', date: '#2a9d9b', note: '#6e7681' };
 const ACT_GLYPHS = { 'fa-check-circle': '\uf058', 'fa-exchange-alt': '\uf362', 'fa-pause': '\uf04c', 'fa-play': '\uf04b', 'fa-flag-checkered': '\uf11e', 'fa-check-square': '\uf14a', 'fa-exclamation': '\uf12a', 'fa-calendar-alt': '\uf073', 'fa-comment': '\uf075' };
-async function taskActivityChartImage(task) {
+async function taskActivityChartImage(task, opts = {}) {
     const D = taskActivityData(task);
     if (D.empty) return null;
     let fa = false;
@@ -673,7 +673,7 @@ async function taskActivityChartImage(task) {
     });
     const lgH = items.length ? rows * LG_ROW + 8 : 0;
     const H = chartH + evH + wkH + rangeH + lgH;
-    const S = 2;
+    const S = Math.max(2, opts.scale || 2);   /* PDF: so fein, dass die gedruckte Breite 300 ppi erreicht */
     const cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
     const c = cv.getContext('2d'); c.scale(S, S);
     c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H);

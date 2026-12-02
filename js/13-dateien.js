@@ -109,7 +109,10 @@ async function captureFileAsImages(key, maxPages = 50) {
 }
 
 /* Rendert eine Datei (Bild/PDF/Text) in ein oder mehrere PNG-DataURLs. PDFs seitenweise (alle Seiten). */
-async function captureFileObjectAsImages(file, maxPages = 50, existingUrl = null) {
+/* opts (optional, z. B. für den PDF-Export): maxDim (Bilder), pdfScale (PDF-Seiten), textScale (Text),
+   type/quality (Ausgabeformat) – ohne opts wie bisher */
+async function captureFileObjectAsImages(file, maxPages = 50, existingUrl = null, opts = {}) {
+    const OUT_TYPE = opts.type || 'image/png', OUT_Q = opts.quality || 0.92;
     if (!file) return [];
     const kind = guessFileKind(file.name, file.type);
     let tempUrl = null;
@@ -120,14 +123,14 @@ async function captureFileObjectAsImages(file, maxPages = 50, existingUrl = null
                 const img = new Image();
                 img.onload = () => {
                     const cv = document.createElement('canvas');
-                    const maxDim = 1600;
+                    const maxDim = opts.maxDim || 1600;
                     let w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
                     const sc = Math.min(1, maxDim / Math.max(w, h));
                     cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(h * sc));
                     const ctx = cv.getContext('2d');
                     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height);
                     ctx.drawImage(img, 0, 0, cv.width, cv.height);
-                    res(cv.toDataURL('image/png'));
+                    res(cv.toDataURL(OUT_TYPE, OUT_Q));
                 };
                 img.onerror = rej;
                 img.src = url;
@@ -142,13 +145,13 @@ async function captureFileObjectAsImages(file, maxPages = 50, existingUrl = null
             const pages = Math.min(pdf.numPages, maxPages);
             for (let p = 1; p <= pages; p++) {
                 const page = await pdf.getPage(p);
-                const viewport = page.getViewport({ scale: 1.6 });
+                const viewport = page.getViewport({ scale: opts.pdfScale || 1.6 });
                 const cv = document.createElement('canvas');
                 cv.width = Math.ceil(viewport.width); cv.height = Math.ceil(viewport.height);
                 const ctx = cv.getContext('2d');
                 ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cv.width, cv.height);
                 await page.render({ canvasContext: ctx, viewport }).promise;
-                out.push(cv.toDataURL('image/png'));
+                out.push(cv.toDataURL(OUT_TYPE, OUT_Q));
             }
             return out;
         }
@@ -158,9 +161,9 @@ async function captureFileObjectAsImages(file, maxPages = 50, existingUrl = null
             div.style.cssText = 'position:absolute; left:-9999px; top:0; width:760px; background:#fff; color:#000; padding:16px; font-family:monospace; font-size:12px; white-space:pre-wrap; word-break:break-word;';
             div.textContent = txt;
             document.body.appendChild(div);
-            const cv = await html2canvas(div, { scale: 2, backgroundColor: '#ffffff' });
+            const cv = await html2canvas(div, { scale: opts.textScale || 2, backgroundColor: '#ffffff' });
             document.body.removeChild(div);
-            return [cv.toDataURL('image/png')];
+            return [cv.toDataURL(OUT_TYPE, OUT_Q)];
         }
     } catch (e) { console.warn('captureFileObjectAsImages failed', e); }
     finally { if (tempUrl) { try { URL.revokeObjectURL(tempUrl); } catch (e) {} } }
