@@ -154,4 +154,7 @@ html.wk-time-split #ttLensrail{ display:none !important; }
   .wk-tabbar{ overflow-x:auto; scrollbar-width:none; }
   .wk-tabbar::-webkit-scrollbar{ display:none; }
   .wk-tabbar .wk-tab{ flex:1 0 56px; }
+  /* sechs Standard-Menüpunkte (Kanban eigener Ort) passen nebeneinander, lange Namen werden gekürzt */
+  .wk-tabbar .wk-tab{ flex:1 1 0; min-width:52px; padding-left:2px; padding-right:2px; }
+  .wk-tab small{ max-width:100%; font-size:9.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 }

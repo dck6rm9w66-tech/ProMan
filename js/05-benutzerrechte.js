@@ -46,7 +46,9 @@ function acBudgetViewAllowed() { const p = acMe(); return p.fields.budget !== fa
 /* Ansicht erlaubt? (Zeit gilt als erlaubt, wenn Zeiterfassung ODER Budget freigegeben ist) */
 function acViewAllowed(v) {
     if (!acEnabled()) return true;
-    const p = acMe(); if (p.admin || !p.views) return true;
+    const p = acMe(); if (p.admin) return true;
+    if (v === 'workflows') return false;   /* Workflows verwalten nur Admins (wie zuvor in den Einstellungen) */
+    if (!p.views) return true;
     if (v === 'planner') return p.views.includes('schedule') || p.views.includes('timeline');
     if (v === 'time') return p.views.includes('time') || (p.views.includes('time:budgets') && p.fields.budget !== false);
     return p.views.includes(v);

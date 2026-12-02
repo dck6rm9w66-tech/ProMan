@@ -21,13 +21,14 @@ const defaultViews = [
     { id: 'time',         name: 'Zeiterfassung',     icon: 'fa-clock',            hidden: false },
     { id: 'stakeholder',  name: 'Stakeholder',       icon: 'fa-users',            hidden: false },
     { id: 'buckets',      name: 'Buckets',           icon: 'fa-box-open',         hidden: false },
-    { id: 'dependencies', name: 'Abhängigkeiten',   icon: 'fa-project-diagram',  hidden: false }
+    { id: 'dependencies', name: 'Abhängigkeiten',   icon: 'fa-project-diagram',  hidden: false },
+    { id: 'workflows',    name: 'Workflows',         icon: 'fa-magic',            hidden: false }
 ];
 
 const sidebarGroups = [
     { id: 'main', label: 'Arbeit', collapsible: false, views: ['kanban', 'list', 'stacks', 'planner'] },
     { id: 'wissen', label: 'Ressourcen', collapsible: false, views: ['notes', 'checklists', 'time'] },
-    { id: 'verwaltung', label: 'Verwaltung', collapsible: true, defaultOpen: false, views: ['stakeholder', 'buckets', 'dependencies'] }
+    { id: 'verwaltung', label: 'Verwaltung', collapsible: true, defaultOpen: false, views: ['stakeholder', 'buckets', 'dependencies', 'workflows'] }
 ];
 
 let defaultData = {

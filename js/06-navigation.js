@@ -206,7 +206,7 @@ function switchView(view, elTarget = null) {
         if(!['kanban','list','planner','notes'].includes(view)) { const mb = document.getElementById('bn_more'); if(mb) mb.classList.add('active'); }
     }
 
-    const mgmtViews = ['stakeholder','buckets','dependencies'];
+    const mgmtViews = ['stakeholder','buckets','dependencies','workflows'];
     if(mgmtViews.includes(view) && !sidebarMgmtOpen) {
         sidebarMgmtOpen = true;
         renderSidebar();
@@ -240,7 +240,9 @@ function renderView() {
     else if (currentView === 'milestones') renderChecklists(c, 'milestones');
     else if (currentView === 'time') renderTimeTracking(c);
     else if (currentView === 'dependencies') renderDependenciesView(c);
+    else if (currentView === 'workflows') renderWorkflowsView(c);
     applyTranslations();
+    if (currentView !== 'workflows') { try { wfUpdateNavBadge(); } catch (e) {} }
 }
 
 function renderPlanner(c) {

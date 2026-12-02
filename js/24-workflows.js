@@ -29,64 +29,150 @@ function wfAll() {
     appData.settings.workflows = appData.settings.workflows.map(wfNormalize);
     return appData.settings.workflows;
 }
-function renderWorkflows() {
-    const list = document.getElementById('wf_list');
-    if (!list) return;                       /* Ansicht (noch) nicht im DOM */
-    if (!appData.settings) appData.settings = {};
-    if (!Array.isArray(appData.settings.workflows)) appData.settings.workflows = [];
-    /* Solange der Editor nicht aktiv bearbeitet wird, ist die LISTE die Ansicht.
-       Das wird hier hart erzwungen, damit ein zuvor offen gelassener Editor die
-       gespeicherten Workflows nicht dauerhaft verdeckt. */
-    if (!window.wfEditorActive) {
-        const ed = document.getElementById('wf_editor');
-        if (ed) ed.style.display = 'none';
-        list.style.display = 'flex';
-    }
-    const _wfs = wfAll();
-    let html = '';
-    if(_wfs.length === 0) { html = `<p style="font-size:12px; color:var(--text-muted);">${_t('wf_none_yet')}</p>`; } 
-    else {
-        _wfs.forEach(wf => {
-          try {
-            const statusClass = wf.active ? '' : 'inactive'; let triggerLabel = '';
-            if(wf.trigger === 'task_created') triggerLabel = t('wf_t_t_created');
-            if(wf.trigger === 'task_updated') triggerLabel = t('wf_t_t_updated');
-            if(wf.trigger === 'task_status_changed') { const st = appData.statuses.find(s=>s.id===wf.triggerValue); triggerLabel = `${t('wf_t_t_status')} ${st ? (st.id==='done'?t('col_completed'):st.title) : wf.triggerValue}`; }
-            if(wf.trigger === 'task_paused') triggerLabel = t('wf_t_t_paused');
-            if(wf.trigger === 'task_resumed') triggerLabel = t('wf_t_t_resumed');
-            if(wf.trigger === 'task_completed') triggerLabel = t('wf_t_t_comp');
-            if(wf.trigger === 'stack_created') triggerLabel = t('wf_t_s_created');
-            if(wf.trigger === 'stack_updated') triggerLabel = t('wf_t_s_updated');
-            if(wf.trigger === 'stack_paused') triggerLabel = t('wf_t_s_paused');
-            if(wf.trigger === 'stack_resumed') triggerLabel = t('wf_t_s_resumed');
-            if(wf.trigger === 'stack_completed') triggerLabel = t('wf_t_s_comp');
-            if(wf.trigger === 'entity_exists') triggerLabel = t('wf_t_entity_exists');
+/* Beschriftung des Auslösers */
+function wfTriggerLabel(wf) {
+    const map = { task_created: 'wf_t_t_created', task_updated: 'wf_t_t_updated', task_paused: 'wf_t_t_paused', task_resumed: 'wf_t_t_resumed',
+        task_completed: 'wf_t_t_comp', stack_created: 'wf_t_s_created', stack_updated: 'wf_t_s_updated', stack_paused: 'wf_t_s_paused',
+        stack_resumed: 'wf_t_s_resumed', stack_completed: 'wf_t_s_comp', entity_exists: 'wf_t_entity_exists' };
+    if (wf.trigger === 'task_status_changed') { const st = appData.statuses.find(s => s.id === wf.triggerValue); return `${t('wf_t_t_status')} ${st ? (st.id === 'done' ? t('col_completed') : st.title) : (wf.triggerValue || '')}`; }
+    return map[wf.trigger] ? t(map[wf.trigger]) : '';
+}
 
-            html += `<div class="wf-card ${statusClass}">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <h4 style="margin:0; font-size:14px;">${wf.name}</h4>
-                    <div style="display:flex; gap:5px;">
-                        <button class="secondary icon-btn" onclick="toggleWorkflow('${wf.id}')" title="${wf.active ? 'Deaktivieren' : 'Aktivieren'}"><i class="fas ${wf.active ? 'fa-toggle-on' : 'fa-toggle-off'}"></i></button>
+/* ── Betroffene Aufgaben und Stacks ────────────────────────────────
+   Betroffen = passt auf Auslöser-Art und Bedingungen. Auslöser, die einen Zustand meinen, grenzen
+   zusätzlich ein (abgeschlossen, pausiert, Status X) – sonst wären bei einem Workflow ohne Bedingung
+   z. B. „Aufgabe wird abgeschlossen" alle Aufgaben betroffen. */
+function wfAffected(wf) {
+    const out = { tasks: [], stacks: [] }; const tr = wf.trigger || '';
+    const scope = tr.startsWith('task_') ? 'task' : tr.startsWith('stack_') ? 'stack' : 'both';
+    const pass = (e) => { try { return evaluateConditions(e, wf.conditions, wf.conditionLogic); } catch (err) { return false; } };
+    if (scope !== 'stack') (appData.tasks || []).forEach(x => {
+        if (tr === 'task_completed' && !isTaskDone(x)) return;
+        if (tr === 'task_paused' && !x.isPaused) return;
+        if (tr === 'task_status_changed' && wf.triggerValue && x.status !== wf.triggerValue) return;
+        if (pass(x)) out.tasks.push(x);
+    });
+    if (scope !== 'task') (appData.projectStacks || []).forEach(x => {
+        if (tr === 'stack_completed' && x.status !== 'completed') return;
+        if (tr === 'stack_paused' && x.status !== 'paused') return;
+        if (pass(x)) out.stacks.push(x);
+    });
+    return out;
+}
+/* „Neu betroffen" = seit dem letzten Klick auf den Container hinzugekommen.
+   Merkliste je Workflow in appData.settings.wfSeen; neue Workflows, geänderte Bedingungen und
+   inaktive Workflows übernehmen den aktuellen Stand still (kein Punkt-Gewitter). */
+function wfSeenStore() { if (!appData.settings.wfSeen || typeof appData.settings.wfSeen !== 'object') appData.settings.wfSeen = {}; return appData.settings.wfSeen; }
+function wfSeenSig(wf) { try { return JSON.stringify([wf.trigger, wf.triggerValue || '', wf.conditionLogic || 'AND', wf.conditions || []]); } catch (e) { return ''; } }
+function wfAffKeys(aff) { return aff.tasks.map(x => 't:' + x.id).concat(aff.stacks.map(x => 's:' + x.id)); }
+function wfNewKeys(wf, aff, changes) {
+    const store = wfSeenStore(); const keys = wfAffKeys(aff); const sig = wfSeenSig(wf);
+    let e = store[wf.id];
+    if (!e || e.sig !== sig || !wf.active) {
+        const same = e && e.sig === sig && e.ids.length === keys.length && keys.every(k => e.ids.includes(k));
+        if (!same) { store[wf.id] = { sig, ids: keys }; changes.n++; }
+        return [];
+    }
+    /* Elemente, die nicht mehr betroffen sind, vergessen – kommen sie wieder, gelten sie als neu */
+    const kept = e.ids.filter(k => keys.includes(k));
+    if (kept.length !== e.ids.length) { e.ids = kept; changes.n++; }
+    return keys.filter(k => !e.ids.includes(k));
+}
+/* Alle Workflows auswerten: { wf, aff, fresh:Set } */
+function wfOverview() {
+    const changes = { n: 0 };
+    const res = wfAll().map(wf => { const aff = wfAffected(wf); return { wf, aff, fresh: new Set(wfNewKeys(wf, aff, changes)) }; });
+    /* gelöschte Workflows aus der Merkliste entfernen */
+    const store = wfSeenStore(); Object.keys(store).forEach(id => { if (!res.some(r => r.wf.id === id)) { delete store[id]; changes.n++; } });
+    if (changes.n) saveToLocal(true);
+    return res;
+}
+function wfNewTotal() { return wfOverview().reduce((sum, r) => sum + r.fresh.size, 0); }
+
+/* Container angeklickt → aktuellen Stand als gesehen merken */
+function wfOpenContainer(id) {
+    const wf = wfAll().find(w => w.id === id); if (!wf) return;
+    const keys = wfAffKeys(wfAffected(wf)); const store = wfSeenStore(); const e = store[id];
+    if (e && e.sig === wfSeenSig(wf) && keys.every(k => e.ids.includes(k))) return;
+    store[id] = { sig: wfSeenSig(wf), ids: keys }; saveToLocal(true);
+    const card = document.querySelector(`.wfv-card[data-wf="${id}"]`);
+    if (card) { card.querySelectorAll('.wfv-badge').forEach(x => x.remove()); card.querySelectorAll('.wfv-chip.is-new').forEach(x => x.classList.remove('is-new')); }
+    wfUpdateNavBadge();
+}
+/* Roter Punkt am Menüpunkt (Schiene, Tableiste) und an der Linse „Workflows" */
+function wfUpdateNavBadge() {
+    let total = 0;
+    try { if (typeof uiViewAllowed !== 'function' || uiViewAllowed('workflows')) total = wfNewTotal(); } catch (e) { total = 0; }
+    const places = (typeof window.wkPlacesWithView === 'function') ? window.wkPlacesWithView('workflows') : [];
+    const sel = places.map(k => `[data-wkplace="${k}"]`).concat(['.wk-lens[data-wklens="workflows"]']).join(',');
+    document.querySelectorAll('.wk-nav-dot').forEach(x => x.remove());
+    if (!total) return;
+    document.querySelectorAll(sel).forEach(el => el.insertAdjacentHTML('beforeend', `<span class="wk-nav-dot" title="${escapeHtml(_tf('wfv_new_n', { n: total }))}">${total > 99 ? '99+' : total}</span>`));
+}
+
+/* ── Ansicht Verwaltung › Workflows ───────────────────────────── */
+const _wfvExpanded = new Set();
+function wfvToggleMore(id, ev) { if (ev) ev.stopPropagation(); _wfvExpanded.has(id) ? _wfvExpanded.delete(id) : _wfvExpanded.add(id); wfOpenContainer(id); renderView(); }
+function renderWorkflowsView(c) {
+    const admin = (typeof acEnabled !== 'function' || !acEnabled() || acIsAdmin());
+    const rows = wfOverview();
+    let html = `<div class="wfv">
+        <div class="wfv-head">
+            <p>${t('wf_desc')}</p>
+            ${admin ? `<button onclick="openWfEditor()"><i class="fas fa-plus"></i> ${t('wf_new')}</button>` : ''}
+        </div>`;
+    if (!rows.length) html += `<div class="wfv-empty"><i class="fas fa-magic"></i><p>${_t('wf_none_yet')}</p></div>`;
+    html += `<div class="wfv-grid">`;
+    rows.forEach(({ wf, aff, fresh }) => {
+        try {
+            const LIMIT = 8; const open = _wfvExpanded.has(wf.id);
+            const chip = (type, x) => {
+                const key = (type === 'task' ? 't:' : 's:') + x.id; const isNew = fresh.has(key);
+                const name = type === 'task' ? (x.projectName || _t('unnamed')) : (x.name || 'Stack');
+                const done = type === 'task' ? isTaskDone(x) : x.status === 'completed';
+                const click = type === 'task' ? `openModal('${x.id}')` : `openStackModal('${x.id}')`;
+                return { isNew, name, html: `<button type="button" class="secondary wfv-chip${isNew ? ' is-new' : ''}${done ? ' is-done' : ''}" onclick="${click}" title="${escapeHtml(name)}"><i class="fas ${type === 'task' ? 'fa-tasks' : 'fa-folder'}"></i><span>${escapeHtml(name)}</span></button>` };
+            };
+            const list = aff.tasks.map(x => chip('task', x)).concat(aff.stacks.map(x => chip('stack', x)))
+                .sort((a, b) => (b.isNew - a.isNew) || a.name.localeCompare(b.name));
+            const shown = open ? list : list.slice(0, LIMIT);
+            const n = fresh.size;
+            html += `<div class="wfv-card${wf.active ? '' : ' inactive'}" data-wf="${wf.id}" onclick="wfOpenContainer('${wf.id}')">
+                ${n && wf.active ? `<span class="notif-badge wfv-badge" title="${escapeHtml(_tf('wfv_new_n', { n }))}">${n}</span>` : ''}
+                <div class="wfv-top">
+                    <h4>${escapeHtml(wf.name || 'Workflow')}${wf.active ? '' : ` <span class="wfv-off">${_t('wfv_inactive')}</span>`}</h4>
+                    ${admin ? `<div class="wfv-actions">
+                        <button class="secondary icon-btn" onclick="toggleWorkflow('${wf.id}')" title="${wf.active ? _t('wfv_deactivate') : _t('wfv_activate')}"><i class="fas ${wf.active ? 'fa-toggle-on' : 'fa-toggle-off'}"></i></button>
                         <button class="secondary icon-btn" onclick="openWfEditor('${wf.id}')" title="${_t('ui_edit')}"><i class="fas fa-pen"></i></button>
                         <button class="secondary icon-btn" style="color:var(--danger);" onclick="deleteWorkflow('${wf.id}')" title="${_t('delete')}"><i class="fas fa-trash"></i></button>
-                    </div>
+                    </div>` : ''}
                 </div>
-                <div class="wf-row"><span class="wf-badge">${t('wf_if')}</span> <span style="font-size:13px;">${triggerLabel}</span></div>
+                <div class="wf-row"><span class="wf-badge">${t('wf_if')}</span> <span style="font-size:13px;">${wfTriggerLabel(wf)}</span></div>
                 ${wf.conditions && wf.conditions.length > 0 ? `<div class="wf-row"><span class="wf-badge" style="background:var(--warning); color:white;">${wf.conditionLogic === 'AND' ? t('wf_and') : t('wf_or')}</span> <span style="font-size:12px; color:var(--text-muted);">${wf.conditions.length} ${t('wf_conditions_n')}</span></div>` : ''}
                 <div class="wf-row"><span class="wf-badge" style="background:var(--success); color:white;">${t('wf_then')}</span> <span style="font-size:12px; color:var(--text-muted);">${wf.actions.length} ${t('wf_actions_n')}</span></div>
+                <div class="wfv-aff">
+                    <div class="wfv-aff-head"><b>${_t('wfv_affected')}</b><span>${_tf('wfv_counts', { t: aff.tasks.length, s: aff.stacks.length })}</span></div>
+                    ${list.length ? `<div class="wfv-chips">${shown.map(x => x.html).join('')}
+                        ${list.length > LIMIT ? `<button type="button" class="secondary wfv-more" onclick="wfvToggleMore('${wf.id}', event)">${open ? _t('wfv_less') : _tf('wfv_more', { n: list.length - LIMIT })}</button>` : ''}</div>`
+                      : `<p class="wfv-none">${_t('wfv_none')}</p>`}
+                </div>
             </div>`;
-          } catch(err) {
+        } catch (err) {
             console.error('Workflow konnte nicht dargestellt werden', wf, err);
-            html += `<div class="wf-card inactive"><h4 style="margin:0; font-size:14px;">${escapeHtml(wf && wf.name ? wf.name : 'Workflow')}</h4><p style="font-size:12px; color:var(--danger); margin:4px 0 0;">${_t('wf_broken')}</p><div style="display:flex; gap:5px; margin-top:6px;"><button class="secondary icon-btn" style="color:var(--danger);" onclick="deleteWorkflow('${wf && wf.id ? wf.id : ''}')" title="${_t('delete')}"><i class="fas fa-trash"></i></button></div></div>`;
-          }
-        });
-    }
-    list.innerHTML = html;
+            html += `<div class="wfv-card inactive"><h4>${escapeHtml(wf && wf.name ? wf.name : 'Workflow')}</h4><p style="font-size:12px; color:var(--danger);">${_t('wf_broken')}</p>${admin ? `<button class="secondary icon-btn" style="color:var(--danger);" onclick="deleteWorkflow('${wf && wf.id ? wf.id : ''}')"><i class="fas fa-trash"></i></button>` : ''}</div>`;
+        }
+    });
+    html += `</div></div>`;
+    c.innerHTML = html;
+    wfUpdateNavBadge();
 }
+/* früher: Liste in den Einstellungen – jetzt die Ansicht neu zeichnen, falls sie offen ist */
+function renderWorkflows() { if (typeof currentView !== 'undefined' && currentView === 'workflows') renderView(); else wfUpdateNavBadge(); }
 
 function openWfEditor(id = null) {
     window.wfEditorActive = true;
-    document.getElementById('wf_list').style.display = 'none'; document.getElementById('wf_editor').style.display = 'block';
+    const tr = document.getElementById('wf_test_result'); if (tr) { tr.style.display = 'none'; tr.innerHTML = ''; }
+    document.getElementById('wfEditorModal').classList.add('active');
     if(id) {
         const _found = wfAll().find(x => x.id === id);
         if(!_found) { showToast(_t('wf_not_found'), 'error'); closeWfEditor(); return; }
@@ -102,8 +188,7 @@ function openWfEditor(id = null) {
 }
 function closeWfEditor() {
     window.wfEditorActive = false;
-    const ed = document.getElementById('wf_editor'); if (ed) ed.style.display = 'none';
-    const li = document.getElementById('wf_list'); if (li) li.style.display = 'flex';
+    const m = document.getElementById('wfEditorModal'); if (m) m.classList.remove('active');
 }
 
 function renderWfTriggerValueOptions(preselect = '') {

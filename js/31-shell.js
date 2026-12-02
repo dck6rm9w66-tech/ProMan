@@ -13,15 +13,18 @@
   'use strict';
 
   /* ── Orte und ihre Linsen ─────────────────────────────────────
-     Kanban, Liste, Stacks, Kalender und Gantt sind keine fünf
-     Bereiche, sondern fünf Formen derselben Aufgaben. Deshalb
-     liegen sie als Linsen unter einem Ort.                      */
+     Das Kanban-Board ist der meistgenutzte Ort und liegt deshalb
+     direkt nach dem Hub auf oberster Ebene. Liste, Stacks, Kalender
+     und Gantt sind weitere Formen derselben Aufgaben und liegen
+     als Linsen unter „Arbeit".                                    */
   const PLACES = [
     { k: 'today', label: 'Hub', icon: 'fa-sun', lenses: [
         { v: 'today', l: 'Hub', i: 'fa-sun' }
     ]},
-    { k: 'arbeit', label: 'Arbeit', icon: 'fa-columns', lenses: [
-        { v: 'kanban',   l: 'Board',    i: 'fa-columns' },
+    { k: 'kanban', label: 'Kanban', icon: 'fa-columns', lenses: [
+        { v: 'kanban', l: 'Board', i: 'fa-columns' }
+    ]},
+    { k: 'arbeit', label: 'Arbeit', icon: 'fa-briefcase', lenses: [
         { v: 'stacks',   l: 'Stapel',   i: 'fa-folder-open' },
         { v: 'list',     l: 'Liste',    i: 'fa-list' },
         { v: 'schedule', l: 'Kalender', i: 'fa-calendar-alt' },
@@ -35,7 +38,8 @@
     { k: 'verwaltung', label: 'Verwaltung', icon: 'fa-sliders-h', lenses: [
         { v: 'stakeholder',  l: 'Stakeholder',    i: 'fa-users' },
         { v: 'buckets',      l: 'Buckets',        i: 'fa-box-open' },
-        { v: 'dependencies', l: 'Abhängigkeiten', i: 'fa-project-diagram' }
+        { v: 'dependencies', l: 'Abhängigkeiten', i: 'fa-project-diagram' },
+        { v: 'workflows',    l: 'Workflows',      i: 'fa-magic' }
     ]},
     { k: 'zeit', label: 'Zeit', icon: 'fa-clock', lenses: [
         { v: 'time', l: 'Zeitkonto', i: 'fa-clock' }
@@ -52,7 +56,7 @@
     } else LENS_CATALOG.push(Object.assign({ id: l.v, group: p.k }, l));
   }));
   const NAV_ICONS = ['fa-sun', 'fa-columns', 'fa-sticky-note', 'fa-sliders-h', 'fa-clock', 'fa-folder-open', 'fa-list', 'fa-calendar-alt', 'fa-stream',
-    'fa-check-square', 'fa-flag', 'fa-users', 'fa-box-open', 'fa-project-diagram', 'fa-coins', 'fa-star', 'fa-briefcase', 'fa-bolt', 'fa-heart', 'fa-rocket', 'fa-chart-line', 'fa-layer-group'];
+    'fa-check-square', 'fa-flag', 'fa-users', 'fa-box-open', 'fa-project-diagram', 'fa-magic', 'fa-coins', 'fa-star', 'fa-briefcase', 'fa-bolt', 'fa-heart', 'fa-rocket', 'fa-chart-line', 'fa-layer-group'];
 
   /* Pro: eigene Belegung der Navigationsleiste (links am Desktop, unten am Handy) */
   function customNavActive() {
@@ -330,7 +334,11 @@
     })();
     const railU = $('#wkRailUser'); if (railU) railU.textContent = initials;
     const chipU = $('#wkUserChip'); if (chipU) chipU.textContent = initials;
+    /* rote Punkte: neu von Workflows betroffene Aufgaben/Stacks */
+    try { if (typeof wfUpdateNavBadge === 'function') wfUpdateNavBadge(); } catch (e) {}
   }
+  /* Für Hinweis-Punkte: In welchen Menüpunkten liegt eine Ansicht? */
+  window.wkPlacesWithView = function (v) { try { return modePlaces().filter(p => p.lenses.some(l => l.v === v)).map(p => p.k); } catch (e) { return []; } };
 
   function moveMagnet() {
     const rail = $('#wkLensrail'); if (!rail || rail.hidden) return;

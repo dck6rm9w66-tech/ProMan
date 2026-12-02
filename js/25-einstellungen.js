@@ -25,10 +25,9 @@ function switchSettingsTab(tabId, btn) {
     const target = document.getElementById(tabId);
     if(target) { 
         target.classList.add('active'); 
-        target.style.display = (tabId === 'set-workflows' || tabId === 'set-theme') ? 'flex' : 'block'; 
+        target.style.display = (tabId === 'set-theme') ? 'flex' : 'block'; 
     }
     /* Workflow-Tab: immer in der Listenansicht betreten und neu zeichnen */
-    if(tabId === 'set-workflows' && typeof renderWorkflows === 'function') { window.wfEditorActive = false; renderWorkflows(); }
 }
 
 /*
