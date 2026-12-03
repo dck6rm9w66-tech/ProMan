@@ -1,0 +1,90 @@
+/* ═══════════════════════════════════════════════════════════
+   ProMan · Bewegung – ein System für die ganze App
+   Charakter: ruhig & präzise. Motor: Motion (js/37-motion.js).
+   Alle CSS-Übergänge der App verwenden diese Werte.
+   ═══════════════════════════════════════════════════════════ */
+
+/* ── Werte ── */
+:root{
+  --m-fast:120ms;                         /* Farbwechsel, Hover, kleine Zustände */
+  --m-base:200ms;                         /* Ein-/Ausblenden, Positionen */
+  --m-slow:380ms;                         /* Fortschritt, Breiten, Höhen */
+  --m-ease:cubic-bezier(.2,.7,.2,1);      /* schnell heraus, weich auslaufen */
+  --m-ease-in:cubic-bezier(.4,0,1,1);     /* für Verschwinden */
+  /* Feder (die Motion-Engine ersetzt sie durch die exakte linear()-Kurve) */
+  --m-spring:cubic-bezier(.2,.9,.3,1.03);
+  --m-spring-d:.34s;
+  --m-spring-soft:cubic-bezier(.2,.8,.25,1);
+  --m-spring-soft-d:.42s;
+}
+
+/* ── Keyframes ── */
+/* Laufender Zustand (Timer): ruhiges Atmen statt hektischem Pulsieren */
+@keyframes pm-live{
+  0%,100%{ box-shadow:0 0 0 0 color-mix(in srgb, var(--danger) 30%, transparent); }
+  50%    { box-shadow:0 0 0 4px color-mix(in srgb, var(--danger) 0%, transparent); }
+}
+/* Einmaliger Ring, um den Blick zu lenken (angesprungener Tag, Formular) */
+@keyframes pm-ring{
+  0%  { box-shadow:0 0 0 0 color-mix(in srgb, var(--accent, #FFC93C) 0%, transparent); }
+  25% { box-shadow:0 0 0 3px color-mix(in srgb, var(--accent, #FFC93C) 85%, transparent); }
+  100%{ box-shadow:0 0 0 8px color-mix(in srgb, var(--accent, #FFC93C) 0%, transparent); }
+}
+@keyframes pm-ring-primary{
+  0%  { box-shadow:0 0 0 0 transparent; }
+  20% { box-shadow:0 0 0 3px var(--primary-color); background:color-mix(in srgb, var(--primary-color) 10%, var(--surface-color)); }
+  100%{ box-shadow:0 0 0 0 transparent; }
+}
+/* Menüs/Popover und Inhalte, die eingeblendet werden */
+@keyframes pm-pop-in{
+  from{ opacity:0; transform:translateY(-4px) scale(.98); }
+  to  { opacity:1; transform:none; }
+}
+@keyframes pm-fade-up{
+  from{ opacity:0; transform:translateY(6px); }
+  to  { opacity:1; transform:none; }
+}
+@keyframes pm-fade{ from{ opacity:0; } to{ opacity:1; } }
+
+/* ── Menüs & Popover: blenden aus ihrem Anker auf ── */
+.dropdown-content, .ms-dropdown.open, .cl-assignee-pick.open .cl-assignee-menu, #notifContainer{
+  animation:pm-pop-in var(--m-base) var(--m-ease) backwards;
+  transform-origin:top right;
+}
+.cl-assignee-pick.open .cl-assignee-menu{ transform-origin:top left; }
+
+/* ── Tab-Inhalte in Dialogen und Einstellungen: kurzes Aufblenden ── */
+.modal-tab-content.active{
+  animation:pm-fade-up var(--m-base) var(--m-ease) backwards;
+}
+
+/* ── Hover & Druck: ruhig und präzise ── */
+/* Knöpfe heben sich nicht mehr an; Rückmeldung über Farbe und ein kurzes Eindrücken */
+button:not(.wk-tab):not(.wk-rail-item):not(.wk-lens):hover{ transform:none; }
+button:not(.wk-tab):not(.wk-rail-item):not(.wk-lens):active{ transform:scale(.98); }
+.chip:active, .wk-chip:active, .wk-fab-opt:active, .btn:active{ transform:scale(.97); }
+/* Karten: ein Pixel Anheben mit weichem Schatten */
+.task-card:hover, .stack-card:hover, .note-card:hover, .tile:hover, .month-card:hover, .dep-gnode:hover{
+  transform:translateY(-1px);
+}
+.tt-day:hover, .day:hover{ transform:translateY(-1px); z-index:2; }
+.tt-day:active, .day:active{ transform:scale(.97); }
+.badge:hover, .stack-badge:hover, .dep-badge:hover{ transform:none; }
+/* Icons in Leiste und Kopfzeile: nur Farbe, kein Wippen */
+.wk-rail-item:hover i{ transform:none; }
+.topbar-actions .icon-btn:hover i{ transform:none; }
+.topbar-actions .icon-btn:active i{ transform:scale(.94); }
+.wk-userchip:hover{ transform:none; }
+.wk-userchip:active{ transform:scale(.96); }
+.wk-hero-cta:hover{ transform:translateY(-1px); }
+.wk-hero-cta:active{ transform:scale(.98); }
+/* Gezogene Karte: hebt ab, ohne sich zu drehen */
+.task-card.dragging, .draggable-item.dragging{ transform:scale(1.02) !important; }
+/* Kleine Löschknöpfe: kein Vergrössern */
+.dep-badge .del-btn:hover{ transform:none; }
+/* Bewertungs-Sterne: dezent */
+.rate-stars button.rate-star:hover{ transform:scale(1.08) !important; }
+input[type="range"]::-webkit-slider-thumb:hover{ transform:scale(1.1); }
+
+/* ── Laufende Animationen nur, wo sie eine Bedeutung haben ── */
+.mobile-fab:not(.wk-fab-open){ animation:none; }

@@ -1,0 +1,203 @@
+/* ═══════════════════════════════════════════════════════════
+   ProMan · Checklisten – eine Zeilen-Komponente (js/38-checklisten.js)
+   Gilt für Checklisten-/Meilenstein-Ansicht, Aufgaben- und Stack-Dialog.
+   Steht am Ende der Kaskade und ersetzt die alten Zeilen-Stile.
+   ═══════════════════════════════════════════════════════════ */
+
+/* ── Liste ── */
+.cl-list{ display:flex; flex-direction:column; gap:1px; padding:0; }
+.checklist-item.clr{ position:relative; margin:0 !important; border-radius:10px; cursor:default; }
+.checklist-item.clr > .clr-box{
+  display:block !important; position:relative; padding:0 !important; border:none !important;
+  background:transparent !important; border-radius:10px; overflow:hidden; transition:none; z-index:auto;
+}
+.clr-fg{
+  position:relative; z-index:1; display:flex; align-items:center; gap:8px;
+  min-height:42px; padding:3px 6px; border-radius:10px;
+  background:var(--surface-color); touch-action:pan-y;
+  transition:background-color var(--m-fast) var(--m-ease);
+}
+.clr-fg:hover{ background:color-mix(in srgb, var(--text-main) 4%, var(--surface-color)); }
+.clr-fg:focus-within{ background:color-mix(in srgb, var(--primary-color) 7%, var(--surface-color)); }
+.checklist-item.clr.cl-highlight .clr-fg{ box-shadow:0 0 0 2px var(--primary-color) inset; }
+
+/* Griff: am Desktop nur beim Überfahren */
+.checklist-item.clr .cl-drag{ padding:0 !important; width:12px; flex:none; font-size:11px; color:var(--text-muted); opacity:0; transition:opacity var(--m-fast) var(--m-ease); cursor:grab; }
+.clr-fg:hover .cl-drag{ opacity:.65; }
+
+/* ── Erledigt-Haken (rund, Haken zeichnet sich) ── */
+.clr-check{ position:relative; flex:none; width:24px; height:24px; display:grid; place-items:center; cursor:pointer; margin:0; }
+.checklist-item.clr .clr-check input.cl-done{
+  position:absolute !important; inset:0; width:100% !important; height:100% !important; min-width:0 !important; min-height:0 !important;
+  margin:0 !important; opacity:0; cursor:pointer; transform:none !important; z-index:1;
+}
+.clr-tick{
+  width:20px; height:20px; border-radius:50%; display:grid; place-items:center;
+  border:1.6px solid color-mix(in srgb, var(--text-muted) 75%, transparent);
+  transition:background-color var(--m-base) var(--m-ease), border-color var(--m-base) var(--m-ease);
+}
+.clr-check:hover .clr-tick{ border-color:var(--success); background:color-mix(in srgb, var(--success) 10%, transparent); }
+.clr-check input:focus-visible + .clr-tick{ outline:2px solid var(--primary-color); outline-offset:2px; }
+.clr-tick svg{ width:12px; height:12px; overflow:visible; }
+.clr-tick path{ fill:none; stroke:#fff; stroke-width:2.1; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:14; stroke-dashoffset:14; transition:stroke-dashoffset var(--m-base) var(--m-ease) 40ms; }
+.checklist-item.clr.is-done .clr-tick{ background:var(--success); border-color:var(--success); }
+.checklist-item.clr.is-done .clr-tick path{ stroke-dashoffset:0; }
+
+/* ── Titel + animierte Durchstreichung ── */
+.clr-title-wrap{ position:relative; flex:1 1 auto; min-width:0; display:flex; align-items:center; }
+.checklist-item.clr input.cl-title:not(#_){
+  flex:1 1 auto !important; min-width:0 !important; width:100%; height:auto !important; min-height:0 !important;
+  margin:0 !important; padding:6px 4px !important; border:none !important; border-radius:6px;
+  background:transparent !important; box-shadow:none !important; outline:none;
+  font-size:14px !important; color:var(--text-main); text-overflow:ellipsis; transition:color var(--m-base) var(--m-ease);
+}
+.checklist-item.clr input.cl-title:not(#_):focus{ background:var(--surface-color) !important; box-shadow:0 0 0 1px var(--border-color) !important; }
+.clr-strike{
+  position:absolute; left:4px; top:50%; height:1.5px; width:0; pointer-events:none;
+  background:var(--text-muted); border-radius:1px; transform:scaleX(0); transform-origin:left center;
+  transition:transform var(--m-slow) var(--m-ease);
+}
+.checklist-item.clr.is-done .clr-strike{ transform:scaleX(1); }
+.checklist-item.clr.is-done .cl-title{ color:var(--text-muted) !important; }
+.checklist-item.clr.cl-settled .clr-strike{ display:none; }
+.checklist-item.clr.cl-settled .cl-title{ text-decoration:line-through; text-decoration-color:color-mix(in srgb, var(--text-muted) 80%, transparent); }
+.clr-lock{ font-size:10px; color:var(--text-muted); margin-right:4px; flex:none; }
+
+/* ── Meta-Chips: Datum · Uhrzeit · Stunden · Zuständig (direkt editierbar) ── */
+/* Spalten: Datum · Uhrzeit · Stunden · Zuständig stehen in jeder Zeile untereinander */
+.clr-meta{ display:grid; grid-auto-flow:column; grid-auto-columns:max-content; grid-template-columns:124px 86px 62px 30px; align-items:center; justify-items:start; gap:4px; flex:none; }
+.clr-meta > input[type="hidden"]{ display:none; }
+.checklist-item.clr .clr-chip.clr-time.cl-hidden{ display:inline-flex !important; visibility:hidden; }
+.clr-chip{
+  position:relative; display:inline-flex; align-items:center; gap:3px; height:28px; padding:0 8px;
+  border-radius:999px; border:1px solid transparent; background:transparent;
+  color:var(--text-muted); font-size:12px; white-space:nowrap;
+  transition:background-color var(--m-fast) var(--m-ease), border-color var(--m-fast) var(--m-ease), opacity var(--m-fast) var(--m-ease);
+}
+.clr-chip.has-val{ background:color-mix(in srgb, var(--text-main) 6%, transparent); color:var(--text-main); }
+.clr-chip:hover, .clr-chip:focus-within{ border-color:var(--border-color); background:var(--surface-color); }
+.clr-chip.clr-date.is-today{ background:color-mix(in srgb, var(--warning) 18%, transparent); color:color-mix(in srgb, var(--warning) 55%, var(--text-main)); }
+.clr-chip.clr-date.is-overdue{ background:color-mix(in srgb, var(--danger) 13%, transparent); color:var(--danger); }
+.checklist-item.clr .clr-chip input:not(#_){
+  margin:0 !important; padding:0 !important; border:none !important; background:transparent !important; box-shadow:none !important;
+  height:26px !important; min-height:0 !important; line-height:26px; font:inherit; font-size:12px !important; color:inherit; outline:none; width:auto;
+}
+.checklist-item.clr .clr-chip input.cl-start-date:not(#_){ width:98px !important; max-width:none; }
+.checklist-item.clr .clr-chip input.cl-start-time:not(#_){ width:62px !important; max-width:none; }
+.checklist-item.clr .clr-chip input.cl-dur-hours:not(#_){ width:32px !important; text-align:right; -moz-appearance:textfield; }
+.clr-chip input::-webkit-outer-spin-button, .clr-chip input::-webkit-inner-spin-button{ -webkit-appearance:none; margin:0; }
+.clr-chip input::-webkit-calendar-picker-indicator{ opacity:.45; width:11px; height:11px; margin:0 0 0 2px; padding:0; cursor:pointer; }
+.clr-chip:hover input::-webkit-calendar-picker-indicator{ opacity:.8; }
+.clr-unit{ color:var(--text-muted); }
+/* „+ Datum" / „+ Uhrzeit" statt leerer Browser-Platzhalter */
+button.secondary.clr-chip-add{
+  display:inline-flex !important; align-items:center; gap:5px; height:26px !important; min-height:0 !important; min-width:0 !important;
+  padding:0 !important; margin:0 !important; border:none !important; background:transparent !important; box-shadow:none !important;
+  color:var(--text-muted) !important; font-size:12px !important; font-weight:400 !important; cursor:pointer;
+}
+button.secondary.clr-chip-add:hover{ color:var(--text-main) !important; }
+.clr-chip:is(.clr-date, .clr-time).has-val .clr-chip-add,
+.clr-chip:is(.clr-date, .clr-time).is-editing .clr-chip-add{ display:none !important; }
+.clr-chip:is(.clr-date, .clr-time):not(.has-val):not(.is-editing) input:not(#_){ position:absolute; opacity:0; pointer-events:none; width:1px !important; }
+.checklist-item.clr .cl-assignee-pick{ flex:none; }
+.checklist-item.clr .cl-assignee-btn{ width:28px; height:28px; }
+
+/* ── Aktionen: Zeit buchen · Abhängigkeit · Löschen ── */
+.clr-acts{ display:flex; align-items:center; gap:2px; flex:none; }
+.checklist-item.clr .clr-acts .wk-act{ margin:0 !important; }
+
+/* Desktop mit Maus: ruhig, Details erst beim Überfahren/Fokus */
+@media (hover:hover) and (min-width:1089px){
+  .clr-acts{ opacity:0; transform:translateX(6px); transition:opacity var(--m-base) var(--m-ease), transform var(--m-spring-d) var(--m-spring); }
+  .clr-fg:hover .clr-acts, .clr-fg:focus-within .clr-acts{ opacity:1; transform:none; }
+  .clr-fg:not(:hover):not(:focus-within) .clr-chip:not(.has-val):not(.is-editing){ opacity:0; }
+  .clr-fg:not(:hover):not(:focus-within) .cl-assignee-pick:has(.cl-assignee-empty){ opacity:0; }
+  .cl-assignee-pick{ transition:opacity var(--m-fast) var(--m-ease); }
+}
+
+/* ── Gruppe „Erledigt" (nur Darstellung, die gespeicherte Reihenfolge bleibt) ── */
+.cl-list > .checklist-item.cl-settled{ order:2; }
+.cl-list > .clr-done-sep{
+  order:1; margin:10px 0 2px; padding:0 6px; font-size:11px; font-weight:700; letter-spacing:.04em;
+  text-transform:uppercase; color:var(--text-muted);
+}
+.cl-list:not(:has(> .checklist-item.cl-settled)) > .clr-done-sep{ display:none; }
+.checklist-item.clr.cl-settled .clr-meta{ opacity:.6; }
+
+/* ── Fortschritt + Vorschlag ── */
+.clr-progress{ display:grid; grid-template-columns:1fr auto; align-items:center; column-gap:10px; row-gap:6px; margin:4px 0 6px; }
+.clr-progress[hidden]{ display:none; }
+.clr-prog-bar{ grid-column:1; grid-row:1; height:4px; border-radius:2px; background:color-mix(in srgb, var(--text-main) 8%, transparent); overflow:hidden; }
+.clr-prog-bar > i{ display:block; height:100%; width:0; border-radius:2px; background:var(--success); transition:width var(--m-slow) var(--m-ease); }
+.clr-prog-head{ grid-column:2; grid-row:1; font-size:12px; color:var(--text-muted); white-space:nowrap; }
+.clr-prog-txt{ display:inline-block; }
+.clr-progress.is-complete .clr-prog-head{ color:var(--success); font-weight:600; }
+.clr-suggest-slot{ grid-column:1 / -1; }
+.clr-suggest-slot:empty{ display:none; }
+.clr-suggest{
+  display:flex; align-items:center; gap:10px; padding:8px 8px 8px 12px; border-radius:10px;
+  background:color-mix(in srgb, var(--success) 12%, var(--surface-color)); color:var(--success); font-size:13px;
+}
+.clr-suggest > span{ flex:1; color:var(--text-main); }
+.clr-suggest button.secondary{ height:30px; min-height:30px; padding:0 12px !important; font-size:12.5px !important; border-radius:999px !important; display:inline-flex; align-items:center; gap:6px; }
+.clr-suggest button.secondary:hover{ background:var(--success) !important; border-color:var(--success) !important; color:#fff !important; }
+
+/* ── Schnellerfassung ── */
+.clr-quick-wrap{ display:flex; align-items:center; gap:8px; margin-top:2px; padding:0 6px; border-radius:10px; color:var(--text-muted); transition:background-color var(--m-fast) var(--m-ease); }
+.clr-quick-wrap > i{ width:24px; text-align:center; font-size:12px; flex:none; }
+.clr-quick-wrap input.cl-quick:not(#_){
+  flex:1; min-width:0; height:auto !important; min-height:0 !important; margin:0 !important; padding:9px 4px !important;
+  border:none !important; background:transparent !important; box-shadow:none !important; font-size:14px !important; color:var(--text-main);
+}
+.clr-quick-wrap:focus-within{ background:color-mix(in srgb, var(--primary-color) 7%, var(--surface-color)); }
+.clr-quick-wrap:focus-within > i{ color:var(--text-main); }
+
+/* ── Wischen (Handy) ── */
+.clr-swipe-bg{
+  position:absolute; inset:0; display:none; align-items:center; justify-content:space-between; padding:0 18px;
+  border-radius:10px; font-size:13px; font-weight:600; z-index:0;
+}
+.checklist-item.clr.is-swiping .clr-swipe-bg{ display:flex; }
+.checklist-item.clr.is-swiping .clr-fg{ box-shadow:0 2px 12px rgba(0,0,0,.10); }
+.checklist-item.clr.sw-right .clr-swipe-bg{ background:color-mix(in srgb, var(--success) 18%, var(--surface-color)); color:var(--success); }
+.checklist-item.clr.sw-left .clr-swipe-bg{ background:color-mix(in srgb, var(--danger) 16%, var(--surface-color)); color:var(--danger); }
+.checklist-item.clr.sw-right .clr-sw-del, .checklist-item.clr.sw-left .clr-sw-done{ visibility:hidden; }
+.checklist-item.clr.sw-armed.sw-right .clr-swipe-bg{ background:var(--success); color:#fff; }
+.checklist-item.clr.sw-armed.sw-left .clr-swipe-bg{ background:var(--danger); color:#fff; }
+
+/* ── Abhängigkeiten unter dem Punkt ── */
+.checklist-item.clr .cl-deps-display{ display:flex; flex-wrap:wrap; gap:4px; padding:0 6px 4px 46px; }
+.checklist-item.clr .cl-deps-display:empty{ display:none; }
+
+/* ── Ziehen ── */
+.cl-drag-ghost.clr .clr-acts{ opacity:1; transform:none; }
+.cl-drag-ghost.clr .clr-fg{ background:var(--surface-color); }
+
+/* ── Handy & Tablet: Zeile 1 = Haken · Titel · Aktionen, Zeile 2 = Chips ── */
+@media (max-width:1088px){
+  .checklist-item.clr .cl-drag{ display:none; }
+  .clr-fg{ flex-wrap:wrap; row-gap:0; column-gap:4px; min-height:48px; padding:4px 2px 6px 0; }
+  .clr-check{ width:36px; height:36px; }
+  .clr-tick{ width:22px; height:22px; }
+  .clr-title-wrap{ order:1; flex:1 1 0; }
+  .checklist-item.clr input.cl-title:not(#_){ font-size:15px !important; padding:6px 2px !important; -webkit-touch-callout:none; }
+  .clr-acts{ order:2; opacity:1; transform:none; gap:0; }
+  .clr-meta{ order:3; flex:1 1 100%; display:flex; flex-wrap:wrap; gap:4px; padding-left:38px; }
+  .checklist-item.clr .clr-chip.clr-time.cl-hidden{ display:none !important; }
+  .clr-chip{ height:28px; padding:0 7px; }
+  .checklist-item.clr .clr-chip input.cl-start-date:not(#_){ width:90px !important; }
+  .clr-add-lbl{ display:none; }
+  .checklist-item.clr button, .checklist-item.clr input:not(.cl-done){ min-height:0 !important; }
+  .checklist-item.clr .clr-acts .icon-btn.wk-act-sm{ width:30px !important; height:30px !important; min-width:30px !important; min-height:30px !important; font-size:11px; border-color:transparent !important; background:transparent !important; }
+  .checklist-item.clr .cl-delete-btn{ display:inline-grid !important; }
+  .checklist-item.clr .cl-deps-display{ padding-left:40px; }
+  .clr-quick-wrap input.cl-quick:not(#_){ font-size:15px !important; padding:12px 4px !important; }
+  .clr-suggest{ flex-wrap:wrap; }
+}
+.ui-basic .clr-meta{ grid-template-columns:124px 86px; }
+/* Platzhalter beim Sortieren: ruhig statt grell */
+.cl-list > .cl-placeholder{
+  margin:1px 0 !important; border:1.5px dashed color-mix(in srgb, var(--primary-color) 70%, var(--border-color));
+  background:color-mix(in srgb, var(--primary-color) 10%, var(--surface-color)); box-shadow:none; border-radius:10px;
+}
+.cl-list > .cl-placeholder::after{ content:""; }

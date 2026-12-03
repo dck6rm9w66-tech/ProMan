@@ -51,7 +51,7 @@ button.ac-user-head.secondary:hover{ background:var(--bg-color) !important; }
 .ac-role-badge.admin{ background:#22262B; color:#FFC93C; border-color:#22262B; }
 .ac-pin-badge{ color:var(--text-muted); font-size:12px; width:18px; text-align:center; }
 .ac-pin-badge.on{ color:var(--success); }
-.ac-chev{ color:var(--text-muted); font-size:11px; transition:transform .2s; }
+.ac-chev{ color:var(--text-muted); font-size:11px; transition:transform var(--m-base) var(--m-ease); }
 .ac-user.open .ac-chev{ transform:rotate(180deg); }
 .ac-user-body{ padding:4px 16px 16px; border-top:1px solid var(--border-color); display:flex; flex-direction:column; gap:12px; }
 .ac-row{ display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding-top:10px; }

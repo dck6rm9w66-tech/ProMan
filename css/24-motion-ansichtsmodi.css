@@ -1,19 +1,19 @@
-/* ProMan · Animationen (Motion), Ansicht-Modi, Schnellwechsler */
+/* ProMan · Bewegung (Motion), Ansicht-Modi, Schnellwechsler */
 /* ═══════════════════════════════════════════════════════════════
-   UI-ANIMATIONEN (Motion) — Federkurven & Hilfsklassen
-   --pm-spring* werden per JS als linear()-Federkurven gesetzt.
+   BEWEGUNG (Motion) — Hilfsklassen. Werte: css/35-bewegung.css
+   --m-spring* setzt die Motion-Engine als linear()-Federkurven.
    ═══════════════════════════════════════════════════════════════ */
 .pm-anim{transition:none !important}
 .pm-on .modal-overlay.active .modal-content{animation:none}
 .pm-full button, .pm-full .task-card, .pm-full .nav-item, .pm-full .clickable-row, .pm-full .wk-tab, .pm-full .wk-rail-item,
 .pm-full .wk-lens, .pm-full .stack-card, .pm-full .note-card, .pm-full .tile, .pm-full .chip, .pm-full .wk-chip,
 .pm-full .tt-day, .pm-full .day, .pm-full .wk-quickrow, .pm-full .dep-badge, .pm-full .wk-graph-card, .pm-full .hw-type, .pm-full .hw-viewbtn{
-  transition:transform var(--pm-spring-d,.34s) var(--pm-spring,cubic-bezier(.34,1.45,.5,1)), box-shadow .22s, background-color .16s, border-color .16s, color .16s;
+  transition:transform var(--m-spring-d) var(--m-spring), box-shadow var(--m-base) var(--m-ease), background-color var(--m-fast) var(--m-ease), border-color var(--m-fast) var(--m-ease), color var(--m-fast) var(--m-ease);
 }
-.pm-full .wk-graph-card:not(.editing):hover{transform:translateY(-3px);box-shadow:0 12px 26px -16px rgba(34,38,43,.38)}
-.pm-full .hw-type:hover,.pm-full .hw-viewbtn:hover{transform:translateY(-2px)}
-.pm-full .wk-magnet{transition:transform var(--pm-spring-soft-d,.42s) var(--pm-spring-soft,cubic-bezier(.34,1.42,.5,1)),width var(--pm-spring-soft-d,.42s) var(--pm-spring-soft,cubic-bezier(.34,1.42,.5,1))}
-.pm-full .wk-tab-ind{transition:opacity .2s,transform var(--pm-spring-d,.3s) var(--pm-spring,cubic-bezier(.34,1.42,.5,1))}
+.pm-full .wk-graph-card:not(.editing):hover{transform:translateY(-1px);box-shadow:0 10px 22px -16px rgba(34,38,43,.34)}
+.pm-full .hw-type:hover,.pm-full .hw-viewbtn:hover{transform:translateY(-1px)}
+.pm-full .wk-magnet{transition:transform var(--m-spring-d) var(--m-spring),width var(--m-spring-d) var(--m-spring)}
+.pm-full .wk-tab-ind{transition:opacity var(--m-base) var(--m-ease),transform var(--m-spring-d) var(--m-spring)}
 /* layoutId-Markierung der Navigation */
 .pm-full .wk-rail{position:relative}
 .pm-pill{position:absolute;z-index:0;border-radius:12px;background:var(--wk-magnet);pointer-events:none;transform-origin:0 0}
@@ -30,7 +30,7 @@
 .hw-svg rect{transform-box:fill-box;transform-origin:50% 100%}
 .hw-svg circle,.hw-svg polygon{transform-box:fill-box;transform-origin:50% 50%}
 .hw-pie-svg{transform-origin:50% 50%}
-/* „Aus": auch die bisherigen CSS-Animationen abschalten */
+/* Nur für automatische Tests (window.__pmOff): alle Bewegungen aus */
 .pm-off *, .pm-off *::before, .pm-off *::after{animation:none !important;transition:none !important}
 @media (max-width:599px) {
   /* Motion übernimmt das Einblenden beim Ansichtswechsel. Die älteren CSS-Einblendungen
@@ -47,7 +47,7 @@
 /* Sofortiger Zustandswechsel ohne Übergänge (Übergabe Gleit-Markierung → Eintrag) */
 .pm-snap, .pm-snap *{transition:none !important}
 .wk-rail-item.pm-pill-host:not(.pm-arrived){color:#9AA3AE}
-.pm-full .wk-rail-item.pm-pill-host{transition:color .12s ease}
+.pm-full .wk-rail-item.pm-pill-host{transition:color var(--m-fast) var(--m-ease)}
 @media (hover:hover) and (pointer:fine) {
   /* Hub-Widgets am Desktop direkt verschiebbar: Greif-Cursor und Ziehbalken beim Überfahren */
   .hw-grid .hw-card{cursor:grab}
@@ -55,7 +55,7 @@
   .hw-grid .hw-card .hw-tablewrap{cursor:auto}
   .hw-grid .hw-card::before{
     content:'';position:absolute;top:5px;left:50%;width:30px;height:4px;margin-left:-15px;border-radius:2px;
-    background:var(--text-muted);opacity:0;transition:opacity .15s;pointer-events:none;z-index:2
+    background:var(--text-muted);opacity:0;transition:opacity var(--m-fast) var(--m-ease);pointer-events:none;z-index:2
   }
   .hw-grid .hw-card:hover::before{opacity:.35}
   .hw-grid .hw-card.hw-dragging::before{opacity:.6}
@@ -84,7 +84,7 @@ button.ui-mode-card{
   position:relative; display:flex; flex-direction:column; align-items:flex-start; gap:6px; text-align:left;
   padding:14px 14px 13px; min-height:0; height:auto; white-space:normal; line-height:1.35;
   border:1.5px solid var(--border-color) !important; border-radius:14px !important; background:var(--surface-color); color:var(--text-main);
-  cursor:pointer; transition:border-color .15s, box-shadow .15s, transform .15s, background-color .15s;
+  cursor:pointer; transition:border-color var(--m-fast) var(--m-ease), box-shadow var(--m-fast) var(--m-ease), transform var(--m-fast) var(--m-ease), background-color var(--m-fast) var(--m-ease);
 }
 button.ui-mode-card:hover{ border-color:var(--wk-magnet, #FFC93C) !important; transform:translateY(-1px); }
 button.ui-mode-card.on{ border-color:var(--wk-magnet, #FFC93C) !important; box-shadow:0 0 0 3px rgba(255,201,60,.28); background:color-mix(in srgb, var(--surface-color) 90%, #FFC93C 10%); }
@@ -93,7 +93,7 @@ button.ui-mode-card.on .ui-mode-ic{ background:var(--wk-magnet, #FFC93C); color:
 .ui-mode-name{ font-weight:800; font-size:14px; }
 .ui-mode-name em{ font-style:normal; font-weight:600; font-size:10px; letter-spacing:.03em; text-transform:uppercase; color:var(--text-muted); margin-left:4px; }
 .ui-mode-desc{ font-size:11.5px; color:var(--text-muted); }
-.ui-mode-check{ position:absolute; top:10px; right:10px; width:20px; height:20px; border-radius:50%; display:grid; place-items:center; font-size:10px; background:var(--wk-magnet, #FFC93C); color:#22262B; opacity:0; transform:scale(.6); transition:opacity .15s, transform .15s; }
+.ui-mode-check{ position:absolute; top:10px; right:10px; width:20px; height:20px; border-radius:50%; display:grid; place-items:center; font-size:10px; background:var(--wk-magnet, #FFC93C); color:#22262B; opacity:0; transform:scale(.6); transition:opacity var(--m-fast) var(--m-ease), transform var(--m-fast) var(--m-ease); }
 button.ui-mode-card.on .ui-mode-check{ opacity:1; transform:none; }
 @media (max-width:640px) {
   .ui-mode-cards{ grid-template-columns:1fr; }
@@ -116,13 +116,13 @@ button.ui-mode-card.on .ui-mode-check{ opacity:1; transform:none; }
   border:none !important; border-radius:8px !important; background:transparent !important; box-shadow:none !important;
   color:var(--text-muted) !important; font-family:var(--ff-ui); font-size:12px; font-weight:600; letter-spacing:.02em;
   cursor:pointer; white-space:nowrap; transform:none !important; opacity:.75;
-  transition:opacity .15s, background-color .15s, color .15s;
+  transition:opacity var(--m-fast) var(--m-ease), background-color var(--m-fast) var(--m-ease), color var(--m-fast) var(--m-ease);
 }
 #uiQuick button.ui-quick-btn:hover,
 #uiQuick button.ui-quick-btn:focus-visible{ opacity:1; color:var(--text-main) !important; background:color-mix(in srgb, var(--text-main) 6%, transparent) !important; outline:none; }
 #uiQuick button.ui-quick-btn:active{ transform:scale(.96) !important; }
 .ui-quick-dots{ display:inline-flex; gap:3px; }
-.ui-quick-dot{ width:5px; height:5px; border-radius:50%; background:currentColor; opacity:.28; transition:opacity .2s, background-color .2s; }
+.ui-quick-dot{ width:5px; height:5px; border-radius:50%; background:currentColor; opacity:.28; transition:opacity var(--m-base) var(--m-ease), background-color var(--m-base) var(--m-ease); }
 .ui-quick-dot.on{ opacity:1; }
 #uiQuick button.ui-quick-btn:hover .ui-quick-dot.on{ background:var(--wk-magnet, #FFC93C); }
 @media (min-width:1090px) {

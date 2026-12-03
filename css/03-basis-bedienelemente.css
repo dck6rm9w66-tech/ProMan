@@ -3,7 +3,7 @@
 button { background-color: var(--primary-color); color: white; border: none; padding: 8px 16px; border-radius: var(--radius); cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;}
 button:hover { background-color: var(--primary-hover); transform: translateY(-1px); box-shadow:none !important; }
 button:active { transform: translateY(1px); box-shadow: 0 0 5px var(--primary-light); }
-button.secondary { background-color: transparent; border: 1px solid transparent; color: var(--text-main); transition: all 0.2s ease;}
+button.secondary { background-color: transparent; border: 1px solid transparent; color: var(--text-main); transition: all var(--m-base) var(--m-ease);}
 button.secondary:hover { background-color: var(--bg-color); border-color: var(--border-color); box-shadow: 0 4px 6px rgba(0,0,0,0.05); transform: translateY(-1px); }
 button.secondary:active { transform: translateY(1px); box-shadow: none; }
 button.secondary.active { background-color: var(--primary-light); color: var(--primary-color); border-color: var(--primary-color); }
@@ -17,7 +17,7 @@ button.secondary[style*="color:var(--success)"]:hover { border-color: var(--succ
     border: 1px solid var(--border-color);
     color: var(--text-main);
 }
-input:not([type="color"]):not([type="checkbox"]):not([type="file"]), select, textarea { width: 100%; padding: 12px 15px; border: 1px solid var(--border-color); border-radius: var(--radius); background-color: var(--bg-color); color: var(--text-main); margin-top: 5px; outline: none; transition: all 0.2s; font-size: 14px; box-sizing: border-box;}
+input:not([type="color"]):not([type="checkbox"]):not([type="file"]), select, textarea { width: 100%; padding: 12px 15px; border: 1px solid var(--border-color); border-radius: var(--radius); background-color: var(--bg-color); color: var(--text-main); margin-top: 5px; outline: none; transition: all var(--m-base) var(--m-ease); font-size: 14px; box-sizing: border-box;}
 input:focus, select:focus, textarea:focus, .rte-content:focus { border-color: var(--primary-color); background-color: var(--surface-color); box-shadow: 0 0 0 3px var(--primary-light);}
 input[type="checkbox"] { width: auto; margin-top: 0; cursor: pointer; box-shadow: none;}
 .form-label { font-size: 11px; font-weight: 700; color: var(--text-main); opacity: 0.9; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 2px;}
@@ -25,7 +25,7 @@ input[type="checkbox"] { width: auto; margin-top: 0; cursor: pointer; box-shadow
 .rte-toolbar { background-color: var(--glass-surface); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--border-color); border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; padding: 5px; display: flex; gap: 5px; align-items: center; margin-top: 5px; flex-wrap: wrap; box-shadow: var(--glass-edge);}
 .rte-toolbar button { padding: 4px 8px; font-size: 12px; border: 1px solid transparent; }
 .rte-toolbar button:hover { border-color: var(--border-color); }
-.rte-content { min-height: 100px; max-height: 500px; overflow-y: auto; background: var(--surface-color); border: 1px solid var(--border-color); border-radius: 0 0 var(--radius) var(--radius); padding: 12px 15px; font-size: 14px; outline: none; transition: all 0.2s; }
+.rte-content { min-height: 100px; max-height: 500px; overflow-y: auto; background: var(--surface-color); border: 1px solid var(--border-color); border-radius: 0 0 var(--radius) var(--radius); padding: 12px 15px; font-size: 14px; outline: none; transition: all var(--m-base) var(--m-ease); }
 .rte-content h3 { font-size: 1.4em; font-weight: bold; margin: 12px 0 6px 0; color: var(--text-main); }
 .rte-content h4 { font-size: 1.1em; font-weight: bold; margin: 10px 0 5px 0; color: var(--text-main); }
 .rte-content p { font-size: 1em; margin: 0 0 8px 0; line-height: 1.5; color: var(--text-main); }
@@ -47,7 +47,7 @@ input[type="checkbox"] { width: auto; margin-top: 0; cursor: pointer; box-shadow
 .chip i:hover { color: var(--danger); }
 /* Multi-Select Filters */
 .ms-wrapper { position: relative; width: 100%; margin-bottom: 5px; }
-.ms-btn { width: 100%; background: var(--bg-color); border: 1px solid var(--border-color); padding: 10px; border-radius: var(--radius); text-align: left; cursor: pointer; color: var(--text-main); font-size: 13px; display: flex; justify-content: space-between; align-items: center; transition: all 0.2s;}
+.ms-btn { width: 100%; background: var(--bg-color); border: 1px solid var(--border-color); padding: 10px; border-radius: var(--radius); text-align: left; cursor: pointer; color: var(--text-main); font-size: 13px; display: flex; justify-content: space-between; align-items: center; transition: all var(--m-base) var(--m-ease);}
 .ms-btn.active-filter { color: var(--primary-color); font-weight: bold; border-color: var(--primary-color); background: var(--primary-lightest); }
 .ms-dropdown { display: none; position: absolute; top: 100%; left: 0; width: 100%; background-color: var(--glass-dropdown); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border: 1px solid var(--border-color); border-radius: var(--radius); box-shadow: 0 10px 25px rgba(0,0,0,0.2); z-index: 1050; max-height: 250px; overflow-y: auto; margin-top: 5px; }
 .ms-dropdown.open { display: block; }

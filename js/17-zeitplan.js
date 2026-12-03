@@ -949,7 +949,7 @@ function renderSchedule(c) {
                 </div>
             </div>`;
 
-            return `<div class="${isComp ? 'is-completed' : ''}" style="display:flex; background:var(--surface-color); margin-bottom:10px; border-radius:var(--radius); border:1px solid var(--border-color); border-left:4px solid ${borderColor}; cursor:pointer; transition:0.2s; box-shadow:var(--shadow); overflow:hidden; max-width:100%;" onclick="${clickFn}" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">
+            return `<div class="${isComp ? 'is-completed' : ''}" style="display:flex; background:var(--surface-color); margin-bottom:10px; border-radius:var(--radius); border:1px solid var(--border-color); border-left:4px solid ${borderColor}; cursor:pointer; transition:all var(--m-base) var(--m-ease); box-shadow:var(--shadow); overflow:hidden; max-width:100%;" onclick="${clickFn}" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='translateY(0)'">
                 
                 <div style="width: 60px; min-width: 60px; display:flex; flex-direction:column; justify-content:center; align-items:center; background:rgba(0,0,0,0.02); border-right:1px solid var(--border-color); padding:8px;">
                     <div style="font-size:11px; color:var(--text-muted); text-transform:uppercase;">${dWd}</div>
@@ -1020,7 +1020,7 @@ function renderSchedule(c) {
             let isComp = item.type === 'stack' ? item.data.status === 'completed' : isTaskDone(item.data); let isPaused = item.type === 'stack' ? item.data.status === 'paused' : (item.data.isPaused && !isComp);
             let pausedIcon = isPaused ? '<i class="fas fa-pause" style="color:var(--warning); margin-right:4px;"></i>' : ''; let opacity = isComp ? 'opacity:0.6;' : '';
 
-            unschHtml += `<div class="cal-event" draggable="true" ondragstart="handleSchedDragStart(event, '${item.type}', '${item.data.id}')" style="background:var(--surface-color); border:1px solid var(--border-color); padding:8px 15px; border-radius:20px; cursor:grab; display:inline-flex; align-items:center; flex-direction:row; box-shadow:var(--shadow); transition:0.2s; ${opacity}" onclick="${fn}" onmouseover="this.style.borderColor='var(--primary-color)'" onmouseout="this.style.borderColor='var(--border-color)'"><i class="fas ${icon}" style="color:var(--primary-color); margin-right:8px;"></i><span style="font-weight:bold; white-space:nowrap;">${pausedIcon}${title}</span></div>`;
+            unschHtml += `<div class="cal-event" draggable="true" ondragstart="handleSchedDragStart(event, '${item.type}', '${item.data.id}')" style="background:var(--surface-color); border:1px solid var(--border-color); padding:8px 15px; border-radius:20px; cursor:grab; display:inline-flex; align-items:center; flex-direction:row; box-shadow:var(--shadow); transition:all var(--m-base) var(--m-ease); ${opacity}" onclick="${fn}" onmouseover="this.style.borderColor='var(--primary-color)'" onmouseout="this.style.borderColor='var(--border-color)'"><i class="fas ${icon}" style="color:var(--primary-color); margin-right:8px;"></i><span style="font-weight:bold; white-space:nowrap;">${pausedIcon}${title}</span></div>`;
         });
         unschHtml += `</div></div>`; html += unschHtml;
     }

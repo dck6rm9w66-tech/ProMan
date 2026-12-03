@@ -24,7 +24,8 @@
         const r = pd.row.getBoundingClientRect();
         const g = pd.row.cloneNode(true);
         g.className += ' preset-cl-ghost';
-        g.style.cssText += `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;pointer-events:none;z-index:100001;opacity:.95;box-shadow:0 12px 26px rgba(0,0,0,.28);background:var(--surface-color);border-radius:8px;`;
+        g.style.cssText += `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;pointer-events:none;z-index:100001;opacity:.95;background:var(--surface-color);border-radius:8px;`;
+        if (window.PM && PM.lift) PM.lift(g);
         document.body.appendChild(g);
         pd.ghost = g;
         pd.offY = pd.startY - r.top;
@@ -47,8 +48,8 @@
         pd.ghost.style.top = (p.y - pd.offY) + 'px';
         const rows = Array.from(pd.list.querySelectorAll('.preset-cl-row')).filter(r => r !== pd.row && r.style.display !== 'none');
         let before = null;
-        for (const r of rows) { const rc = r.getBoundingClientRect(); if (p.y < rc.top + rc.height / 2) { before = r; break; } }
-        if (pd.ph.parentNode !== pd.list || pd.ph.nextElementSibling !== before) pd.list.insertBefore(pd.ph, before);
+        for (const r of rows) { const rc = r.getBoundingClientRect(); const top = (window.PM && PM.layoutTop) ? PM.layoutTop(r).y : rc.top; if (p.y < top + rc.height / 2) { before = r; break; } }
+        if (pd.ph.parentNode !== pd.list || pd.ph.nextElementSibling !== before) { if (window.PM && PM.glide) PM.glide(pd.list, () => pd.list.insertBefore(pd.ph, before), k => k !== pd.ph); else pd.list.insertBefore(pd.ph, before); }
     }
 
     function finish() {

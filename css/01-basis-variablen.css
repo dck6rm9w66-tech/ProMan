@@ -121,4 +121,4 @@
     --hw-on-main:#15181C;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--ff-ui); -webkit-tap-highlight-color: transparent; scrollbar-width: thin; scrollbar-color: var(--border-color) transparent;}
-body { background-color: var(--bg-color); color: var(--text-main); display: flex; height: 100vh; overflow: hidden; transition: background 0.3s, color 0.3s; font-family:var(--ff-ui); }
+body { background-color: var(--bg-color); color: var(--text-main); display: flex; height: 100vh; overflow: hidden; transition: background var(--m-base) var(--m-ease), color var(--m-base) var(--m-ease); font-family:var(--ff-ui); }

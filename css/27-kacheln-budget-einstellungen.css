@@ -60,8 +60,8 @@ button.bx-tab.secondary[aria-selected="true"]{ background:var(--wk-graphite) !im
 .bx-row.is-out .bx-state{ color:var(--warning); font-weight:600; }
 /* Schalter */
 input.bx-switch{ appearance:none; -webkit-appearance:none; width:34px !important; height:20px !important; min-height:0 !important; margin:0 !important; padding:0 !important; flex-shrink:0;
-  border-radius:999px; background:var(--border-color); position:relative; cursor:pointer; transition:background .15s; border:none !important; }
-input.bx-switch::after{ content:''; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform .15s; }
+  border-radius:999px; background:var(--border-color); position:relative; cursor:pointer; transition:background var(--m-fast) var(--m-ease); border:none !important; }
+input.bx-switch::after{ content:''; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.25); transition:transform var(--m-fast) var(--m-ease); }
 input.bx-switch:checked{ background:var(--success); }
 input.bx-switch:checked::after{ transform:translateX(14px); }
 input.bx-switch:disabled{ opacity:.45; cursor:not-allowed; }

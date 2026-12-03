@@ -13,7 +13,7 @@
   font-family:var(--ff-ui); letter-spacing:.02em;
 }
 /* Karten rücken animiert weg, solange gezogen wird */
-body.wk-dragging .kanban-cards .task-card{ transition:transform .16s ease, margin .16s ease; }
+body.wk-dragging .kanban-cards .task-card{ transition:transform var(--m-fast) var(--m-ease), margin var(--m-fast) var(--m-ease); }
 /* Ghost, der dem Cursor folgt */
 .wk-drag-ghost{ cursor:grabbing !important; }
 .kanban-cards .task-card{ cursor:grab; }
@@ -50,7 +50,7 @@ body.wk-dragging .kanban-cards .task-card{ transition:transform .16s ease, margi
 .checklist-item button, .checklist-item a, .checklist-item .cl-title{ cursor:auto; }
 .checklist-item .cl-title{ cursor:text; }
 body.cl-dragging{ cursor:grabbing; }
-body.cl-dragging .checklist-item{ transition:transform .15s ease; }
+body.cl-dragging .checklist-item{ transition:transform var(--m-fast) var(--m-ease); }
 /* Preset-Checkliste: Punkte mit optionaler Zeit */
 .preset-cl-list{ display:flex; flex-direction:column; gap:6px; margin-bottom:6px; }
 .preset-cl-row{ display:flex; align-items:center; gap:6px; }
@@ -60,13 +60,13 @@ body.cl-dragging .checklist-item{ transition:transform .15s ease; }
 .preset-cl-row .preset-mini{ flex:0 0 auto; }
 .preset-cl-add{ font-size:12px; padding:4px 10px; align-self:flex-start; }
 /* ===== Onboarding ===== */
-.onb-overlay{ position:fixed; inset:0; z-index:100000; background:rgba(20,24,28,.55); backdrop-filter:blur(3px); display:flex; align-items:center; justify-content:center; padding:20px; transition:background .3s ease; }
+.onb-overlay{ position:fixed; inset:0; z-index:100000; background:rgba(20,24,28,.55); backdrop-filter:blur(3px); display:flex; align-items:center; justify-content:center; padding:20px; transition:background var(--m-base) var(--m-ease); }
 /* Während der Tour: Hintergrund weniger verdunkeln und Karte an den Rand, damit der angewählte Bereich sichtbar bleibt */
 .onb-overlay.onb-touring{ background:rgba(20,24,28,.18); backdrop-filter:none; justify-content:flex-end; align-items:flex-end; padding:0 24px 24px; pointer-events:none; }
 .onb-overlay.onb-touring .onb-card{ pointer-events:auto; max-width:400px; box-shadow:0 24px 60px rgba(0,0,0,.45); }
 .onb-card{ width:100%; max-width:460px; background:var(--surface-color); border-radius:18px; box-shadow:0 24px 60px rgba(0,0,0,.35); overflow:hidden; display:flex; flex-direction:column; }
 .onb-progress{ height:4px; background:var(--border-color); }
-.onb-progress-fill{ display:block; height:100%; background:var(--primary-color); width:0; transition:width .3s ease; }
+.onb-progress-fill{ display:block; height:100%; background:var(--primary-color); width:0; transition:width var(--m-slow) var(--m-ease); }
 .onb-body{ padding:30px 30px 8px; }
 .onb-footer{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:16px 24px 22px; }
 .onb-nav{ display:flex; gap:8px; margin-left:auto; }
@@ -89,7 +89,7 @@ body.cl-dragging .checklist-item{ transition:transform .15s ease; }
 .onb-row2 label{ flex:1 1 140px; min-width:140px; display:flex; flex-direction:column; font-size:12px; color:var(--text-muted); gap:4px; }
 .onb-row2 input{ min-width:0; }
 .onb-week{ display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
-.onb-day{ width:44px; height:40px; border-radius:10px !important; border:1px solid var(--border-color) !important; background:var(--bg-color) !important; color:var(--text-main) !important; font-weight:700; cursor:pointer; box-shadow:none !important; transition:all .2s ease; }
+.onb-day{ width:44px; height:40px; border-radius:10px !important; border:1px solid var(--border-color) !important; background:var(--bg-color) !important; color:var(--text-main) !important; font-weight:700; cursor:pointer; box-shadow:none !important; transition:all var(--m-base) var(--m-ease); }
 .onb-day.on{ background:var(--primary-color) !important; color:#22262B !important; border-color:var(--primary-color) !important; }
 @media (max-width:520px) {
   .onb-body{ padding:24px 20px 6px; }

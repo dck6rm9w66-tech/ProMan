@@ -86,7 +86,7 @@ function performGlobalSearch(q) {
     let html = '<div style="display:flex; flex-direction:column;">';
     results.forEach(r => {
         const clickFn = r.type === 'task' ? `closeSearchModal(); openModal('${r.id}')` : `closeSearchModal(); openStackModal('${r.id}')`;
-        html += `<div style="padding: 12px 15px; border-bottom: 1px solid var(--border-color); cursor: pointer; transition: 0.2s;" onmouseover="this.style.backgroundColor='var(--primary-lightest)'" onmouseout="this.style.backgroundColor='transparent'" onclick="${clickFn}">
+        html += `<div style="padding: 12px 15px; border-bottom: 1px solid var(--border-color); cursor: pointer; transition: all var(--m-base) var(--m-ease);" onmouseover="this.style.backgroundColor='var(--primary-lightest)'" onmouseout="this.style.backgroundColor='transparent'" onclick="${clickFn}">
             <div style="display:flex; justify-content:space-between; margin-bottom: 6px; align-items:center;">
                 <b style="font-size:14px; color:var(--text-main);"><i class="fas ${r.icon}" style="color:var(--primary-color); margin-right:6px;"></i> ${r.title}</b>
                 <span style="font-size:10px; background:var(--bg-color); border:1px solid var(--border-color); padding: 2px 6px; border-radius:10px; color:var(--text-muted);">${r.matchType}</span>

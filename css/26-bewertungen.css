@@ -16,7 +16,7 @@
 .rate-stars{ display:inline-flex; align-items:center; gap:2px; }
 .rate-stars button.rate-star{ width:32px; height:32px; min-width:0; min-height:0; padding:0 !important; border:none !important; background:transparent !important; box-shadow:none !important;
   display:inline-grid; place-items:center; font-size:18px; color:color-mix(in srgb, var(--text-muted) 35%, transparent) !important; cursor:pointer; transform:none !important;
-  transition:color .12s, transform .12s; border-radius:8px !important; }
+  transition:color var(--m-fast) var(--m-ease), transform var(--m-fast) var(--m-ease); border-radius:8px !important; }
 .rate-stars button.rate-star.on{ color:var(--warning) !important; }
 @media (hover:hover) {
   /* Vorschau: beim Überfahren bis zum Stern unter dem Zeiger füllen */
@@ -31,7 +31,7 @@
 .rate-stars button.rate-clear.off{ visibility:hidden; }
 .rate-stars button.rate-clear:hover{ background:var(--bg-color) !important; color:var(--text-main) !important; }
 button.rate-more{ display:flex; align-items:center; gap:6px; margin:12px auto 0; padding:6px 12px !important; font-size:12.5px; font-weight:600; border-radius:999px !important; }
-button.rate-more i{ font-size:10px; transition:transform .2s; }
+button.rate-more i{ font-size:10px; transition:transform var(--m-base) var(--m-ease); }
 button.rate-more[aria-expanded="true"] i{ transform:rotate(180deg); }
 .rate-details{ margin-top:10px; border-top:1px solid var(--border-color); }
 .rate-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 0; border-bottom:1px solid var(--border-color); }
@@ -134,7 +134,7 @@ h2 .wk-rate-chip, h3 .wk-rate-chip{ font-size:12px !important; }
 .dep-edge-loop{ stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; }
 .dep-edge-loop.dep-edge-checklist{ stroke-dasharray:6 4; }
 .dep-edge-dot{ fill:#ffc93c; stroke:var(--surface-color); stroke-width:1.5; }
-.dep-edge, .dep-edge-dot, .dep-gnode{ transition:opacity .15s ease, stroke-width .15s ease; }
+.dep-edge, .dep-edge-dot, .dep-gnode{ transition:opacity var(--m-fast) var(--m-ease), stroke-width var(--m-fast) var(--m-ease); }
 .dep-canvas.dep-hi-on .dep-edges > :not(defs):not(.is-hi){ opacity:.14; }
 .dep-canvas.dep-hi-on .dep-edge.is-hi{ stroke-width:4; }
 .dep-canvas.dep-hi-on .dep-gnode:not(.is-rel){ opacity:.5; }

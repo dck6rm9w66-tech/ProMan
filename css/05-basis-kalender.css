@@ -18,7 +18,7 @@
 .cal-event.span-end { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -3px; padding-left: 8px;}
 .cal-event.span-end::before { content: ''; position: absolute; left: -10px; top: 0; bottom: 0; width: 10px; background: inherit; z-index: -1;}
 .year-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-top: 20px; }
-.month-card { background: var(--surface-color); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 15px; cursor: pointer; transition: 0.2s; display:flex; flex-direction: column; scroll-margin-top: 100px; min-height: 170px; }
+.month-card { background: var(--surface-color); border: 1px solid var(--border-color); border-radius: var(--radius); padding: 15px; cursor: pointer; transition: all var(--m-base) var(--m-ease); display:flex; flex-direction: column; scroll-margin-top: 100px; min-height: 170px; }
 .month-card:hover { border-color: var(--primary-color); transform: translateY(-2px); box-shadow: var(--shadow); }
 .month-card.current { border-color: var(--wk-magnet, #FFC93C) !important; border-width: 2px; background: #FFF6DA; background: color-mix(in srgb, var(--wk-magnet, #FFC93C) 18%, var(--surface-color)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--wk-magnet, #FFC93C) 30%, transparent); }
 .month-card.current .month-card-title { color: var(--text-main); font-weight: 800; border-bottom: 2px solid var(--wk-magnet, #FFC93C); }
@@ -35,7 +35,7 @@
 .mc-more { font-size: 10.5px; color: var(--text-muted); padding: 2px 4px 0 30px; }
 /* Progress Bars */
 .pb-container { width:100%; height:6px; overflow:hidden; margin-top:5px; }
-.pb-fill { background:var(--success); height:100%; border-radius:4px; transition: width 0.3s; }
+.pb-fill { background:var(--success); height:100%; border-radius:4px; transition: width var(--m-slow) var(--m-ease); }
 .pb-fill.secondary { background:var(--success); opacity: 0.65; }
 .pb-container > .pb-fill.pb-fill-alt { background:var(--wk-graphite, #22262B) !important; opacity:1 !important; }
 [data-theme="dark"] .pb-container > .pb-fill.pb-fill-alt { background:var(--accent) !important; }
@@ -53,8 +53,8 @@
    und alle Balken werden gleich hoch bzw. verschwinden. */
 .wh-chart { padding-top:2px; }
 .wh-val { font-family:var(--ff-data); }
-.wh-fill { transition:height .3s; }
+.wh-fill { transition:height var(--m-slow) var(--m-ease); }
 .wh-col u { font-family:var(--ff-data); }
 .time-pb-container { width:100%; background:var(--border-color); border-radius:4px; height:8px; display:flex; overflow:hidden; margin-top:5px; }
-.time-pb-spent { background:var(--success); height:100%; transition: 0.3s; }
+.time-pb-spent { background:var(--success); height:100%; transition: all var(--m-base) var(--m-ease); }
 .time-pb-spent.over { background:var(--danger); }

@@ -16,7 +16,7 @@ button.active:not(.wk-lens):not(.secondary):not(.modal-tab-btn):not(.stack-tab-b
 /* Verweise/Links: Graphit mit gelbem Unterstrich statt blauer Schrift */
 .wk-linkbtn{color:var(--text-main) !important;position:relative}
 .wk-linkbtn::after{content:'';position:absolute;left:8px;right:8px;bottom:3px;height:2px;
-  background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .2s}
+  background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform var(--m-base) var(--m-ease)}
 .wk-linkbtn:hover::after{transform:scaleX(1)}
 /* Fortschrittsbalken, Zeitschienen: Graphit als Füllung */
 .pb-container > div:not([class]):not(.pb-fill){background:var(--wk-graphite) !important}
@@ -69,7 +69,7 @@ input[type="checkbox"], input[type="radio"]{accent-color:var(--wk-graphite)}
 button, .task-card, .nav-item, .clickable-row, .wk-tab, .wk-rail-item,
 .wk-lens, .stack-card, .note-card, .tile, .chip, .wk-chip,
 .tt-day, .day, .wk-quickrow, .dep-badge{
-  transition:transform .16s cubic-bezier(.2,.8,.2,1), box-shadow .16s, background-color .16s, border-color .16s, color .16s;
+  transition:transform var(--m-fast) var(--m-ease), box-shadow var(--m-fast) var(--m-ease), background-color var(--m-fast) var(--m-ease), border-color var(--m-fast) var(--m-ease), color var(--m-fast) var(--m-ease);
 }
 button:active:not(.wk-lens):not(.wk-tab),
 .task-card:active, .stack-card:active, .note-card:active, .tile:active,
@@ -84,21 +84,18 @@ button:active:not(.wk-lens):not(.wk-tab),
 button:not(.wk-tab):not(.wk-rail-item):not(.wk-lens):hover{transform:translateY(-1px)}
 button:not(.wk-tab):not(.wk-rail-item):not(.wk-lens):active{transform:translateY(0) scale(.97)}
 /* Tableiste: aktives Symbol federt kurz */
-.wk-tab[aria-current="page"] i{animation:wk-pop .32s cubic-bezier(.34,1.56,.5,1)}
-.wk-rail-item[aria-current="page"] i{animation:wk-pop .32s cubic-bezier(.34,1.56,.5,1)}
-@keyframes wk-pop{0%{transform:scale(1)}45%{transform:scale(1.22)}100%{transform:scale(1)}}
 /* Schienensymbole schieben sich beim Überfahren leicht hoch */
 .wk-rail-item:hover i{transform:translateY(-2px)}
 /* Kopfzeilen-Icons drehen/wippen dezent */
 .topbar-actions .icon-btn:hover i{transform:scale(1.12); color:var(--wk-graphite) !important}
-.topbar-actions .icon-btn i{transition:transform .18s}
+.topbar-actions .icon-btn i{transition:transform var(--m-base) var(--m-ease)}
 .topbar-actions .icon-btn:active i{transform:scale(.9)}
 /* Namenskürzel in der Kopfzeile */
 .wk-userchip{
   width:38px;height:38px;border-radius:50%;flex:0 0 auto;margin-left:2px;
   background:var(--wk-graphite);color:#EDEFEB;border:none;cursor:pointer;
   font-family:var(--ff-data);font-size:12px;font-weight:600;
-  display:grid;place-items:center;transition:transform .18s, box-shadow .18s;
+  display:grid;place-items:center;transition:transform var(--m-base) var(--m-ease), box-shadow var(--m-base) var(--m-ease);
 }
 .wk-userchip:hover{transform:scale(1.06);box-shadow:0 0 0 3px var(--accent)}
 .wk-userchip:active{transform:scale(.94)}
@@ -112,11 +109,7 @@ button:not(.wk-tab):not(.wk-rail-item):not(.wk-lens):active{transform:translateY
 .tt-day:hover, .day:hover{transform:translateY(-2px);z-index:2}
 .tt-day:active, .day:active{transform:scale(.93)}
 /* Prüfpunkt-Kästchen: Häkchen springt beim Abhaken */
-.checklist-item.checked .checkbox{animation:wk-check .3s cubic-bezier(.34,1.56,.5,1)}
-@keyframes wk-check{0%{transform:scale(.7)}55%{transform:scale(1.18)}100%{transform:scale(1)}}
 /* Dialoge steigen sanft auf */
-.modal-overlay.active .modal-content{animation:wk-modal .34s cubic-bezier(.2,.85,.25,1)}
-@keyframes wk-modal{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
 /* Plaketten/Chips: leichtes Wippen beim Überfahren */
 .badge:hover, .stack-badge:hover, .dep-badge:hover{transform:translateY(-1px)}
 /* Aufgabenkarte wird gezogen: hebt deutlich ab */
@@ -124,24 +117,11 @@ button:not(.wk-tab):not(.wk-rail-item):not(.wk-lens):active{transform:translateY
   transform:scale(1.03) rotate(-1deg) !important;box-shadow:0 18px 40px -12px rgba(34,38,43,.5) !important;opacity:.95;
 }
 /* Rückmeldung (Toast) schwingt herein */
-.toast, #toast{animation:wk-toast .32s cubic-bezier(.34,1.4,.5,1)}
-@keyframes wk-toast{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 /* „Zeit manuell eintragen" leuchtet nach dem Sprung kurz auf */
-.tt-flash{animation:wk-flash 1.2s ease}
-@keyframes wk-flash{
-  0%{box-shadow:0 0 0 0 rgba(255,201,60,0)}
-  20%{box-shadow:0 0 0 3px var(--accent)}
-  100%{box-shadow:0 0 0 0 rgba(255,201,60,0)}
-}
+.tt-flash{animation:pm-ring 1.1s var(--m-ease) 1}
 /* Kopf-Aktionsreihe der Zeiterfassung: zwei Knöpfe nebeneinander */
 .tt-head-cta{display:inline-flex;gap:8px;flex-wrap:wrap}
 /* FAB-Symbol pulst ganz dezent, damit es als Einstieg auffällt */
-.mobile-fab:not(.wk-fab-open){animation:wk-fabidle 3.5s ease-in-out infinite}
-@keyframes wk-fabidle{0%,100%{box-shadow:0 14px 40px -14px rgba(34,38,43,.5)}50%{box-shadow:0 14px 40px -10px rgba(34,38,43,.6)}}
-@media (prefers-reduced-motion:reduce) {
-  /* Wer Bewegung reduziert, bekommt sie nicht */
-  *, *::before, *::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important}
-}
 /* ═══════════════════════════════════════════════════════════════
    GLAS ENTFERNEN + LETZTE BLAUTÖNE — Suche, Einstellungen, Menüs
    Der alte Milchglas-Effekt wird durch feste Flächen ersetzt,

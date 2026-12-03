@@ -24,14 +24,14 @@ h1,h2,h3,h4{ font-family:var(--ff-ui); letter-spacing:-.2px; }
   width:68px;padding:9px 0 7px;border-radius:12px;border:none;background:none;cursor:pointer;
   display:grid;place-items:center;gap:5px;color:#9AA3AE;font-family:var(--ff-ui);
 }
-.wk-rail-item i{font-size:19px; transition:transform .18s cubic-bezier(.34,1.5,.5,1)}
+.wk-rail-item i{font-size:19px; transition:transform var(--m-spring-d) var(--m-spring)}
 .wk-rail-item small{font-size:10px;font-weight:600;line-height:1.1;text-align:center}
 .wk-rail-item:hover{color:#E4E7EA;background:rgba(255,255,255,.06)}
 .wk-rail-item[aria-current="page"]{color:#22262B;background:var(--wk-magnet)}
 .wk-spacer{flex:1}
 .wk-rail-new{
   width:44px;height:44px;border-radius:14px;background:var(--wk-graphite-2) !important;color:var(--wk-magnet) !important;
-  border:none !important;cursor:pointer;display:grid;place-items:center;margin-bottom:12px;font-size:18px;transition:.16s;
+  border:none !important;cursor:pointer;display:grid;place-items:center;margin-bottom:12px;font-size:18px;transition:all var(--m-fast) var(--m-ease);
 }
 .wk-rail-new i{color:var(--wk-magnet) !important}
 .wk-rail-new:hover{filter:brightness(1.3);background:var(--wk-graphite-2) !important;color:var(--wk-magnet) !important}
@@ -48,7 +48,7 @@ h1,h2,h3,h4{ font-family:var(--ff-ui); letter-spacing:-.2px; }
 .wk-magnet{
   position:absolute;top:5px;bottom:5px;border-radius:999px;background:var(--wk-magnet);z-index:0;
   box-shadow:0 2px 0 rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.5);
-  transition:transform .42s cubic-bezier(.34,1.42,.5,1),width .42s cubic-bezier(.34,1.42,.5,1);
+  transition:transform var(--m-spring-d) var(--m-spring), width var(--m-slow) var(--m-ease);
 }
 .wk-lens{
   position:relative;z-index:1;flex:0 0 auto;padding:0 15px;height:38px;border-radius:999px;
@@ -78,7 +78,7 @@ h1,h2,h3,h4{ font-family:var(--ff-ui); letter-spacing:-.2px; }
 .wk-tab[aria-current="page"] .wk-tab-ind{opacity:1;transform:scaleX(1)}
 .wk-tab-ind{
   position:absolute;top:2px;width:26px;height:3px;border-radius:3px;background:var(--wk-magnet);
-  opacity:0;transform:scaleX(.2);transition:.28s cubic-bezier(.34,1.42,.5,1);
+  opacity:0;transform:scaleX(.2);transition:all var(--m-base) var(--m-ease);
 }
 /* ═══════════════════════════════════════════════════════════
    KOPFZEILE — ruhiger, mit gestreckter Werkstattschrift
@@ -157,7 +157,4 @@ button:not(.secondary):not(.icon-btn):not(.wk-lens):not(.wk-tab):not(.wk-rail-it
   /* Ab 1024 px darf die Schiene etwas breiter atmen */
   :root{--wk-rail:96px}
   .wk-rail-item{width:76px}
-}
-@media (prefers-reduced-motion:reduce) {
-  .wk-magnet,.wk-tab-ind,.task-card{transition-duration:.001ms !important}
 }

@@ -1,32 +1,44 @@
 /* ProMan · Checklistenpunkte Drag & Drop */
 
 /* ============================================================
-   Checklistenpunkte: Drag & Drop – vollständiger Neuaufbau
-   Mit der Maus ist der GANZE Punkt greifbar (außer Eingabefeldern
-   und Bedien-Icons); auf Touch startet das Ziehen am Griff (.cl-drag),
-   damit der horizontale Wisch-zum-Löschen erhalten bleibt. Ein klar
-   sichtbarer Platzhalter zeigt die Zielposition, die übrigen Punkte
-   rücken animiert weg. Die Zielposition wird über die Mittelpunkte
-   der echten Punkte bestimmt (stabil, kein Zittern).
+   Checklistenpunkte sortieren
+   • Maus: der ganze Punkt ist greifbar (ausser Eingabefeldern, Chips und
+     Bedien-Icons); der Griff erscheint beim Überfahren.
+   • Touch: langes Antippen (≈ 0,38 s) hebt den Punkt an – kein Griff nötig.
+     Bewegt sich der Finger vorher, bleibt es beim Scrollen bzw. beim
+     Wischen (rechts = erledigt, links = löschen, siehe 38-checklisten.js).
+   • Bewegung (Motion): der Punkt hebt sich leicht an, die übrigen Punkte
+     gleiten aus dem Weg, beim Loslassen federt der Punkt an seinen Platz.
+   • Erledigte Punkte (Gruppe „Erledigt") sind kein Ziel.
    ============================================================ */
 (function () {
-    const THRESHOLD = 5;
+    const THRESHOLD = 5, LONGPRESS_MS = 380, TOUCH_SLOP = 8;
+    const NO_START = 'textarea, select, a, button, .clr-check, .cl-done, .clr-chip, .cl-assignee-pick, .cl-assignee-menu, .cl-delete-btn, .cl-deps-display, .cl-quick';
     let cd = null;
 
+    const lvl = () => { try { return (typeof PM !== 'undefined' && PM.level) ? PM.level() : 0; } catch (e) { return 0; } };
     function pt(ev) { const t = ev.touches ? (ev.touches[0] || ev.changedTouches[0]) : ev; return { x: t.clientX, y: t.clientY }; }
+    /* Lage ohne laufende Verschiebe-Animation messen (sonst zittert die Zielbestimmung) */
+    function layoutTop(el) {
+        const r = el.getBoundingClientRect();
+        const tf = getComputedStyle(el).transform;
+        if (!tf || tf === 'none' || typeof DOMMatrixReadOnly === 'undefined') return { top: r.top, h: r.height };
+        return { top: r.top - new DOMMatrixReadOnly(tf).m42, h: r.height };
+    }
 
     function startFrom(ev, isTouch) {
         if (ev.button !== undefined && ev.button !== 0) return null;
-        /* Bedien-Elemente nie als Drag-Start werten */
-        if (ev.target.closest('input, textarea, select, a, button, .cl-info-btn, .cl-done, .cl-assignee-pick, .cl-assignee-menu, .cl-delete-btn, .cl-deps-display, .cl-controls, .cl-meta')) return null;
+        const item = ev.target.closest ? ev.target.closest('.checklist-item') : null;
+        if (!item || item.classList.contains('cl-settled')) return null;
+        if (ev.target.closest(NO_START)) return null;
         if (isTouch) {
-            /* Auf Touch nur am Griff ziehen (sonst Konflikt mit Swipe-to-delete) */
-            const handle = ev.target.closest ? ev.target.closest('.cl-drag') : null;
-            if (!handle) return null;
-            return handle.closest('.checklist-item');
+            /* Neue Zeilen: langes Antippen überall (auch auf dem Titel); alte Zeilen nur am Griff */
+            if (item.classList.contains('clr')) return item;
+            return ev.target.closest('.cl-drag') ? item : null;
         }
-        /* Maus: ganzer Punkt greifbar */
-        return ev.target.closest ? ev.target.closest('.checklist-item') : null;
+        /* Maus: Texteingaben bleiben Texteingaben – gezogen wird über Griff und freie Flächen */
+        if (ev.target.closest('input')) return null;
+        return item;
     }
 
     function onDown(ev, isTouch) {
@@ -35,15 +47,27 @@
         const container = item.parentNode;
         if (!container) return;
         const p = pt(ev);
-        cd = { item, container, startX: p.x, startY: p.y, active: false, ghost: null, ph: null, isTouch };
+        /* Maus: kein Fokus/keine Textauswahl beim Greifen (sonst springt der Scrollbereich) */
+        if (!isTouch && ev.cancelable) ev.preventDefault();
+        cd = { item, container, startX: p.x, startY: p.y, active: false, ghost: null, ph: null, isTouch, timer: null };
+        if (isTouch) {
+            cd.timer = setTimeout(() => {
+                if (!cd || cd.active) return;
+                cd.active = true;
+                try { if (document.activeElement && item.contains(document.activeElement)) document.activeElement.blur(); } catch (e) {}
+                try { window.getSelection().removeAllRanges(); } catch (e) {}
+                if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
+                activate();
+            }, LONGPRESS_MS);
+        }
     }
 
     function activate() {
         const item = cd.item;
         const r = item.getBoundingClientRect();
         const g = item.cloneNode(true);
-        g.className += ' cl-drag-ghost';
-        g.style.cssText += `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;pointer-events:none;z-index:99999;opacity:.95;box-shadow:0 16px 34px rgba(0,0,0,.30);border-radius:10px;background:var(--surface-color);`;
+        g.classList.add('cl-drag-ghost');
+        g.style.cssText += `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;pointer-events:none;z-index:99999;border-radius:10px;background:var(--surface-color);transform-origin:50% 50%;`;
         document.body.appendChild(g);
         cd.ghost = g;
         cd.offX = cd.startX - r.left;
@@ -55,6 +79,23 @@
         item.style.display = 'none';
         document.body.style.userSelect = 'none';
         document.body.classList.add('cl-dragging');
+        /* Anheben */
+        if (lvl() >= 1) {
+            g.animate([{ transform: 'scale(1)', boxShadow: '0 0 0 rgba(0,0,0,0)' }, { transform: 'scale(1.02)', boxShadow: '0 16px 32px rgba(0,0,0,.2)' }],
+                { duration: 200, easing: 'cubic-bezier(.2,.9,.3,1.03)', fill: 'forwards' });
+        } else g.style.boxShadow = '0 16px 34px rgba(0,0,0,.25)';
+    }
+
+    function movePlaceholder(before) {
+        const sibs = Array.from(cd.container.querySelectorAll(':scope > .checklist-item')).filter(c => c !== cd.item && c.style.display !== 'none' && !c.classList.contains('cl-settled'));
+        const anim = lvl() >= 2;
+        const rects = anim ? new Map(sibs.map(s => [s, layoutTop(s).top])) : null;
+        cd.container.insertBefore(cd.ph, before);
+        if (!anim) return;
+        sibs.forEach(s => {
+            const dy = rects.get(s) - layoutTop(s).top;
+            if (Math.abs(dy) > 1) s.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.7,.2,1)' });
+        });
     }
 
     function onMove(ev) {
@@ -62,9 +103,12 @@
         const p = pt(ev);
         if (!cd.active) {
             const dx = Math.abs(p.x - cd.startX), dy = Math.abs(p.y - cd.startY);
+            if (cd.isTouch) {
+                /* Vor dem langen Antippen bewegt → Scrollen oder Wischen, kein Sortieren */
+                if (dx > TOUCH_SLOP || dy > TOUCH_SLOP) { clearTimeout(cd.timer); cd = null; }
+                return;
+            }
             if (dx < THRESHOLD && dy < THRESHOLD) return;
-            /* Auf Touch nur bei überwiegend vertikaler Bewegung starten (horizontale = Swipe) */
-            if (cd.isTouch && dx > dy) { cd = null; return; }
             cd.active = true;
             activate();
         }
@@ -72,49 +116,56 @@
         cd.ghost.style.left = (p.x - cd.offX) + 'px';
         cd.ghost.style.top = (p.y - cd.offY) + 'px';
 
-        const items = Array.from(cd.container.querySelectorAll('.checklist-item')).filter(c => c !== cd.item && c.style.display !== 'none');
+        const items = Array.from(cd.container.querySelectorAll(':scope > .checklist-item')).filter(c => c !== cd.item && c.style.display !== 'none' && !c.classList.contains('cl-settled'));
         let before = null;
         for (const c of items) {
-            const rc = c.getBoundingClientRect();
-            if (p.y < rc.top + rc.height / 2) { before = c; break; }
+            const L = layoutTop(c);
+            if (p.y < L.top + L.h / 2) { before = c; break; }
         }
-        if (cd.ph.parentNode !== cd.container || cd.ph.nextElementSibling !== before) {
-            cd.container.insertBefore(cd.ph, before);
-        }
+        if (cd.ph.parentNode !== cd.container || cd.ph.nextElementSibling !== before) movePlaceholder(before);
+    }
+
+    /* Reihenfolge übernehmen, ohne nicht angezeigte (gefilterte) Punkte zu verschieben */
+    function syncOrder(container) {
+        const rows = Array.from(container.querySelectorAll(':scope > .checklist-item'));
+        const first = rows.find(r => r.getAttribute('data-parent-type'));
+        if (!first) return false;
+        const ptype = first.getAttribute('data-parent-type'), pid = first.getAttribute('data-parent-id');
+        const parent = ptype === 'stack' ? appData.projectStacks.find(x => x.id === pid) : appData.tasks.find(x => x.id === pid);
+        if (!parent || !Array.isArray(parent.checklist)) return false;
+        const ids = rows.map(el => el.getAttribute('data-id'));
+        const present = new Set(ids);
+        const queue = ids.map(id => parent.checklist.find(c => c.id === id)).filter(Boolean);
+        let qi = 0;
+        parent.checklist = parent.checklist.map(c => present.has(c.id) ? queue[qi++] : c);
+        saveToLocal(true);
+        return true;
     }
 
     function finish() {
         if (!cd) return;
         const d = cd; cd = null;
+        clearTimeout(d.timer);
         document.body.style.userSelect = '';
         document.body.classList.remove('cl-dragging');
         if (!d.active) return;
-        if (d.ghost) d.ghost.remove();
+        const gr = d.ghost ? d.ghost.getBoundingClientRect() : null;
         if (d.ph && d.ph.parentNode) { d.ph.parentNode.insertBefore(d.item, d.ph); d.ph.parentNode.removeChild(d.ph); }
         d.item.style.display = '';
-
-        /* Array synchronisieren, falls Parent auflösbar (Notizen-/Milestones-Ansicht) */
-        const first = d.container.querySelector('.checklist-item');
-        const ptype = first ? first.getAttribute('data-parent-type') : null;
-        const pid = first ? first.getAttribute('data-parent-id') : null;
-        if (ptype && pid) {
-            const parent = ptype === 'stack' ? appData.projectStacks.find(x => x.id === pid) : appData.tasks.find(x => x.id === pid);
-            if (parent && Array.isArray(parent.checklist)) {
-                const ids = Array.from(d.container.querySelectorAll('.checklist-item')).map(el => el.getAttribute('data-id'));
-                const moved = ids.map(id => parent.checklist.find(c => c.id === id)).filter(Boolean);
-                let n = 0;
-                parent.checklist = parent.checklist.map(c => ids.includes(c.id) ? moved[n++] : c);
-                saveToLocal(true);
-                const mc = document.getElementById('mainContainer');
-                if (currentView === 'notes' && mc) renderNotesView(mc);
-                else if (mc && typeof renderChecklists === 'function') renderChecklists(mc);
-            }
+        if (d.ghost) d.ghost.remove();
+        /* An den Platz federn */
+        if (gr && lvl() >= 2 && typeof PM !== 'undefined') {
+            const ir = d.item.getBoundingClientRect();
+            try { PM.run(d.item, { x: [gr.left - ir.left, 0], y: [gr.top - ir.top, 0], scale: [1.02, 1] }, { spring: PM.S.base }); } catch (e) {}
         }
-        /* Im Modal genügt die geänderte DOM-Reihenfolge – sie wird beim Speichern gelesen. */
+        /* Ansicht: Daten sofort übernehmen (Zeilen arbeiten mit IDs, kein Neuzeichnen nötig).
+           Im Dialog genügt die DOM-Reihenfolge – sie wird beim Speichern gelesen. */
+        syncOrder(d.container);
     }
 
     function cancel() {
         if (!cd) return;
+        clearTimeout(cd.timer);
         if (cd.ghost) cd.ghost.remove();
         if (cd.item) cd.item.style.display = '';
         if (cd.ph && cd.ph.parentNode) cd.ph.parentNode.removeChild(cd.ph);
@@ -128,4 +179,6 @@
     document.addEventListener('touchmove', onMove, { passive: false });
     document.addEventListener('touchend', finish);
     document.addEventListener('touchcancel', cancel);
+    /* Langes Antippen auf einem Punkt öffnet kein Kontextmenü */
+    document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.checklist-item.clr .clr-fg') && (cd || document.body.classList.contains('cl-dragging'))) e.preventDefault(); });
 })();

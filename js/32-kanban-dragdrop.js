@@ -118,8 +118,9 @@
         /* Ghost, der dem Cursor folgt */
         const g = card.cloneNode(true);
         g.className += ' wk-drag-ghost';
-        g.style.cssText += `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;pointer-events:none;z-index:9999;opacity:.9;transform:rotate(1.5deg);box-shadow:0 16px 34px rgba(0,0,0,.28);`;
+        g.style.cssText += `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;pointer-events:none;z-index:9999;opacity:.95;transform-origin:50% 50%;`;
         document.body.appendChild(g);
+        if (window.PM && PM.lift) PM.lift(g); else g.style.boxShadow = '0 16px 34px rgba(0,0,0,.28)';
         drag.ghost = g;
         drag.offX = drag.startX - r.left;
         drag.offY = drag.startY - r.top;
@@ -192,10 +193,12 @@
         let before = null;
         for (const c of cards) {
             const rc = c.getBoundingClientRect();
-            if (p.y < rc.top + rc.height / 2) { before = c; break; }
+            const top = (window.PM && PM.layoutTop) ? PM.layoutTop(c).y : rc.top;   /* ohne laufende Gleit-Animation */
+            if (p.y < top + rc.height / 2) { before = c; break; }
         }
         if (drag.ph.parentNode !== host || drag.ph.nextElementSibling !== before) {
-            host.insertBefore(drag.ph, before);
+            if (window.PM && PM.glide && drag.ph.parentNode === host) PM.glide(host, () => host.insertBefore(drag.ph, before), k => k !== drag.ph);
+            else host.insertBefore(drag.ph, before);
         }
     }
 

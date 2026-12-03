@@ -110,7 +110,7 @@ body.dep-linking .dep-gnode:not(.dep-dragging){outline:1px dashed var(--border-c
 /* Klickbarer Schloss-Port zum Lösen von Verbindungen */
 .dep-gport.in.linked{
   background:#ffc93c;color:#22262B;cursor:pointer;pointer-events:auto;
-  width:20px;height:20px;left:-10px;transition:background .15s,transform .15s;
+  width:20px;height:20px;left:-10px;transition:background var(--m-fast) var(--m-ease), transform var(--m-fast) var(--m-ease);
 }
 .dep-gport.in.linked:hover{background:var(--danger);color:#fff;transform:translateY(-50%) scale(1.15)}
 .dep-gport.in.linked.locked{background:#ffc93c}
@@ -140,7 +140,7 @@ body.dep-connect-active .dep-canvas .dep-gnode{cursor:crosshair}
   border-left:4px solid var(--abs);
   border-radius:var(--radius);
   padding:10px 14px;margin-bottom:8px;cursor:pointer;overflow:hidden;
-  transition:transform .14s, box-shadow .14s;
+  transition:transform var(--m-fast) var(--m-ease), box-shadow var(--m-fast) var(--m-ease);
 }
 .agenda-card.absence:hover{transform:translateY(-1px);box-shadow:var(--shadow)}
 .agenda-card.absence .agenda-ic{
@@ -170,12 +170,7 @@ body.dep-connect-active .dep-canvas .dep-gnode{cursor:crosshair}
 }
 /* Kurzes Hervorheben eines angesteuerten Checklistenpunkts */
 .checklist-item.cl-highlight .cl-swipe-container{
-  animation:clHighlightPulse 2.2s ease-out;
-}
-@keyframes clHighlightPulse{
-  0%,100%{box-shadow:0 0 0 0 transparent}
-  15%{box-shadow:0 0 0 3px var(--primary-color); background:color-mix(in srgb, var(--primary-color) 12%, var(--surface-color))}
-  60%{box-shadow:0 0 0 2px color-mix(in srgb, var(--primary-color) 50%, transparent)}
+  animation:pm-ring-primary 1.6s var(--m-ease) 1;
 }
 /* …-Kürzel oben rechts: nur auf Tablet/Telefon (buendelt Darkmode, Export & Backup, Profil).
    Auf dem Desktop bleiben die einzelnen Knoepfe in der Kopfzeile. */
@@ -203,7 +198,7 @@ body.dep-connect-active .dep-canvas .dep-gnode{cursor:crosshair}
 .cl-assignee-pick{ position:relative; flex:0 0 auto; }
 .cl-assignee-btn{
   width:30px; height:30px; padding:0; border:1px solid transparent; background:transparent !important; cursor:pointer;
-  display:grid; place-items:center; border-radius:8px; transition:all .2s ease; color:var(--text-main);
+  display:grid; place-items:center; border-radius:8px; transition:all var(--m-base) var(--m-ease); color:var(--text-main);
 }
 .cl-assignee-btn:hover{ background-color:var(--bg-color) !important; border-color:var(--border-color); box-shadow:0 4px 6px rgba(0,0,0,0.05); transform:translateY(-1px); }
 .cl-assignee-btn .avatar-wrap{ border:none !important; box-shadow:none !important; width:24px; height:24px; }

@@ -65,7 +65,7 @@ input[type="range"]::-webkit-slider-thumb {
     background: var(--primary-color);
     cursor: pointer;
     box-shadow: 0 1px 4px rgba(0,0,0,0.2);
-    transition: transform 0.15s;
+    transition: transform var(--m-fast) var(--m-ease);
 }
 input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.15); }
 input[type="range"]::-moz-range-thumb {

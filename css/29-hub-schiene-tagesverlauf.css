@@ -52,7 +52,7 @@
 .sched-rz.l{ left:0; border-radius:inherit; }
 .sched-rz.r{ right:0; }
 .sched-rz::after{ content:''; position:absolute; top:50%; left:50%; width:3px; height:18px; transform:translate(-50%,-50%); border-radius:2px;
-  background:currentColor; opacity:.35; transition:opacity .15s, height .15s; }
+  background:currentColor; opacity:.35; transition:opacity var(--m-fast) var(--m-ease), height var(--m-fast) var(--m-ease); }
 .sched-ev-rz:hover .sched-rz::after, .sched-ev-rz.is-resizing .sched-rz::after{ opacity:.85; height:24px; }
 .sched-ev-rz.is-resizing{ z-index:20 !important; box-shadow:0 6px 18px rgba(0,0,0,.18) !important; outline:2px solid currentColor; outline-offset:1px; }
 @media (hover:none) {

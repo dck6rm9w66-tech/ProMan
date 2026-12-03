@@ -14,7 +14,7 @@
 .dropdown-content a:last-child { border-bottom: none; }
 /* Notifications & Toasts - Frosted Glass */
 .notif-badge { position: absolute; top: -5px; right: -5px; padding: 2px 5px; font-size: 9px; font-weight: bold; pointer-events: none;}
-.notif-item { padding: 12px; border-bottom: 1px solid var(--border-color); cursor: pointer; transition: 0.2s; display: flex; gap: 12px; align-items: flex-start; }
+.notif-item { padding: 12px; border-bottom: 1px solid var(--border-color); cursor: pointer; transition: all var(--m-base) var(--m-ease); display: flex; gap: 12px; align-items: flex-start; }
 .notif-item:last-child { border-bottom: none; }
 .notif-item:hover { background: rgba(0,0,0,0.05); }
 [data-theme="dark"] .notif-item:hover { background: rgba(255,255,255,0.05); }
@@ -22,7 +22,7 @@
 .notif-content h4 { font-size: 13px; margin-bottom: 4px; color: var(--text-main); }
 .notif-content p { font-size: 11px; color: var(--text-muted); line-height: 1.3;}
 /* Buchungs-Historie: Einträge öffnen die Aufgabe */
-.data-table tr.tt-log-row { cursor: pointer; transition: background-color .15s; }
+.data-table tr.tt-log-row { cursor: pointer; transition: background-color var(--m-fast) var(--m-ease); }
 .data-table tr.tt-log-row:hover, .data-table tr.tt-log-row:focus-visible { background: var(--primary-lightest); outline: none; }
 .data-table tr.tt-log-row:hover td b { text-decoration: underline; text-decoration-color: var(--primary-color); text-underline-offset: 3px; }
 /* Glocke: Bereich „E-Mail-Ausgang" */
@@ -34,23 +34,17 @@
 .notif-section-empty { padding: 0 12px 11px 32px; font-size: 11.5px; line-height: 1.4; color: var(--text-muted); }
 .notif-section .notif-item { background: var(--surface-color); }
 #toast-container { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 10px; z-index: 9999; }
-.toast { background-color: var(--glass-dropdown); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); color: var(--text-main); padding: 15px 20px; border-radius: var(--radius); box-shadow: 0 4px 12px rgba(0,0,0,0.15); border-left: 4px solid var(--success); display: flex; align-items: center; gap: 10px; font-size: 14px; transition: opacity 0.3s; }
+.toast { background-color: var(--glass-dropdown); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); color: var(--text-main); padding: 15px 20px; border-radius: var(--radius); box-shadow: 0 4px 12px rgba(0,0,0,0.15); border-left: 4px solid var(--success); display: flex; align-items: center; gap: 10px; font-size: 14px; transition: opacity var(--m-base) var(--m-ease); }
 .toast.error { border-left-color: var(--danger); }
 .toast.warning { border-left-color: var(--warning); }
 .toast.info { border-left-color: var(--primary-color); }
-@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
-@keyframes slideOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(110%); opacity: 0; } }
 /* === MICRO-INTERACTION ANIMATIONS === */
-@keyframes toastIconPulse {
-    0%,100% { transform: scale(1); }
-    50%     { transform: scale(1.3); }
-}
-.toast i { transition: transform 0.2s; }
-.toast.success-flash i { animation: toastIconPulse 0.4s ease-out; }
+.toast i { transition: transform var(--m-base) var(--m-ease); }
+
 /* --- NOTIFICATION MODAL --- Frosted Glass */
-.notif-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); z-index: 19000; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.25s; }
+.notif-modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); z-index: 19000; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity var(--m-base) var(--m-ease); }
 .notif-modal-overlay.active { opacity: 1; pointer-events: all; }
-.notif-modal-card { background-color: var(--glass-dropdown); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); padding: 32px 28px 24px; max-width: 420px; width: calc(100% - 40px); text-align: center; transform: scale(0.88) translateY(20px); transition: transform 0.28s cubic-bezier(0.34,1.56,0.64,1); position: relative; border-top: 5px solid var(--primary-color); }
+.notif-modal-card { background-color: var(--glass-dropdown); backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,0.3); padding: 32px 28px 24px; max-width: 420px; width: calc(100% - 40px); text-align: center; transform: scale(0.88) translateY(20px); transition: transform var(--m-spring-d) var(--m-spring); position: relative; border-top: 5px solid var(--primary-color); }
 .notif-modal-overlay.active .notif-modal-card { transform: scale(1) translateY(0); }
 .notif-modal-card.danger-card { border-top-color: var(--danger); }
 .notif-modal-card.warning-card { border-top-color: var(--warning); }

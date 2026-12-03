@@ -270,50 +270,10 @@ function addModalClDragHandlers(div) {
     div.draggable = false;
 }
 
+/* Zeile im Aufgaben-/Stack-Dialog – nutzt dieselbe Komponente wie die Checklisten-Ansicht
+   (siehe js/38-checklisten.js). Die Signatur bleibt für alle bestehenden Aufrufer gleich. */
 function buildChecklistItemHTML(title, done, dueDate, assigneeId = '', id = '', startDate = '', duration = null, allDay = false) {
-    let sd = '', stime = ''; if (startDate) { if (startDate.includes('T')) [sd, stime] = startDate.split('T'); else sd = startDate; }
-    /* Ganztägig = keine Uhrzeit vom User gewählt → Feld leer lassen (intern steht der Arbeitsbeginn im startDate) */
-    if (allDay) stime = '';
-    /* Dauer in Minuten → Dezimalstunden (Standard 60 Min = 1 Stunde) */
-    let durMin = (duration === null || duration === undefined || duration === '') ? 0 : parseInt(duration, 10);
-    if (isNaN(durMin) || durMin < 0) durMin = 60;
-    const durHours = Math.round((durMin / 60) * 100) / 100;   /* z. B. 1.5 */
-
-    /* Schmale Avatar-Auswahl: Button zeigt aktuelles Kürzel/Bild, Popup listet alle Benutzer */
-    const curUser = appData.users.find(u => u.id === assigneeId);
-    const curAvatar = assigneeId && curUser ? getAvatarHtml(assigneeId, 'avatar-sm', '') : '<span class="cl-assignee-empty"><i class="fas fa-user"></i></span>';
-    const userMenuItems = `<button type="button" class="cl-assignee-opt" data-uid="" onclick="clPickAssignee(this,'')"><span class="cl-assignee-empty"><i class="fas fa-user-slash"></i></span><span>—</span></button>`
-        + appData.users.map(u => `<button type="button" class="cl-assignee-opt" data-uid="${u.id}" onclick="clPickAssignee(this,'${u.id}')">${getAvatarHtml(u.id, 'avatar-sm', '')}<span>${escapeHtml ? escapeHtml(u.name) : u.name}</span></button>`).join('');
-
-    return `
-    <div class="cl-swipe-container" tabindex="-1">
-        <div class="cl-main-row">
-            <i class="fas fa-grip-vertical cl-drag"></i>
-            <input type="checkbox" class="cl-done" ${done ? 'checked' : ''} onchange="handleModalClCheckbox(this)" title="${_t('cl_done_title')}">
-            <div style="display: flex; flex-direction: column; flex: 1; min-width: 0; justify-content: center;">
-                <div style="display: flex; align-items: center; width: 100%;">
-                    <input type="text" class="cl-title" value="${escapeHtml(title)}" placeholder="...">
-                    <button type="button" class="secondary icon-btn cl-info-btn" onclick="this.closest('.checklist-item').classList.toggle('show-details')" title="${_t('cl_more_title')}" aria-label="${_t('cl_more_title')}"><i class="fas fa-ellipsis-vertical"></i></button>
-                </div>
-            </div>
-        </div>
-        <div class="cl-controls">
-            <input type="hidden" class="cl-assignee" value="${assigneeId}">
-            <div class="cl-assignee-pick" data-ui-min="medium">
-                <button type="button" class="cl-assignee-btn" title="${_t('cl_assignee_title')}" onclick="event.stopPropagation(); this.parentNode.classList.toggle('open')">${curAvatar}</button>
-                <div class="cl-assignee-menu">${userMenuItems}</div>
-            </div>
-            <span class="cl-datespan cl-startspan">
-                <input type="date" class="cl-start-date" value="${sd}" title="${_t('cl_start_date')}" onchange="clStartChanged(this)">
-                <input type="time" class="cl-start-time ${sd ? '' : 'cl-hidden'}" value="${stime}" title="${_t('cl_start_time')}" onchange="clStartChanged(this)">
-            </span>
-            <span class="cl-datespan cl-durspan" data-ui-min="medium"><span class="cl-datelbl">${_t('cl_time')}</span><input type="number" class="cl-dur-hours" value="${durHours}" min="0" max="999" step="0.25" title="${_t('cl_dur_title')}" onchange="clSumDuration()"><span class="cl-durunit">${_t('u_h')}</span></span>
-            <button class="secondary icon-btn cl-dep-btn" data-ui-min="pro" style="padding:4px; font-size:11px; margin-left:4px; color:var(--text-muted);" onclick="openDependencyModalForCl(this)" title="${_t('cl_deps_title')}"><i class="fas fa-link"></i></button>
-            <button class="secondary icon-btn cl-book wk-booktime" data-ui-min="medium" style="padding:4px; font-size:11px; margin-left:4px;" onclick="event.stopPropagation(); clBookFromModal(this)" title="${t('today_book_time')}" aria-label="${t('today_book_time')}"><i class="fas fa-stopwatch"></i></button>
-            <button class="secondary icon-btn cl-delete-btn" style="color:var(--danger); margin-left:10px;" onclick="clRemoveFromModal(this)" tabindex="-1" title="${_t('delete')}"><i class="fas fa-trash"></i><span class="cl-del-lbl">${_t('delete')}</span></button>
-        </div>
-    </div>
-    <div class="cl-deps-display" data-ui-min="pro" style="padding: 0 35px 4px 35px; width: 100%; display: flex; flex-wrap: wrap; gap: 4px;"></div>`;
+    return clRowInner({ title, done, dueDate, assigneeId, id, startDate, duration, allDay }, { mode: 'modal' });
 }
 
 /* Summe der Checkpunkt-Zeiten (in Stunden) für die Anzeige des geschätzten Gesamtaufwands */
@@ -334,6 +294,13 @@ function clPickAssignee(btn, uid) {
     const showBtn = row.querySelector('.cl-assignee-btn');
     if (showBtn) showBtn.innerHTML = uid ? getAvatarHtml(uid, 'avatar-sm', '') : '<span class="cl-assignee-empty"><i class="fas fa-user"></i></span>';
     const pick = btn.closest('.cl-assignee-pick'); if (pick) pick.classList.remove('open');
+    /* Checklisten-Ansicht: sofort speichern */
+    const info = (typeof clRowInfo === 'function') ? clRowInfo(row) : null;
+    if (info && info.item.assigneeId !== (uid || '')) {
+        info.item.assigneeId = uid || '';
+        logActivity('fa-pen', t('act_cp_edited').replace('{k}', info.ptype === 'stack' ? t('act_ms') : t('act_cp')).replace('{n}', info.item.title || ''));
+        saveToLocal(true);
+    }
 }
 
 /* Start-Datum-Picker öffnen (nativer Datepicker) */

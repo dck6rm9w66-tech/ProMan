@@ -1,46 +1,46 @@
-/* ProMan · UI-Animationen (Motion) */
+/* ProMan · Bewegung (Motion) */
 
 /* ============================================================
-   UI-ANIMATIONEN — Motion (die Framer-Motion-Engine als Vanilla-JS)
+   BEWEGUNG — ein System für die ganze App  (Charakter: ruhig & präzise)
    ------------------------------------------------------------
-   ProMan ist kein React-Projekt; Framer Motion selbst setzt React voraus.
-   „Motion" ist der offizielle Nachfolger desselben Teams mit identischer
-   Spring-Physik (animate, spring, stagger, inView). Er wird per CDN
-   geladen (window.Motion). Fehlt er, übernimmt ein eingebauter Ersatz
-   auf Basis der Web Animations API mit einer Spring-Kurve (linear()).
+   Motor: Motion (Nachfolger von Framer Motion, Vanilla-JS, window.Motion).
+   Fehlt er, übernimmt ein Ersatz auf Basis der Web Animations API mit
+   derselben Federkurve (CSS linear()).
 
-   Was animiert wird:
-   • Ansichtswechsel: Blöcke und Karten erscheinen gestaffelt (stagger)
-   • Layout-Animation (wie Framer `layout`): Karten/Widgets/Spalten, die
-     nach einer Änderung woanders stehen, gleiten an die neue Position
-   • Neue Elemente blenden mit Feder ein (wie AnimatePresence-Enter)
-   • Inhalte unterhalb des sichtbaren Bereichs erscheinen beim Scrollen
-     (wie `whileInView`)
-   • Diagramme wachsen ein, Linien zeichnen sich, Zahlen zählen hoch
-   • Dialoge und Toasts federn herein
-   • Navigation: die aktive Markierung gleitet zum neuen Eintrag (wie `layoutId`)
-   Einstellung: appData.settings.motion = 'full' | 'reduced' | 'off'
+   Gemeinsame Werte (auch als CSS-Variablen, siehe css/35-bewegung.css):
+     Dauern   --m-fast 120 ms · --m-base 200 ms · --m-slow 380 ms
+     Kurve    --m-ease  (schnell heraus, weich auslaufen)
+     Feder    --m-spring / --m-spring-d  (fast ohne Nachschwingen)
+   Federn in JS:  S.base · S.soft · S.snap  (siehe unten)
+
+   Choreografie
+   • Ansichtswechsel: Blöcke, dann Karten – kurz gestaffelt, 8–10 px Weg
+   • Layout (wie Framer `layout`): verschobene Karten/Punkte gleiten
+   • Neues erscheint mit kleiner Skalierung, Entferntes klappt zu
+   • Dialoge: öffnen mit Feder, schliessen mit kurzem Ausblenden
+   • Hinweise: gleiten herein und wieder hinaus
+   • Menüs/Popover und Tab-Inhalte blenden auf (CSS, siehe 35-bewegung.css)
+   • Diagramme wachsen, Linien zeichnen sich, Zahlen zählen hoch
+   • Navigation: die aktive Markierung gleitet zum neuen Eintrag
+   Es gibt bewusst keine Einstellung und keine Reaktion auf die
+   Systemeinstellung „Bewegung reduzieren“.
    ============================================================ */
 const PM = (function () {
     const getM = () => (window.Motion && typeof window.Motion.animate === 'function') ? window.Motion : null;
-    const mqReduce = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-    const SPRING = { visualDuration: 0.42, bounce: 0.2 };
-    const SPRING_SOFT = { visualDuration: 0.5, bounce: 0.1 };
-    const SPRING_POP = { visualDuration: 0.4, bounce: 0.32 };
-    const EASE_OUT = [0.16, 1, 0.3, 1];
+    /* Federn: ruhig & präzise – kurz, satt, kaum Nachschwingen */
+    const SPRING = { visualDuration: 0.32, bounce: 0.1 };        /* Standard: Karten, Layout, Dialoge */
+    const SPRING_SOFT = { visualDuration: 0.4, bounce: 0.04 };   /* grosse Flächen, Einblenden */
+    const SPRING_POP = { visualDuration: 0.28, bounce: 0.16 };   /* kleine Elemente, Bestätigungen */
+    const EASE_OUT = [0.2, 0.7, 0.2, 1];
+    const EASE_IN = [0.4, 0, 1, 1];
     let depth = 0;
     let reveals = [];
     const TRANSFORM_KEYS = ['x', 'y', 'scale', 'scaleX', 'scaleY', 'rotate'];
     let SUPPORTS_LINEAR = false;
     try { SUPPORTS_LINEAR = !!(window.CSS && CSS.supports && CSS.supports('transition-timing-function', 'linear(0, 1)')); } catch (e) {}
 
-    /* 0 = aus, 1 = reduziert (nur Überblendungen), 2 = flüssig */
-    function level() {
-        const s = (typeof appData !== 'undefined' && appData.settings && appData.settings.motion) || 'full';
-        if (s === 'off') return 0;
-        if (s === 'reduced' || (mqReduce && mqReduce.matches)) return 1;
-        return 2;
-    }
+    /* Immer volle Bewegung (2). 0 nur für automatische Tests (window.__pmOff = true). */
+    function level() { return (typeof window !== 'undefined' && window.__pmOff) ? 0 : 2; }
 
     /* Gedämpfte Feder → CSS linear()-Kurve (für CSS-Übergänge und den Ersatz-Motor) */
     function springCurve(bounce, vd) {
@@ -222,16 +222,14 @@ const PM = (function () {
         for (let i = 0; i < 3 && root.children.length === 1; i++) root = root.children[0];
         return Array.from(root.children).filter(e => { const r = e.getBoundingClientRect(); return (r.width || r.height) && r.top < window.innerHeight + 40; }).slice(0, 14);
     }
-    function enter(c, lv) {
+    function enter(c) {
         const bl = blocks(c);
-        bl.forEach((el, i) => run(el, lv === 2 ? { opacity: [0, 1], y: [18, 0] } : { opacity: [0, 1] },
-            lv === 2 ? { spring: SPRING_SOFT, delay: i * 0.05, init: true } : { duration: 0.22, delay: i * 0.02, init: true }));
-        if (lv < 2) return;
+        bl.forEach((el, i) => run(el, { opacity: [0, 1], y: [10, 0] }, { spring: SPRING_SOFT, delay: Math.min(i, 8) * 0.035, init: true }));
         let vis = 0, rev = 0;
         c.querySelectorAll(ITEM_SEL).forEach(el => {
             if (bl.includes(el)) return;
             const r = el.getBoundingClientRect(); if (!r.width && !r.height) return;
-            if (inViewport(r)) { if (vis < 40) { run(el, { opacity: [0, 1], y: [12, 0], scale: [0.97, 1] }, { spring: SPRING, delay: 0.08 + vis * 0.025, init: true }); vis++; } }
+            if (inViewport(r)) { if (vis < 36) { run(el, { opacity: [0, 1], y: [8, 0], scale: [0.985, 1] }, { spring: SPRING, delay: 0.06 + Math.min(vis, 24) * 0.018, init: true }); vis++; } }
             else if (rev < 150 && el.offsetParent !== null) { reveal(el); rev++; }
         });
         charts(c);
@@ -239,7 +237,7 @@ const PM = (function () {
     }
     /* whileInView: Element erscheint, sobald es ins Bild scrollt (einmalig) */
     function reveal(el) {
-        const kf = { opacity: [0, 1], y: [20, 0] };
+        const kf = { opacity: [0, 1], y: [12, 0] };
         if (el.style.transform || el.style.opacity) return;
         el.__pmSaved = { opacity: '', transform: '', willChange: el.style.willChange };
         applyFirst(el, kf);
@@ -284,7 +282,7 @@ const PM = (function () {
             run(mv.el, { x: [dx, 0], y: [dy, 0] }, { spring: SPRING, init: true });
             n++;
         });
-        fresh.forEach((el, i) => { run(el, { opacity: [0, 1], scale: [0.95, 1] }, { spring: SPRING_POP, delay: i * 0.03, init: true }); charts(el); });
+        fresh.forEach((el, i) => { run(el, { opacity: [0, 1], scale: [0.97, 1], y: [-4, 0] }, { spring: SPRING, delay: Math.min(i, 10) * 0.025, init: true }); charts(el); });
     }
     /* FLIP für eine direkte Umsortierung im DOM (z. B. Widgets ziehen) */
     function flipChildren(container, mutate, exclude) {
@@ -300,39 +298,67 @@ const PM = (function () {
         });
     }
 
+    /* ---------- Ziehen & Sortieren (Kanban, Checklisten, Vorlagen) ---------- */
+    /* Gezogenes Abbild hebt sich an */
+    function lift(g) {
+        if (!g) return;
+        if (!level()) { g.style.boxShadow = '0 16px 32px rgba(0,0,0,.2)'; return; }
+        g.animate([{ transform: 'scale(1)', boxShadow: '0 0 0 rgba(0,0,0,0)' }, { transform: 'scale(1.02)', boxShadow: '0 16px 32px rgba(0,0,0,.2)' }],
+            { duration: 200, easing: 'cubic-bezier(.2,.9,.3,1.03)', fill: 'forwards' });
+    }
+    function layoutTop(el) {
+        const r = el.getBoundingClientRect(), tf = getComputedStyle(el).transform;
+        if (!tf || tf === 'none' || typeof DOMMatrixReadOnly === 'undefined') return { x: r.left, y: r.top };
+        const m = new DOMMatrixReadOnly(tf); return { x: r.left - m.m41, y: r.top - m.m42 };
+    }
+    /* Platzhalter wandert: die übrigen Elemente gleiten aus dem Weg */
+    function glide(container, mutate, filter) {
+        if (!container) { mutate(); return; }
+        const kids = Array.from(container.children).filter(k => k.offsetParent !== null && (!filter || filter(k)));
+        const before = level() ? new Map(kids.map(k => [k, layoutTop(k)])) : null;
+        mutate();
+        if (!before) return;
+        kids.forEach(k => {
+            if (!k.isConnected) return;
+            const o = before.get(k), n = layoutTop(k);
+            const dx = o.x - n.x, dy = o.y - n.y;
+            if (Math.abs(dx) > 1 || Math.abs(dy) > 1) k.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2,.7,.2,1)' });
+        });
+    }
+
     /* ---------- Diagramme & Zahlen ---------- */
     function charts(root) {
         if (level() < 2 || !root || !root.querySelectorAll) return;
         const q = (s, max) => Array.from(root.querySelectorAll(s)).slice(0, max || 200);
         q('.wk-tr-fill, .hw-svg rect', 160).forEach((el, i) => {
             if (!(el instanceof SVGElement)) el.style.transformOrigin = '50% 100%';
-            run(el, { scaleY: [0, 1] }, { spring: SPRING_POP, delay: 0.1 + (i % 24) * 0.025, init: true });
+            run(el, { scaleY: [0, 1] }, { spring: SPRING_SOFT, delay: 0.08 + (i % 24) * 0.018, init: true });
         });
         q('.wk-prio-track > i, .pb-fill, .wk-dist-seg, .hw-hbars .wk-prio-track i', 120).forEach((el, i) => {
             el.style.transformOrigin = '0 50%';
-            run(el, { scaleX: [0, 1] }, { spring: SPRING_SOFT, delay: 0.1 + (i % 20) * 0.03, init: true });
+            run(el, { scaleX: [0, 1] }, { spring: SPRING_SOFT, delay: 0.08 + (i % 20) * 0.02, init: true });
         });
-        q('.hw-pie-svg', 12).forEach(svg => run(svg, { opacity: [0, 1], rotate: [-75, 0], scale: [0.75, 1] }, { spring: SPRING_POP, delay: 0.08, init: true }));
+        q('.hw-pie-svg', 12).forEach(svg => run(svg, { opacity: [0, 1], rotate: [-24, 0], scale: [0.92, 1] }, { spring: SPRING_SOFT, delay: 0.06, init: true }));
         q('.hw-svg path', 80).forEach((p, i) => {
             if (p.closest('.hw-pie-svg') || p.classList.contains('hw-gauge-bg')) return;
             if (p.style.fill === 'none' && !p.style.strokeDasharray) draw(p, 0.12 + i * 0.05);
-            else run(p, { opacity: [0, 1] }, { duration: 0.5, delay: 0.2, init: true });
+            else run(p, { opacity: [0, 1] }, { duration: 0.38, delay: 0.14, init: true });
         });
-        q('.hw-svg circle', 160).forEach((el, i) => { if (el.closest('.hw-pie-svg')) return; run(el, { scale: [0, 1] }, { spring: SPRING_POP, delay: 0.3 + Math.min(i, 60) * 0.008, init: true }); });
-        q('.hw-svg polygon:not(.hw-web)', 12).forEach(el => run(el, { scale: [0, 1], opacity: [0, 1] }, { spring: SPRING_POP, delay: 0.15, init: true }));
-        q('.hw-tile, .hw-hc:not(.pad), .hw-kpi-top li', 90).forEach((el, i) => run(el, { opacity: [0, 1], scale: [0.85, 1] }, { spring: SPRING, delay: 0.08 + Math.min(i, 45) * 0.012, init: true }));
+        q('.hw-svg circle', 160).forEach((el, i) => { if (el.closest('.hw-pie-svg')) return; run(el, { scale: [0, 1] }, { spring: SPRING, delay: 0.24 + Math.min(i, 60) * 0.006, init: true }); });
+        q('.hw-svg polygon:not(.hw-web)', 12).forEach(el => run(el, { scale: [0.6, 1], opacity: [0, 1] }, { spring: SPRING_SOFT, delay: 0.12, init: true }));
+        q('.hw-tile, .hw-hc:not(.pad), .hw-kpi-top li', 90).forEach((el, i) => run(el, { opacity: [0, 1], scale: [0.96, 1] }, { spring: SPRING, delay: 0.06 + Math.min(i, 45) * 0.01, init: true }));
         q('.wk-stat-ring', 6).forEach(ring => {
             const p = parseFloat(ring.style.getPropertyValue('--p')) || 0;
             if (!p) return;
             ring.style.setProperty('--p', 0);
-            tween(0, p, 1.1, v => ring.style.setProperty('--p', v.toFixed(1)), () => ring.style.setProperty('--p', p));
+            tween(0, p, 0.8, v => ring.style.setProperty('--p', v.toFixed(1)), () => ring.style.setProperty('--p', p));
         });
     }
     function draw(p, delay) {
         let len = 0; try { len = p.getTotalLength(); } catch (e) {}
         if (!len || len > 6000) return;
         p.style.strokeDasharray = len; p.style.strokeDashoffset = len;
-        run(p, { strokeDashoffset: [len, 0] }, { duration: 0.9, ease: [0.65, 0, 0.35, 1], delay, keep: true, onDone: () => { p.style.strokeDasharray = ''; p.style.strokeDashoffset = ''; } });
+        run(p, { strokeDashoffset: [len, 0] }, { duration: 0.7, ease: [0.45, 0, 0.2, 1], delay, keep: true, onDone: () => { p.style.strokeDasharray = ''; p.style.strokeDashoffset = ''; } });
     }
     const COUNT_SEL = '.wk-hero-num, .hw-kpi-num, .wk-stat-ring > span, .wk-stat-nums b, .tt-kpi-value, .hw-donut-num, .hw-gauge-num';
     function counts(root) {
@@ -353,7 +379,7 @@ const PM = (function () {
             if (!isFinite(val) || Math.abs(val) < 1 || Math.abs(val) > 99999) return;
             const fmt = v => { let s = v.toFixed(decimals); if (dec === ',') s = s.replace('.', ','); return (tok.startsWith('+') && v > 0 ? '+' : '') + s; };
             tn.nodeValue = orig.replace(tok, fmt(0));
-            tween(0, val, 0.9, v => { tn.nodeValue = orig.replace(tok, fmt(v)); }, () => { tn.nodeValue = orig; });
+            tween(0, val, 0.7, v => { tn.nodeValue = orig.replace(tok, fmt(v)); }, () => { tn.nodeValue = orig; });
         });
     }
 
@@ -391,7 +417,7 @@ const PM = (function () {
             pill.remove();
             requestAnimationFrame(() => requestAnimationFrame(() => owner.classList.remove('pm-snap')));
         };
-        const ctl = run(pill, { x: [oldRect.left - nr.left, 0], y: [oldRect.top - nr.top, 0], scaleX: [oldRect.width / nr.width, 1], scaleY: [oldRect.height / nr.height, 1] }, { spring: SPRING_POP, keep: true, init: 'force', onDone: end });
+        const ctl = run(pill, { x: [oldRect.left - nr.left, 0], y: [oldRect.top - nr.top, 0], scaleX: [oldRect.width / nr.width, 1], scaleY: [oldRect.height / nr.height, 1] }, { spring: SPRING, keep: true, init: 'force', onDone: end });
         if (!ctl) end();
         setTimeout(end, 1500);
     }
@@ -446,29 +472,38 @@ const PM = (function () {
     }
 
     function after(s) {
-        const lv = level();
-        if (!lv) return;
+        if (!level()) return;
         const c = document.getElementById('mainContainer');
         if (!c) return;
         cleanupReveals();
         const entering = s.view !== (typeof currentView !== 'undefined' ? currentView : '') || s.sub !== subSig();
-        try { if (entering) enter(c, lv); else if (lv === 2) flip(c, s.rects, s.keys); } catch (e) { console.warn('[motion]', e); }
+        try { if (entering) enter(c); else flip(c, s.rects, s.keys); } catch (e) { console.warn('[motion]', e); }
     }
 
     /* ---------- Dialoge ---------- */
+    const narrow = () => window.innerWidth <= 1088;
     function modalIn(ov) {
-        const lv = level(); if (!lv) return;
+        if (!level()) return;
         const box = ov.querySelector('.modal-content'); if (!box) return;
-        if (lv === 1) { run(box, { opacity: [0, 1] }, { duration: 0.2, init: true }); return; }
-        const narrow = window.innerWidth <= 1088;
-        if (narrow && box.classList.contains('bottom-sheet-mobile')) run(box, { y: ['100%', '0%'] }, { spring: { visualDuration: 0.45, bounce: 0.14 }, init: true });
-        else if (narrow) run(box, { x: ['100%', '0%'] }, { spring: { visualDuration: 0.45, bounce: 0.08 }, init: true });
-        else run(box, { opacity: [0, 1], scale: [0.94, 1], y: [24, 0] }, { spring: SPRING_POP, init: true });
+        run(ov, { opacity: [0, 1] }, { duration: 0.18, ease: EASE_OUT, init: true });
+        if (narrow() && box.classList.contains('bottom-sheet-mobile')) run(box, { y: ['100%', '0%'] }, { spring: SPRING_SOFT, init: true });
+        else if (narrow()) run(box, { x: ['100%', '0%'] }, { spring: SPRING_SOFT, init: true });
+        else run(box, { opacity: [0, 1], scale: [0.97, 1], y: [10, 0] }, { spring: SPRING, init: true });
         const body = box.querySelector('.modal-body-simple, .modal-body, .settings-body, .modal-scroll');
-        if (body) Array.from(body.children).slice(0, 10).forEach((ch, i) => {
+        if (body) Array.from(body.children).slice(0, 6).forEach((ch, i) => {
             const r = ch.getBoundingClientRect(); if (!r.height) return;
-            run(ch, { opacity: [0, 1], y: [10, 0] }, { spring: SPRING_SOFT, delay: 0.06 + i * 0.03, init: true });
+            run(ch, { opacity: [0, 1], y: [6, 0] }, { spring: SPRING_SOFT, delay: 0.04 + i * 0.02, init: true });
         });
+    }
+    /* Schliessen: Die App arbeitet sofort weiter (Klasse „active" ist weg, keine Klicks mehr);
+       der Hintergrund blendet per CSS aus, der Dialog selbst geht kurz zurück – wie ein Exit. */
+    function modalOut(ov) {
+        if (!level() || !ov.isConnected) return;
+        const box = ov.querySelector('.modal-content'); if (!box) return;
+        const r = box.getBoundingClientRect(); if (!r.width || !r.height) return;
+        if (narrow() && box.classList.contains('bottom-sheet-mobile')) run(box, { y: ['0%', '100%'] }, { duration: 0.22, ease: EASE_IN });
+        else if (narrow()) run(box, { x: ['0%', '100%'] }, { duration: 0.22, ease: EASE_IN });
+        else run(box, { opacity: [1, 0], scale: [1, 0.98], y: [0, 6] }, { duration: 0.16, ease: EASE_IN });
     }
     function watchModals() {
         const mo = new MutationObserver(list => {
@@ -476,25 +511,45 @@ const PM = (function () {
                 const el = r.target;
                 if (!el.classList || !el.classList.contains('modal-overlay')) return;
                 const was = /(^|\s)active(\s|$)/.test(r.oldValue || '');
-                if (el.classList.contains('active') && !was) modalIn(el);
+                const is = el.classList.contains('active');
+                if (is && !was) modalIn(el);
+                else if (!is && was) modalOut(el);
             });
         });
         mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
     }
 
-    /* ---------- Toasts ---------- */
+    /* ---------- Hinweise (Toasts) ---------- */
+    function toastIn(toast) {
+        toast.style.animation = 'none';
+        run(toast, { opacity: [0, 1], x: [24, 0] }, { spring: SPRING, init: true });
+        const ic = toast.querySelector(':scope > i');
+        if (ic) run(ic, { scale: [0.5, 1], opacity: [0, 1] }, { spring: SPRING_POP, delay: 0.06, init: true });
+    }
+    /* Hinaus: zur Seite ausblenden, dann die Höhe schliessen – die übrigen rücken weich nach */
+    function toastOut(toast) {
+        if (!toast || !toast.isConnected || toast.__pmOut) return;
+        toast.__pmOut = true;
+        const rm = () => toast.remove();
+        if (!level()) { rm(); return; }
+        const h = toast.offsetHeight;
+        const a = toast.animate([{ opacity: 1, transform: 'translateX(0)' }, { opacity: 0, transform: 'translateX(24px)' }], { duration: 160, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+        a.onfinish = () => {
+            toast.style.overflow = 'hidden';
+            const b = toast.animate([{ height: h + 'px', marginTop: getComputedStyle(toast).marginTop, marginBottom: getComputedStyle(toast).marginBottom, paddingTop: getComputedStyle(toast).paddingTop, paddingBottom: getComputedStyle(toast).paddingBottom },
+                                     { height: '0px', marginTop: '0px', marginBottom: '0px', paddingTop: '0px', paddingBottom: '0px' }], { duration: 180, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' });
+            b.onfinish = rm;
+        };
+        setTimeout(rm, 900);
+    }
     function hookToast() {
         if (typeof window._rawToast !== 'function' || window._rawToast.__pm) return;
         const inner = window._rawToast;
         const wrapped = function () {
             const r = inner.apply(this, arguments);
-            const lv = level();
             const box = document.getElementById('toast-container');
             const toast = box && box.lastElementChild;
-            if (lv && toast) {
-                toast.style.animation = 'none';
-                run(toast, lv === 2 ? { opacity: [0, 1], x: [56, 0], scale: [0.9, 1] } : { opacity: [0, 1] }, lv === 2 ? { spring: SPRING_POP, init: true } : { duration: 0.2, init: true });
-            }
+            if (level() && toast) toastIn(toast);
             return r;
         };
         wrapped.__pm = true;
@@ -521,25 +576,29 @@ const PM = (function () {
         }
     }
     function applyRootClass() {
-        const lv = level(), root = document.documentElement;
-        root.classList.toggle('pm-on', lv > 0);
-        root.classList.toggle('pm-full', lv === 2);
-        root.classList.toggle('pm-off', lv === 0);
+        const on = level() > 0, root = document.documentElement;
+        root.classList.toggle('pm-on', on);
+        root.classList.toggle('pm-full', on);
+        root.classList.toggle('pm-off', !on);
     }
     function init() {
         hook();
         hookToast();
-        /* Federkurven als CSS-Variablen für Hover/Press-Übergänge */
+        /* Federkurven als CSS-Variablen – dieselbe Feder wie in JS (für Hover/Press & Übergänge) */
         if (SUPPORTS_LINEAR) {
-            const a = springCurve(0.35, 0.32), b = springCurve(0.18, 0.4);
+            const a = springCurve(SPRING.bounce, SPRING.visualDuration), b = springCurve(SPRING_SOFT.bounce, SPRING_SOFT.visualDuration);
             const st = document.documentElement.style;
-            st.setProperty('--pm-spring', a.css); st.setProperty('--pm-spring-d', a.dur.toFixed(2) + 's');
-            st.setProperty('--pm-spring-soft', b.css); st.setProperty('--pm-spring-soft-d', b.dur.toFixed(2) + 's');
+            st.setProperty('--m-spring', a.css); st.setProperty('--m-spring-d', a.dur.toFixed(2) + 's');
+            st.setProperty('--m-spring-soft', b.css); st.setProperty('--m-spring-soft-d', b.dur.toFixed(2) + 's');
         }
-        const start = () => { applyRootClass(); watchModals(); watchMagnets(); watchNavActive(); if (mqReduce && mqReduce.addEventListener) mqReduce.addEventListener('change', applyRootClass); };
+        /* Alte, nicht mehr verwendete Einstellung aus gespeicherten Daten entfernen */
+        try { if (typeof appData !== 'undefined' && appData.settings && 'motion' in appData.settings) delete appData.settings.motion; } catch (e) {}
+        const start = () => { applyRootClass(); watchModals(); watchMagnets(); watchNavActive(); };
         if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
     }
     init();
 
-    return { run, flipChildren, charts, level, applyRootClass, engine: () => getM() ? 'motion' : 'waapi' };
+    /* Für andere Module: gemeinsame Federn und Kurven */
+    const S = { base: SPRING, soft: SPRING_SOFT, snap: SPRING_POP };
+    return { run, flipChildren, charts, level, applyRootClass, toastOut, lift, glide, layoutTop, S, EASE_OUT, EASE_IN, engine: () => getM() ? 'motion' : 'waapi' };
 })();

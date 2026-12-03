@@ -22,7 +22,7 @@
   display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;
   padding:8px 13px;border-radius:999px !important;
   background:var(--surface-color) !important;color:var(--text-muted) !important;
-  border:1px solid var(--border-color) !important;transition:.15s;
+  border:1px solid var(--border-color) !important;transition:all var(--m-fast) var(--m-ease);
 }
 .dep-lvl.on{
   background:var(--wk-graphite) !important;color:#fff !important;border-color:var(--wk-graphite) !important;
@@ -124,13 +124,13 @@
 .wk-trend{display:flex;align-items:flex-end;gap:8px;height:88px}
 .wk-tr-col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
 .wk-tr-bar{position:relative;width:100%;max-width:26px;flex:1;background:var(--bg-color);border-radius:5px;display:flex;align-items:flex-end;overflow:hidden}
-.wk-tr-fill{position:relative;width:100%;background:var(--wk-graphite);border-radius:5px;min-height:2px;transition:height .4s;z-index:1}
+.wk-tr-fill{position:relative;width:100%;background:var(--wk-graphite);border-radius:5px;min-height:2px;transition:height var(--m-slow) var(--m-ease);z-index:1}
 .wk-tr-fill.full{background:var(--success)}
 [data-theme="dark"] .wk-tr-fill{background:var(--accent)}
 .wk-tr-col u{font-family:var(--ff-data);font-size:9.5px;color:var(--text-muted);text-decoration:none; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 /* Statusverteilung */
 .wk-dist{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--bg-color);margin-bottom:12px}
-.wk-dist-seg{height:100%;transition:width .4s}
+.wk-dist-seg{height:100%;transition:width var(--m-slow) var(--m-ease)}
 .wk-dist-legend{display:flex;flex-wrap:wrap;gap:12px}
 .wk-dist-legend span{display:inline-flex;align-items:center;gap:5px;font-family:var(--ff-data);font-size:11px;color:var(--text-muted)}
 .wk-dist-legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
@@ -139,7 +139,7 @@
 .wk-prio-row{display:flex;align-items:center;gap:10px}
 .wk-prio-lbl{font-size:11px;font-weight:600;width:56px;flex-shrink:0}
 .wk-prio-track{flex:1;height:8px;border-radius:5px;background:var(--bg-color);overflow:hidden}
-.wk-prio-track i{display:block;height:100%;border-radius:5px;transition:width .4s;min-width:2px}
+.wk-prio-track i{display:block;height:100%;border-radius:5px;transition:width var(--m-slow) var(--m-ease);min-width:2px}
 .wk-prio-row b{font-family:var(--ff-data);font-size:13px;width:22px;text-align:right}
 @media (max-width:1023px) {
   .wk-graphs{grid-template-columns:1fr}

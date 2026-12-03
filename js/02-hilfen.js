@@ -41,8 +41,9 @@ function _rawToast(msg, type='success') {
     const container = document.getElementById('toast-container');
     const toast = document.createElement('div'); toast.className = `toast ${type}`; toast.innerHTML = `${icon} <span>${msg}</span>`;
     container.appendChild(toast);
-    if(type === 'success') { setTimeout(() => toast.classList.add('success-flash'), 50); }
-    setTimeout(() => { toast.style.animation = 'slideOut 0.35s ease-in forwards'; setTimeout(() => toast.remove(), 350); }, 3800);
+    /* Hinweise mit „Rückgängig" bleiben länger stehen; Ein-/Ausblenden übernimmt die Motion-Engine */
+    const stay = toast.querySelector('.toast-undo') ? 6000 : 3800;
+    setTimeout(() => { if (window.PM && PM.toastOut) PM.toastOut(toast); else toast.remove(); }, stay);
 }
 
 function logActivity(icon, text) {

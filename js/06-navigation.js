@@ -257,7 +257,7 @@ function renderPlanner(c) {
             border:none; border-radius:0; padding:9px 22px; font-size:13px; font-weight:${active?'700':'500'};
             background:${active ? 'var(--primary-color)' : 'transparent'};
             color:${active ? '#fff' : 'var(--text-muted)'};
-            cursor:pointer; display:flex; align-items:center; gap:7px; transition:all 0.18s;
+            cursor:pointer; display:flex; align-items:center; gap:7px; transition:all var(--m-base) var(--m-ease);
             border-right:${idx < tabs.length - 1 ? '1px solid var(--border-color)' : 'none'};
         ">${tab.label}</button>`;
     });

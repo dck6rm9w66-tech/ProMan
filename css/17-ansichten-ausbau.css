@@ -19,7 +19,7 @@
 .tt-detail-head b{color:var(--text-main);font-weight:700}
 .tt-detail-row{
   display:flex;align-items:center;gap:12px;padding:8px 10px;margin-bottom:6px;
-  background:var(--bg-color);border-radius:var(--radius);transition:transform .14s;
+  background:var(--bg-color);border-radius:var(--radius);transition:transform var(--m-fast) var(--m-ease);
 }
 .tt-detail-row:hover{transform:translateX(2px)}
 .tt-detail-row.abs{border-left:4px solid var(--tt-abs,var(--border-color))}
@@ -82,7 +82,7 @@
   border:1px solid var(--border-color);
 }
 .wk-effort-bar i{
-  display:block;height:100%;background:var(--wk-graphite);border-radius:6px;transition:width .3s;
+  display:block;height:100%;background:var(--wk-graphite);border-radius:6px;transition:width var(--m-slow) var(--m-ease);
 }
 [data-theme="dark"] .wk-effort-bar i{background:var(--accent)}
 .wk-effort-bar i.over{background:var(--danger)}
@@ -94,7 +94,7 @@
   position:absolute;top:3px;height:18px;border-radius:5px;
   background:color-mix(in srgb, var(--abs) 22%, transparent);
   border:1px solid var(--abs);display:flex;align-items:center;justify-content:center;
-  cursor:pointer;transition:transform .14s, filter .14s;z-index:2;
+  cursor:pointer;transition:transform var(--m-fast) var(--m-ease), filter var(--m-fast) var(--m-ease);z-index:2;
 }
 .gantt-abs-chip i{font-size:10px;color:var(--abs)}
 .gantt-abs-chip:hover{transform:translateY(-1px);filter:brightness(1.05);z-index:5}
@@ -111,7 +111,7 @@
 .notes-left-pane .draggable-item{
   padding:12px 14px !important;margin-bottom:8px !important;border-radius:var(--radius) !important;
   border:1px solid var(--border-color) !important;background:var(--surface-color) !important;
-  box-shadow:var(--shadow);transition:transform .14s, border-color .14s;
+  box-shadow:var(--shadow);transition:transform var(--m-fast) var(--m-ease), border-color var(--m-fast) var(--m-ease);
 }
 .notes-left-pane .draggable-item:hover{transform:translateX(2px);border-color:var(--wk-graphite-2) !important}
 /* aktive Notiz: gelber Streifen statt blasser Fläche */
@@ -130,7 +130,7 @@
 .modal-tab-btn, .stack-tab-btn{
   background:transparent !important;color:var(--text-muted) !important;
   border:none !important;border-bottom:3px solid transparent !important;border-radius:0 !important;
-  font-weight:600 !important;padding:14px 20px !important;transition:color .15s, border-color .15s !important;
+  font-weight:600 !important;padding:14px 20px !important;transition:color var(--m-fast) var(--m-ease), border-color var(--m-fast) var(--m-ease) !important;
 }
 .modal-tab-btn:hover, .stack-tab-btn:hover{
   color:var(--text-main) !important;background:transparent !important;transform:none !important;
@@ -159,8 +159,8 @@
 .wk-hero.compact .wk-hero-num{font-size:44px;margin-top:2px}
 .wk-hero.compact .wk-hero-num small{font-size:15px}
 .wk-hero-track{position:relative;height:22px;border-radius:8px;background:#333B44;overflow:hidden;margin:10px 0 0;max-width:280px;display:flex;align-items:center}
-.wk-hero-track .wk-elapsed{position:absolute;left:0;top:0;height:100%;background:#ffc93c;opacity:.20;border-radius:8px 0 0 8px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
-.wk-hero-track .wk-booked{position:absolute;left:0;top:0;height:100%;background:#ffc93c;border-radius:8px 0 0 8px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.wk-hero-track .wk-elapsed{position:absolute;left:0;top:0;height:100%;background:#ffc93c;opacity:.20;border-radius:8px 0 0 8px;transition:width var(--m-slow) var(--m-ease)}
+.wk-hero-track .wk-booked{position:absolute;left:0;top:0;height:100%;background:#ffc93c;border-radius:8px 0 0 8px;transition:width var(--m-slow) var(--m-ease)}
 .wk-hero-track .wk-track-label{position:relative;z-index:2;width:100%;text-align:center;font-size:11px;font-weight:700;color:#FFFFFF;font-family:var(--ff-data);letter-spacing:.01em;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,.55)}
 .wk-hero.compact .wk-hero-note{margin-top:10px}
 .wk-hero.compact .wk-hero-acts{margin-top:auto;padding-top:16px}

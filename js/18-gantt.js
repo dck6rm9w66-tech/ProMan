@@ -287,7 +287,7 @@ function renderTimeline(c) {
         .timeline-left-col { position: sticky; left: 0; z-index: 20; background-color: var(--surface-color) !important; width: 220px; min-width: 220px; flex-shrink: 0; border-right: 1px solid var(--border-color); height: 100%; box-sizing: border-box;}
         .timeline-header-col { position: sticky; left: 0; z-index: 35; background-color: var(--surface-color) !important; width: 220px; min-width: 220px; flex-shrink: 0; border-right: 1px solid var(--border-color); }
         
-        .gantt-row { display: flex; align-items: center; border-bottom: 1px solid var(--border-color); height: 32px; background: var(--surface-color); transition: filter 0.2s; position:relative;}
+        .gantt-row { display: flex; align-items: center; border-bottom: 1px solid var(--border-color); height: 32px; background: var(--surface-color); transition: filter var(--m-base) var(--m-ease); position:relative;}
         .gantt-row:nth-child(even) { background-color: rgba(0,0,0,0.02); }
         .gantt-row:nth-child(even) .timeline-left-col { filter: brightness(0.97); }
         .gantt-row:hover { background-color: rgba(0,0,0,0.05); }
@@ -298,18 +298,18 @@ function renderTimeline(c) {
         [data-theme="dark"] .gantt-row:hover { background-color: rgba(255,255,255,0.05); }
         [data-theme="dark"] .gantt-row:hover .timeline-left-col { filter: brightness(1.06); }
 
-        .gantt-bar { position: absolute; height: 20px; top: 6px; border-radius: 6px; display: flex; align-items: center; color: white; font-size: 11px; font-weight: bold; padding: 0 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.15); overflow: hidden; transition: box-shadow 0.2s, filter 0.2s; cursor: pointer; white-space:nowrap; text-overflow:ellipsis;}
+        .gantt-bar { position: absolute; height: 20px; top: 6px; border-radius: 6px; display: flex; align-items: center; color: white; font-size: 11px; font-weight: bold; padding: 0 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.15); overflow: hidden; transition: box-shadow var(--m-base) var(--m-ease), filter var(--m-base) var(--m-ease); cursor: pointer; white-space:nowrap; text-overflow:ellipsis;}
         .gantt-bar.is-diamond { border-radius: 50%; width: 20px; padding: 0; justify-content: center; transform: translateX(-10px); }
         .gantt-bar:hover { filter: brightness(1.1); box-shadow: 0 4px 8px rgba(0,0,0,0.2); z-index: 10; }
         
-        .gantt-resize-handle { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; z-index: 5; opacity: 0; transition: opacity 0.2s; background: rgba(255,255,255,0.3); }
+        .gantt-resize-handle { position: absolute; top: 0; bottom: 0; width: 10px; cursor: ew-resize; z-index: 5; opacity: 0; transition: opacity var(--m-base) var(--m-ease); background: rgba(255,255,255,0.3); }
         .gantt-resize-handle.start { left: 0; border-radius: 6px 0 0 6px; }
         .gantt-resize-handle.end { right: 0; border-radius: 0 6px 6px 0; }
         .gantt-move-handle { position: absolute; inset: 0 10px; cursor: grab; z-index: 4; }
         .gantt-bar:hover .gantt-resize-handle { opacity: 1; }
 
         .gantt-link-group { cursor: pointer; }
-        .gantt-link-group .visible-line { transition: stroke-width 0.2s, filter 0.2s; }
+        .gantt-link-group .visible-line { transition: stroke-width var(--m-base) var(--m-ease), filter var(--m-base) var(--m-ease); }
         .gantt-link-group:hover .visible-line { stroke-width: 4px; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.3)); stroke: var(--danger) !important; }
         .gantt-link-group:hover marker polygon { fill: var(--danger) !important; }
     </style>
@@ -684,7 +684,7 @@ function renderTimeline(c) {
             let isComp = item.type === 'stack' ? item.data.status === 'completed' : isTaskDone(item.data); let isPaused = item.type === 'stack' ? item.data.status === 'paused' : (item.data.isPaused && !isComp);
             let pausedIcon = isPaused ? '<i class="fas fa-pause" style="color:var(--warning); margin-right:4px;"></i>' : ''; let opacity = isComp ? 'opacity:0.6;' : '';
 
-            unschHtml += `<div class="cal-event" style="background:var(--surface-color); border:1px solid var(--border-color); padding:8px 15px; border-radius:20px; cursor:pointer; display:inline-flex; align-items:center; flex-direction:row; box-shadow:var(--shadow); transition:0.2s; ${opacity}" onclick="${fn}" onmouseover="this.style.borderColor='var(--primary-color)'" onmouseout="this.style.borderColor='var(--border-color)'"><i class="fas ${icon}" style="color:var(--primary-color); margin-right:8px;"></i><span style="font-weight:bold; white-space:nowrap;">${pausedIcon}${title}</span></div>`;
+            unschHtml += `<div class="cal-event" style="background:var(--surface-color); border:1px solid var(--border-color); padding:8px 15px; border-radius:20px; cursor:pointer; display:inline-flex; align-items:center; flex-direction:row; box-shadow:var(--shadow); transition:all var(--m-base) var(--m-ease); ${opacity}" onclick="${fn}" onmouseover="this.style.borderColor='var(--primary-color)'" onmouseout="this.style.borderColor='var(--border-color)'"><i class="fas ${icon}" style="color:var(--primary-color); margin-right:8px;"></i><span style="font-weight:bold; white-space:nowrap;">${pausedIcon}${title}</span></div>`;
         });
         unschHtml += `</div></div>`; html += unschHtml;
     }
