@@ -1,0 +1,49 @@
+/* Checklisten: ruhige Zeilen + Detailfeld */
+.checklist-item .cl-swipe-container{display:block;padding:0}
+.checklist-item .cl-main-row{display:flex;width:100%;min-height:52px;padding:4px 6px 4px 0;gap:6px;align-items:center}
+.checklist-item .cl-done{width:22px!important;height:22px!important;min-width:22px;transform:none!important;margin:0 8px!important}
+.checklist-item .cl-title{width:100%;min-width:0!important;flex:1 1 auto;font-size:14px!important;padding:3px 6px!important;height:auto!important;min-height:0!important}
+.checklist-item.is-done .cl-title{text-decoration:line-through;color:var(--text-muted)}
+.checklist-item button.cl-meta{display:block;width:auto!important;height:auto!important;min-height:24px!important;align-self:flex-start;border:0!important;background:transparent!important;box-shadow:none!important;border-radius:6px!important;padding:2px 6px!important;font-size:12px!important;color:var(--text-muted)!important;text-align:left}
+.checklist-item button.cl-meta.late{color:var(--danger)!important;font-weight:700}
+.checklist-item button.cl-info-btn{display:inline-grid;place-items:center;flex:none;width:44px;height:44px;min-width:44px;border:0!important;background:transparent!important;color:var(--text-muted)!important}
+.checklist-item .cl-controls{display:none}
+.checklist-item.show-details{transform:none!important;z-index:auto}
+.checklist-item.show-details .cl-swipe-container{z-index:auto;transform:none;border-color:var(--primary-color)}
+.checklist-item.show-details .cl-controls{display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:8px;position:fixed;z-index:99990;top:0;right:0;bottom:0;left:auto;width:320px;max-width:100%;margin:0;padding:16px;overflow-y:auto;background:var(--surface-color);border:0;border-left:1px solid var(--border-color);border-radius:0;box-shadow:-12px 0 32px rgba(0,0,0,.18);cursor:auto;animation:cl-in-side .2s ease-out}
+.cl-panel-head{display:flex;align-items:center;justify-content:space-between}
+.checklist-item .cl-flabel{font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:-4px}
+.checklist-item.show-details .cl-controls select,.checklist-item.show-details .cl-controls input[type=date],.checklist-item.show-details .cl-controls input[type=time],.checklist-item.show-details .cl-controls input[type=number]{flex:1;min-width:0;max-width:none;width:100%;height:44px!important;border:1px solid var(--border-color)!important;border-radius:var(--radius);background:var(--surface-color)!important;padding:0 10px!important;font-size:14px!important}
+.checklist-item.show-details .cl-datespan{display:flex;flex-wrap:nowrap;margin:0;align-items:center;gap:6px}
+.checklist-item.show-details .cl-startspan .cl-start-date{width:auto;max-width:none}
+.checklist-item.show-details .cl-startspan .cl-start-time{width:110px;flex:0 0 110px}
+.checklist-item.show-details .cl-controls .cl-book,.checklist-item.show-details .cl-controls .cl-dep-btn{width:100%!important;height:44px!important;min-height:44px;flex:none;margin:0!important;display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px!important}
+.checklist-item.show-details .cl-controls .cl-book::after,.checklist-item.show-details .cl-controls .cl-dep-btn::after{content:attr(title);font-size:13px}
+.checklist-item.show-details .cl-delete-btn{display:inline-flex!important;align-items:center;justify-content:center;gap:8px;width:100%;flex:none;height:44px;min-height:44px;margin:8px 0 0!important;border:1px solid var(--danger)!important;border-radius:10px!important;background:transparent!important;color:var(--danger)!important}
+.checklist-item .cl-delete-btn .cl-del-lbl{display:inline!important}
+.checklist-item.show-details .cl-assignee-pick{align-self:flex-start}
+.cl-progress{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:12px;color:var(--text-muted);white-space:nowrap}
+.cl-progress>div{flex:1;height:6px;border-radius:3px;background:var(--bg-color);overflow:hidden}
+.cl-progress i{display:block;height:100%;background:var(--primary-color)}
+.cl-open-list{display:flex;flex-direction:column;gap:5px}
+input.cl-quickadd{width:100%;min-height:44px;margin:8px 0 0!important}
+.cl-done-box summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-weight:600;color:var(--text-muted)}
+.cl-done-box summary::before{content:"▸"}
+.cl-done-box[open] summary::before{content:"▾"}
+.toast-undo{min-height:36px}
+@media (max-width:700px){
+  .checklist-item.show-details .cl-controls{top:auto;left:0;width:auto;max-height:80vh;border-left:0;border-radius:18px 18px 0 0;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 40px rgba(0,0,0,.3);animation-name:cl-in-up}
+}
+@keyframes cl-in-side{from{transform:translateX(100%)}}
+@keyframes cl-in-up{from{transform:translateY(100%)}}
+@media (prefers-reduced-motion:reduce){.checklist-item.show-details .cl-controls{animation:none}}
+#toast-container{z-index:99995}
+.checklist-item.show-details .cl-controls>*{flex:0 0 auto}
+.checklist-item.show-details .cl-controls .cl-panel-head{flex:none}
+.checklist-item.show-details .cl-controls>.avatar-wrap{display:none}
+/* .main-content/.content-area bilden sonst eine eigene Ebene: Navigation läge über dem Detailfeld */
+body:has(#mainContainer .checklist-item.show-details) .main-content,
+body:has(#mainContainer .checklist-item.show-details) .content-area{z-index:auto}
+.checklist-item.show-details .cl-controls select.cl-assignee{flex:0 0 44px!important;width:100%;max-width:none}
+/* Desktop: Liste rückt zur Seite statt verdeckt zu werden */
+@media (min-width:1100px){ body:has(#mainContainer .checklist-item.show-details) #mainContainer{padding-right:344px!important} }

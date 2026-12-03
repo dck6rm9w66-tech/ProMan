@@ -166,7 +166,13 @@ function renderChecklists(c, mode = 'checklists') {
 
     const renderGroup = (parentName, parentType, parentId, checklist, isCompleted, isPaused, stackName = null, priority = null, dueDate = null, assigneeId = null) => {
         const list = checklist || [];
-        if(list.length === 0) return '';
+        const _ent = parentType === 'stack' ? appData.projectStacks.find(x => x.id === parentId) : appData.tasks.find(x => x.id === parentId);
+        const _all = (_ent && _ent.checklist) || [];
+        const _users = activeFilters.users;
+        const _doneList = clSortKey === 'today' ? list.filter(i => i.done) : _all.map((c, i) => ({ ...c, _origIdx: i }))
+            .filter(c => c.done && (!_users.length || _users.includes((_ent.assigneeId) || '') || _users.includes(c.assigneeId || '')));
+        const _openList = list.filter(i => !i.done);
+        if (!_openList.length && !_doneList.length) return '';
 
         hasItems = true; let opacity = isCompleted ? '0.6' : '1'; let stackBadge = stackName ? `<span class="stack-badge" style="margin-left: 10px; font-size: 11px; margin-bottom:0;"><i class="fas fa-folder"></i> ${stackName}</span>` : '';
         const pausedIcon = isPaused ? '<i class="fas fa-pause" style="color:var(--warning); margin-right:6px;" title="' + _t('paused') + '"></i>' : '';
@@ -192,11 +198,10 @@ function renderChecklists(c, mode = 'checklists') {
                 ${isCompleted ? doneRatingHtml(parentType === 'stack' ? 'stack' : 'task', parentType === 'stack' ? appData.projectStacks.find(x => x.id === parentId) : appData.tasks.find(x => x.id === parentId)) : ''}
                 ${stackBadge} ${metaBadges} ${avatarHtml} ${parentType === 'stack' ? riskChipHtml(riskOfStack(_grpEnt)) : riskChipHtml(riskOfTask(_grpEnt))}
                 <span style="margin-left:auto;">${wkActsHtml(parentType === 'stack' ? 'stack' : 'task', parentId)}</span>
-            </h4><div style="display:flex; flex-direction:column; gap:5px;">`;
+            </h4>${clProgressHtml(_all)}<div class="cl-open-list">`;
         
-        if(list.length === 0) { h += `<span style="font-size:12px; color:var(--text-muted); padding-left:25px;">${t('no_cl_points')}</span>`; } 
-        else {
-            list.forEach((item) => {
+            const rowHtml = (item) => {
+                let h = '';
                 const originalIdx = item._origIdx; let d = '', time = '';
                 /* Wie im Modal: Datum/Uhrzeit beziehen sich auf den START; ältere Punkte ohne Start nutzen das Fälligkeitsdatum */
                 const _src = item.startDate || item.dueDate || '';
@@ -209,14 +214,14 @@ function renderChecklists(c, mode = 'checklists') {
                 let clLocked = isEntityLocked(item.id) ? '<i class="fas fa-lock" style="color:var(--text-muted); font-size:10px; margin-right:4px;" title="' + _t('lock_title') + '"></i>' : '';
 
                 h += `
-                <div class="checklist-item draggable-item" draggable="false" data-parent-type="${parentType}" data-parent-id="${parentId}" style="margin-left:25px;" data-id="${item.id}">
+                <div class="checklist-item draggable-item" draggable="false" data-parent-type="${parentType}" data-parent-id="${parentId}" data-id="${item.id}">
                     <div class="cl-swipe-container" tabindex="-1">
                         <div class="cl-main-row" style="${lineThrough}">
                             <i class="fas fa-grip-vertical cl-drag"></i>
                             <input type="checkbox" class="cl-done" ${item.done ? 'checked' : ''} onchange="updateGlobalCl('${parentType}', '${parentId}', ${originalIdx}, 'done', this.checked)">
                             <div style="display: flex; flex-direction: column; flex: 1; min-width: 0; justify-content: center;">
                                 <div style="display: flex; align-items: center; width: 100%;">
-                                    ${clLocked}<input type="text" class="cl-title" value="${item.title}" placeholder="..." onblur="updateGlobalCl('${parentType}', '${parentId}', ${originalIdx}, 'title', this.value)" onkeypress="if(event.key==='Enter') this.blur()">${riskOfItem(item, parentType, _grpEnt) === 'overdue' ? riskChipHtml('overdue', true) : ''}
+                                    ${clLocked}<input type="text" class="cl-title" value="${escapeHtml(item.title)}" placeholder="..." onblur="updateGlobalCl('${parentType}', '${parentId}', ${originalIdx}, 'title', this.value)" onkeypress="if(event.key==='Enter') this.blur()">${riskOfItem(item, parentType, _grpEnt) === 'overdue' ? riskChipHtml('overdue', true) : ''}
                                     <button type="button" class="secondary icon-btn cl-info-btn" onclick="this.closest('.checklist-item').classList.toggle('show-details')" title="${_t('cl_more_title')}" aria-label="${_t('cl_more_title')}"><i class="fas fa-ellipsis-vertical"></i></button>
                                 </div>
                             </div>
@@ -233,9 +238,12 @@ function renderChecklists(c, mode = 'checklists') {
                     </div>
                     <div class="cl-deps-display" data-ui-min="pro" style="padding: 0 35px 4px 35px; width: 100%; display: flex; flex-wrap: wrap; gap: 4px;"></div>
                 </div>`;
-            });
-        }
-        return h + `</div><button class="secondary" style="margin-top:10px; margin-left:25px;" onclick="addGlobalCl('${parentType}', '${parentId}')"><i class="fas fa-plus"></i> ${t('add_point')}</button></div>`;
+                return h;
+            };
+        _openList.forEach(item => { h += rowHtml(item); });
+        h += `</div><input type="text" class="cl-quickadd" placeholder="${_t(parentType === 'stack' ? 'cl_quick_ms' : 'cl_quick_cp')}" aria-label="${_t(parentType === 'stack' ? 'cl_quick_ms' : 'cl_quick_cp')}" data-parent-type="${parentType}" data-parent-id="${parentId}">`;
+        if (_doneList.length) h += `<details class="cl-done-box" data-key="${parentId}" ${clOpenDone.has(parentId) ? 'open' : ''}><summary>${_t('cl_done_section')} (${_doneList.length})</summary><div>${_doneList.map(rowHtml).join('')}</div></details>`;
+        return h + `</div>`;
     };
 
     const fStacks = _onlyStacks ? getFilteredStacks() : []; const fTasks = _onlyStacks ? [] : getFilteredTasks(); let renderItems = [];
@@ -283,6 +291,7 @@ function updateGlobalCl(type, parentId, idx, field, val) {
             return;
         }
         const oldVal = parent.checklist[idx][field];
+        if ((oldVal ?? (field === 'done' ? false : '')) === val) return;
         parent.checklist[idx][field] = val; 
         { const _cpTitle = parent.checklist[idx].title || ''; const _kind = type === 'stack' ? t('act_ms') : t('act_cp');
           if (field === 'done') logActivity(val ? 'fa-check' : 'fa-rotate-left', (val ? t('act_cp_done') : t('act_cp_reopened')).replace('{k}', _kind).replace('{n}', _cpTitle));
@@ -299,7 +308,7 @@ function updateGlobalCl(type, parentId, idx, field, val) {
             }
         }
 
-        saveToLocal(true); if(field === 'done' && val === true) showToast(_t('checked_off')); 
+        saveToLocal(true); if(field === 'done' && val === true) clDoneToast(type, parentId, parent.checklist[idx].id); 
         if(currentView === 'notes') renderNotesView(document.getElementById('mainContainer')); else renderChecklists(document.getElementById('mainContainer'), currentView === 'milestones' ? 'milestones' : 'checklists');
     }
 }
@@ -328,10 +337,10 @@ function updateGlobalClSchedule(type, parentId, idx, srcEl) {
     saveToLocal(true);
 }
 
-function addGlobalCl(type, parentId) {
+function addGlobalCl(type, parentId, title) {
     let parent = type === 'stack' ? appData.projectStacks.find(x => x.id === parentId) : appData.tasks.find(x => x.id === parentId);
     if(parent) {
-        if(!parent.checklist) parent.checklist = []; parent.checklist.push({ id: generateId(), done: false, title: _t('new_point'), dueDate: '', assigneeId: '', predecessors: [] }); logActivity('fa-plus', t('act_cp_added').replace('{k}', type === 'stack' ? t('act_ms') : t('act_cp')).replace('{n}', parent.name || parent.projectName || '')); saveToLocal(true); 
+        if(!parent.checklist) parent.checklist = []; parent.checklist.push({ id: generateId(), done: false, title: title || _t('new_point'), dueDate: '', assigneeId: '', predecessors: [] }); logActivity('fa-plus', t('act_cp_added').replace('{k}', type === 'stack' ? t('act_ms') : t('act_cp')).replace('{n}', parent.name || parent.projectName || '')); saveToLocal(true); 
         if(currentView === 'notes') renderNotesView(document.getElementById('mainContainer')); else renderChecklists(document.getElementById('mainContainer'), currentView === 'milestones' ? 'milestones' : 'checklists');
     }
 }

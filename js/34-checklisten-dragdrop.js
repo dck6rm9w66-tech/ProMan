@@ -18,7 +18,7 @@
     function startFrom(ev, isTouch) {
         if (ev.button !== undefined && ev.button !== 0) return null;
         /* Bedien-Elemente nie als Drag-Start werten */
-        if (ev.target.closest('input, textarea, select, a, button, .cl-info-btn, .cl-done, .cl-assignee-pick, .cl-assignee-menu, .cl-delete-btn, .cl-deps-display')) return null;
+        if (ev.target.closest('input, textarea, select, a, button, .cl-info-btn, .cl-done, .cl-assignee-pick, .cl-assignee-menu, .cl-delete-btn, .cl-deps-display, .cl-controls, .cl-meta')) return null;
         if (isTouch) {
             /* Auf Touch nur am Griff ziehen (sonst Konflikt mit Swipe-to-delete) */
             const handle = ev.target.closest ? ev.target.closest('.cl-drag') : null;
@@ -101,7 +101,9 @@
             const parent = ptype === 'stack' ? appData.projectStacks.find(x => x.id === pid) : appData.tasks.find(x => x.id === pid);
             if (parent && Array.isArray(parent.checklist)) {
                 const ids = Array.from(d.container.querySelectorAll('.checklist-item')).map(el => el.getAttribute('data-id'));
-                parent.checklist.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+                const moved = ids.map(id => parent.checklist.find(c => c.id === id)).filter(Boolean);
+                let n = 0;
+                parent.checklist = parent.checklist.map(c => ids.includes(c.id) ? moved[n++] : c);
                 saveToLocal(true);
                 const mc = document.getElementById('mainContainer');
                 if (currentView === 'notes' && mc) renderNotesView(mc);

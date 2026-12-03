@@ -292,7 +292,7 @@ function buildChecklistItemHTML(title, done, dueDate, assigneeId = '', id = '', 
             <input type="checkbox" class="cl-done" ${done ? 'checked' : ''} onchange="handleModalClCheckbox(this)" title="${_t('cl_done_title')}">
             <div style="display: flex; flex-direction: column; flex: 1; min-width: 0; justify-content: center;">
                 <div style="display: flex; align-items: center; width: 100%;">
-                    <input type="text" class="cl-title" value="${title}" placeholder="...">
+                    <input type="text" class="cl-title" value="${escapeHtml(title)}" placeholder="...">
                     <button type="button" class="secondary icon-btn cl-info-btn" onclick="this.closest('.checklist-item').classList.toggle('show-details')" title="${_t('cl_more_title')}" aria-label="${_t('cl_more_title')}"><i class="fas fa-ellipsis-vertical"></i></button>
                 </div>
             </div>
@@ -310,7 +310,7 @@ function buildChecklistItemHTML(title, done, dueDate, assigneeId = '', id = '', 
             <span class="cl-datespan cl-durspan" data-ui-min="medium"><span class="cl-datelbl">${_t('cl_time')}</span><input type="number" class="cl-dur-hours" value="${durHours}" min="0" max="999" step="0.25" title="${_t('cl_dur_title')}" onchange="clSumDuration()"><span class="cl-durunit">${_t('u_h')}</span></span>
             <button class="secondary icon-btn cl-dep-btn" data-ui-min="pro" style="padding:4px; font-size:11px; margin-left:4px; color:var(--text-muted);" onclick="openDependencyModalForCl(this)" title="${_t('cl_deps_title')}"><i class="fas fa-link"></i></button>
             <button class="secondary icon-btn cl-book wk-booktime" data-ui-min="medium" style="padding:4px; font-size:11px; margin-left:4px;" onclick="event.stopPropagation(); clBookFromModal(this)" title="${t('today_book_time')}" aria-label="${t('today_book_time')}"><i class="fas fa-stopwatch"></i></button>
-            <button class="secondary icon-btn cl-delete-btn" style="color:var(--danger); margin-left:10px;" onclick="this.closest('.checklist-item').remove()" tabindex="-1" title="${_t('delete')}"><i class="fas fa-trash"></i><span class="cl-del-lbl">${_t('delete')}</span></button>
+            <button class="secondary icon-btn cl-delete-btn" style="color:var(--danger); margin-left:10px;" onclick="clRemoveFromModal(this)" tabindex="-1" title="${_t('delete')}"><i class="fas fa-trash"></i><span class="cl-del-lbl">${_t('delete')}</span></button>
         </div>
     </div>
     <div class="cl-deps-display" data-ui-min="pro" style="padding: 0 35px 4px 35px; width: 100%; display: flex; flex-wrap: wrap; gap: 4px;"></div>`;
