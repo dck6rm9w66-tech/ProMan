@@ -252,8 +252,9 @@ function saveMarker() {
 }
 
 function deleteMarker() {
+    const _snap = undoSemantic();
     const id = document.getElementById('m_id').value; appData.timelineMarkers = appData.timelineMarkers.filter(x => x.id !== id);
-    saveToLocal(); closeMarkerModal(); safeRenderTimeline(); showToast(t('toast_deleted'));
+    saveToLocal(); closeMarkerModal(); safeRenderTimeline(); pmUndoToast(t('toast_deleted'), _snap);
 }
 
 function handleDependencyLinkClick(targetName) {

@@ -196,7 +196,7 @@ function renderWorkflowsView(c) {
             <p>${t('wf_desc')}</p>
             ${admin ? `<button onclick="openWfEditor()"><i class="fas fa-plus"></i> ${t('wf_new')}</button>` : ''}
         </div>`;
-    if (!rows.length) html += `<div class="wfv-empty"><i class="fas fa-magic"></i><p>${_t('wf_none_yet')}</p></div>`;
+    if (!rows.length) html += `<div class="wfv-empty"><i class="fas fa-bolt"></i><p>${_t('wf_none_yet')}</p></div>`;
     html += `<div class="wfv-grid">`;
     rows.forEach(({ wf, aff, fresh }) => {
         try {
@@ -656,7 +656,7 @@ function saveWorkflow() {
     saveToLocal(); closeWfEditor(); renderWorkflows(); showToast(_t('wf_saved'));
 }
 
-function deleteWorkflow(id) { if(confirm(_t('wf_confirm_delete'))) { appData.settings.workflows = appData.settings.workflows.filter(w => w.id !== id); saveToLocal(); renderWorkflows(); showToast(_t('wf_deleted')); } }
+function deleteWorkflow(id) { const _snap = undoSemantic(); const _wf = (appData.settings.workflows || []).find(w => w.id === id); appData.settings.workflows = appData.settings.workflows.filter(w => w.id !== id); saveToLocal(); renderWorkflows(); pmUndoToast(_tf('wf_deleted', { n: _wf ? (_wf.name || '') : '' }), _snap); }
 function toggleWorkflow(id) { const wf = appData.settings.workflows.find(w => w.id === id); if(wf) { wf.active = !wf.active; saveToLocal(); renderWorkflows(); } }
 
 // TEST WORKFLOW (Simuliert Bedingungsprüfung ohne Aktionen auszuführen)

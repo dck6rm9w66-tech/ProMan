@@ -360,7 +360,7 @@
                 name: 'Sonderedition Boutique-Tüten', bucket: 'Druck', sh: 2, budget: 6000,
                 tasks: [
                     { t: 'Materialmuster beschaffen', s: -20, e: -10, cl: ['Papiersorten anfragen', 'Haptik-Muster prüfen'] },
-                    { t: 'Veredelung abstimmen', s: -10, e: 6, cl: ['Heißfolie testen', 'Prägung abstimmen'], dep: 0 },
+                    { t: 'Veredelung abstimmen', s: -10, e: 6, cl: ['Heissfolie testen', 'Prägung abstimmen'], dep: 0 },
                     { t: 'Kleinauflage drucken', s: 6, e: 24, cl: ['Freigabe einholen', 'Auflage produzieren'], dep: 1 }
                 ]
             }

@@ -1,0 +1,112 @@
+/* ═══════════════════════════════════════════════════════════
+   ProMan · Komponenten vereinheitlicht (UI-Audit, Paket B)
+   Erledigt-/Aktions-Buttons, Checkboxen, Feld- und Button-Höhen,
+   Schriften. Steht bewusst am Ende der Kaskade.
+   ═══════════════════════════════════════════════════════════ */
+
+/* ── 1 · Runde Aktions-Buttons „Zeit buchen“ · „Abschliessen“ · „Wieder öffnen“ ──
+   Überall gleich: Kreis 30 px (in dichten Zeilen 24 px), Haken wird beim
+   Überfahren grün. Gilt für Kanban-, Stack-, Hub- und Agenda-Karten sowie Listen. */
+button.icon-btn.wk-act{
+  width:30px; height:30px; min-width:30px !important; min-height:30px !important;
+  padding:0 !important; display:inline-grid; place-items:center;
+  border-radius:50% !important; font-size:12px; line-height:1; flex:none;
+}
+button.icon-btn.wk-act.wk-act-sm{
+  width:24px; height:24px; min-width:24px !important; min-height:24px !important; font-size:10px;
+}
+button.icon-btn.wk-act-done:hover, button.icon-btn.wk-act-done:focus-visible{
+  background:var(--success) !important; color:#fff !important; border-color:var(--success) !important;
+}
+button.icon-btn.wk-act.wk-booktime:hover{ color:var(--text-main) !important; }
+.wk-card-actions{ align-items:center; gap:4px; }
+
+/* ── 2 · Checkboxen: eine Grösse, eine Akzentfarbe ── */
+input[type="checkbox"]:not(.bx-switch){
+  width:16px; height:16px; min-width:16px; flex:none; margin:0; vertical-align:middle;
+}
+.notif-channels-table input[type="checkbox"],
+input[type="checkbox"]:not(.bx-switch), input[type="radio"]{ accent-color:var(--wk-graphite); }
+[data-theme="dark"] .notif-channels-table input[type="checkbox"],
+[data-theme="dark"] input[type="checkbox"]:not(.bx-switch),
+[data-theme="dark"] input[type="radio"]{ accent-color:var(--accent); }
+.cl-done{ margin:0 6px 0 0 !important; }
+@media (max-width: 1088px){
+  .cl-done{ transform:none !important; width:20px !important; height:20px !important; min-width:20px; margin:0 10px 0 5px !important; }
+}
+
+/* ── 3 · Eingabefelder: Standardhöhe 45 px ──
+   Text-, Zahlen-, Datums-, Zeitfelder und Auswahllisten in Dialogen und in der
+   Zeiterfassung waren je nach Typ 43, 45 oder 47 px hoch. Kompakte Felder
+   (eigene Innenabstände, Checklisten-Zeilen, Navigations-Editor) bleiben kompakt. */
+.modal-content :is(input[type="text"], input[type="number"], input[type="date"], input[type="time"],
+  input[type="email"], input[type="password"], input[type="url"], input[type="tel"], input:not([type]), select):not([style*="padding"]):not([class*="cl-"]):not([class*="nv-"]):not([class*="wf-"]):not([class*="hw-"]):not([class*="bx-"]):not([class*="ac-"]):not([class*="rt-"]),
+#mainContainer .tt-form :is(input[type="text"], input[type="number"], input[type="date"], input[type="time"], select):not([style*="padding"]){
+  height:45px; min-height:45px; line-height:1.2;
+}
+/* Kompakte Felder: am Desktop einheitlich 30 px (am Handy bleiben sie fingerfreundlich 44 px) */
+@media (min-width: 1089px){
+  .modal-content :is(input, select)[style*="padding: 4px"], .modal-content :is(input, select)[style*="padding:4px"],
+  .modal-content :is(input, select)[style*="padding: 5px"], .modal-content :is(input, select)[style*="padding:5px"],
+  .nv-name{
+    height:30px !important; min-height:30px !important; line-height:1.2;
+  }
+}
+
+/* ── 4 · Text-Buttons in Werkzeugleisten: gleiche Höhe wie Standard-Buttons ── */
+.pm-toolbar > button:not(.icon-btn){
+  min-height:36px; padding:0 16px !important; font-size:14px !important;
+  display:inline-flex; align-items:center; gap:6px;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   Paket C · Dialog-Muster
+   ═══════════════════════════════════════════════════════════ */
+
+/* ── 5 · Schliessen: Desktop immer ✕ oben rechts; am Handy bleibt
+   „←“ links (Vollbild-Dialoge) bzw. ✕ rechts (Bottom-Sheets) ── */
+.modal-close-btn .mc-x{ display:none; }
+@media (min-width: 1089px){
+  .modal-header{ gap:10px; }
+  .modal-header > h2, .modal-header > h3{ flex:1 1 auto; min-width:0; }
+  .modal-header > .modal-close-btn{
+    display:inline-grid !important; place-items:center; order:99; flex:none;
+    width:34px; height:34px; min-width:34px !important; min-height:34px !important; padding:0 !important;
+    border-radius:50% !important; font-size:15px; color:var(--text-muted);
+  }
+  .modal-header > .modal-close-btn:hover{ color:var(--text-main) !important; }
+  .modal-close-btn .mc-back{ display:none; }
+  .modal-close-btn .mc-x{ display:inline-block; }
+  #task_header_actions, #stack_header_actions{ order:98; margin-left:auto; }
+}
+
+/* ── 6 · „Abschliessen“ / „Wieder öffnen“ im Kopf von Aufgabe und Stack ── */
+button.pm-complete-btn{
+  display:inline-flex !important; align-items:center; gap:6px; white-space:nowrap;
+  min-height:34px; padding:0 14px !important; font-size:13px !important; font-weight:600;
+  border-radius:999px !important;
+}
+button.pm-complete-btn:not(.is-reopen):hover, button.pm-complete-btn:not(.is-reopen):focus-visible{
+  background:var(--success) !important; border-color:var(--success) !important; color:#fff !important;
+}
+@media (max-width: 1088px){
+  #task_header_actions button.pm-complete-btn, #stack_header_actions button.pm-complete-btn{ min-width:0 !important; padding:0 12px !important; }
+}
+
+/* ── 7 · Löschen: in Dialogen ein Text-Button „Löschen“ links in der Fusszeile,
+   in Tabellen/Zeilen ein Papierkorb-Icon, das erst beim Überfahren rot wird ── */
+button.pm-btn-delete{
+  color:var(--danger) !important; border-color:var(--border-color) !important;
+  display:inline-flex !important; align-items:center; gap:6px !important;
+}
+button.pm-btn-delete:hover, button.pm-btn-delete:focus-visible{
+  background:var(--danger) !important; border-color:var(--danger) !important; color:#fff !important;
+}
+button.icon-btn:has(> i.fa-trash:only-child){ color:var(--text-muted) !important; }
+button.icon-btn:has(> i.fa-trash:only-child):hover,
+button.icon-btn:has(> i.fa-trash:only-child):focus-visible{
+  color:var(--danger) !important; border-color:var(--danger) !important;
+}
+
+/* ── 8 · Fusszeilen: abschliessende Aktion immer rechts ── */
+#settingsModal .modal-footer{ justify-content:flex-end !important; }

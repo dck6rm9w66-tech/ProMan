@@ -361,14 +361,14 @@ function updateStatusColor(id, color) {
 }
 
 function addStatus() { const n = document.getElementById('new_status_name').value.trim(); if(n) { appData.statuses.push({ id: generateId(), title: n, color: pickStatusColor(appData.statuses.map(s => s.color)) }); document.getElementById('new_status_name').value = ''; renderSettings(); } }
-function deleteStatus(id) { if(id === 'done' || id === PAUSED_STATUS_ID) return showToast(_t('err_system_col'), 'error'); appData.statuses = appData.statuses.filter(s => s.id !== id); renderSettings(); }
+function deleteStatus(id) { if(id === 'done' || id === PAUSED_STATUS_ID) return showToast(_t('err_system_col'), 'error'); const _snap = undoSemantic(); const _st = appData.statuses.find(s => s.id === id); appData.statuses = appData.statuses.filter(s => s.id !== id); renderSettings(); pmUndoToast(_tf('status_deleted', { n: _st ? (_st.name || '') : '' }), _snap); }
 function addStakeholder() { const n = document.getElementById('new_sh_name').value.trim();
     /* Farbe wird wie bei Status/Buckets nicht vorab abgefragt: die nächste noch freie Palettenfarbe,
        änderbar über das Farbfeld in der Tabelle. */
     const used = (appData.stakeholders || []).map(x => String(x.color || '').toLowerCase());
     const c = colors16.find(col => !used.includes(col.toLowerCase())) || colors16[(appData.stakeholders || []).length % colors16.length];
     if(n) { appData.stakeholders.push({ id: generateId(), name: n, color: c }); document.getElementById('new_sh_name').value = ''; renderSettings(); } }
-function deleteStakeholder(id) { appData.stakeholders = appData.stakeholders.filter(s => s.id !== id); renderSettings(); }
+function deleteStakeholder(id) { const _snap = undoSemantic(); const _sh = appData.stakeholders.find(s => s.id === id); appData.stakeholders = appData.stakeholders.filter(s => s.id !== id); renderSettings(); pmUndoToast(_tf('sh_deleted', { n: _sh ? _sh.name : '' }), _snap); }
 /* Bucket-Farben: benutzerdefiniert in appData.settings.bucketColors, sonst stabile Palette */
 const BUCKET_PALETTE = ['#cca300', '#0F5FDC', '#1F9463', '#E8A317', '#7C6CE0', '#0E9BAA', '#D9342B', '#B96A2B', '#C2185B', '#5E7CE2'];
 function getBucketColor(name) {
@@ -388,16 +388,17 @@ function setBucketColor(name, color) {
 }
 
 function addBucket() { const n = document.getElementById('new_bucket_name').value.trim(); if(n && !appData.buckets.includes(n)) { appData.buckets.push(n); document.getElementById('new_bucket_name').value = ''; renderSettings(); } }
-function deleteBucket(name) { appData.buckets = appData.buckets.filter(b => b !== name); renderSettings(); }
+function deleteBucket(name) { const _snap = undoSemantic(); appData.buckets = appData.buckets.filter(b => b !== name); renderSettings(); pmUndoToast(_tf('bucket_deleted', { n: name }), _snap); }
 function addUser() { const n = document.getElementById('new_user_name').value.trim(); const a = document.getElementById('new_user_avatar').value.trim(); const r = document.getElementById('new_user_rate') ? document.getElementById('new_user_rate').value : ''; if(n) { appData.users.push({ id: generateId(), name: n, avatar: a, hourlyRate: (r !== '' ? parseFloat(r) : null) }); document.getElementById('new_user_name').value = ''; document.getElementById('new_user_avatar').value = ''; if(document.getElementById('new_user_rate')) document.getElementById('new_user_rate').value = ''; renderSettings(); } }
 function updateUserHourlyRate(id, val) { const u = appData.users.find(x => x.id === id); if(u) { u.hourlyRate = (val !== '' && !isNaN(parseFloat(val))) ? parseFloat(val) : null; saveToLocal(true); } }
 function updateDefaultHourlyRate(val) { appData.settings.defaultHourlyRate = (val !== '' && !isNaN(parseFloat(val))) ? parseFloat(val) : null; saveToLocal(true); }
 function deleteUser(id) { 
     if(id === appData.settings.currentUserId) return showToast(_t('err_own_profile'), 'error');
+    const _snap = undoSemantic(); const _u = appData.users.find(u => u.id === id);
     appData.users = appData.users.filter(u => u.id !== id); 
     appData.tasks.forEach(t_obj => { if(t_obj.assigneeId === id) t_obj.assigneeId = ''; if(t_obj.checklist) t_obj.checklist.forEach(c => { if(c.assigneeId === id) c.assigneeId = ''; }); });
     appData.projectStacks.forEach(ps => { if(ps.assigneeId === id) ps.assigneeId = ''; if(ps.checklist) ps.checklist.forEach(c => { if(c.assigneeId === id) c.assigneeId = ''; }); });
-    renderSettings(); 
+    renderSettings(); pmUndoToast(_tf('user_deleted', { n: _u ? _u.name : '' }), _snap);
 }
 
 function handleSettingsStatusDrop(e, el, targetIdx) {

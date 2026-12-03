@@ -682,11 +682,11 @@ function depDrop(ev, targetId, targetType) {
 function depClearPreds(id) {
     const e = depFindEntity(id);
     if (!e || !e.obj.predecessors || !e.obj.predecessors.length) return;
-    if (!confirm(t('dep_unlink_confirm'))) return;
+    const _snap = undoSemantic();
     e.obj.predecessors = [];
     if (typeof tempPredecessors === 'object') tempPredecessors[id] = [];
     saveToLocal(true);
-    showToast(t('dep_unlinked'), 'success');
+    pmUndoToast(t('dep_unlinked'), _snap);
     renderView();
 }
 

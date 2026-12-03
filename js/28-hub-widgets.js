@@ -37,7 +37,7 @@ const HW_VIEWS = {
 
 /* Widget-Katalog: Titel, erlaubte Darstellungen, Standard-Optionen und Datenquelle */
 const HW_TYPES = {
-    hours_bucket:   { icon: 'fa-layer-group',     key: 'today_trend',        desc: 'hw_d_hours_bucket', view: 'bar',     views: ['bar', 'hbar', 'stacked', 'pie', 'donut', 'treemap', 'radar', 'box', 'scatter', 'table', 'kpi'], opts: { range: 'this_week', metric: 'hours', stack: '', user: '', limit: 8 }, data: (c) => hwDataHours('bucket', c) },
+    hours_bucket:   { icon: 'fa-box-open',        key: 'today_trend',        desc: 'hw_d_hours_bucket', view: 'bar',     views: ['bar', 'hbar', 'stacked', 'pie', 'donut', 'treemap', 'radar', 'box', 'scatter', 'table', 'kpi'], opts: { range: 'this_week', metric: 'hours', stack: '', user: '', limit: 8 }, data: (c) => hwDataHours('bucket', c) },
     status_dist:    { icon: 'fa-table-columns',   key: 'today_status_dist',  desc: 'hw_d_status',       view: 'stacked', views: ['stacked', 'bar', 'hbar', 'pie', 'donut', 'treemap', 'radar', 'table', 'kpi'], opts: { stack: '', user: '' }, data: (c) => hwDataStatus(c) },
     prio_open:      { icon: 'fa-flag',            key: 'today_prio_dist',    desc: 'hw_d_prio',         view: 'hbar',    views: ['hbar', 'bar', 'stacked', 'pie', 'donut', 'radar', 'table', 'kpi'], opts: { stack: '', user: '' }, data: (c) => hwDataPrio(c) },
     hours_stack:    { icon: 'fa-folder-tree',     key: 'hw_w_hours_stack',   desc: 'hw_d_hours_stack',  view: 'hbar',    views: ['hbar', 'bar', 'stacked', 'pie', 'donut', 'treemap', 'radar', 'box', 'scatter', 'table', 'kpi'], opts: { range: 'this_month', metric: 'hours', user: '', limit: 8 }, data: (c) => hwDataHours('stack', c) },
@@ -934,9 +934,10 @@ function hwMove(id, dir) {
 }
 function hwRemove(id) {
     const arr = hwGetLayout(); const i = arr.findIndex(w => w.id === id); if (i < 0) return;
+    const _snap = undoSemantic();
     arr.splice(i, 1);
     hwSetLayout(arr);
-    showToast(_t('hw_removed'));
+    pmUndoToast(_t('hw_removed'), _snap);
 }
 function hwReset() { hwSetLayout(hwDefaultLayout()); showToast(_t('hw_reset_done')); }
 

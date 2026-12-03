@@ -143,7 +143,7 @@ function stopTimer(taskId) {
         task.notes = task.notes ? task.notes + '\n' + logText : logText; 
     }
     
-    delete activeTimers[taskId]; localStorage.setItem('proman_timers', JSON.stringify(activeTimers)); saveToLocal(true); showToast(`Timer gestoppt. ${rH}h verbucht.`);
+    delete activeTimers[taskId]; localStorage.setItem('proman_timers', JSON.stringify(activeTimers)); saveToLocal(true); showToast(_tf('timer_stopped_toast', { h: fmtH(rH) }));
     if (currentView === 'time') renderTimeTracking(document.getElementById('mainContainer'));
 }
 
@@ -324,7 +324,7 @@ function ttQuickAbsence(iso, type) {
     const hours = info.missing > 0 ? info.missing : ttTargetHours();
     ttSetAbsenceRaw(iso, type, hours);
     saveToLocal(true);
-    showToast(`${ttAbsLabel(type)}: ${ttFmtDate(iso)} (${ttNum(hours)}h) ${t('tt_booked')}`);
+    showToast(`${ttAbsLabel(type)}: ${ttFmtDate(iso)} (${fmtH(hours)}) ${t('tt_booked')}`);
     refreshTimeAccount();
 }
 
@@ -524,10 +524,10 @@ function renderTimeAccount() {
                     <button class="secondary icon-btn" onclick="ttNextMonth()" title="${t('tt_next')}"><i class="fas fa-chevron-right"></i></button>
                     <button class="secondary" onclick="ttGoToday()" style="font-size:12px; padding:6px 10px;">${t('today')}</button>
                 </div>
-                <span class="tt-head-cta">
-                    <button class="secondary" onclick="ttOpenAbsenceRange('vacation')" style="font-size:13px;"><i class="fas fa-plus"></i> ${t('tt_add_absence')}</button>
-                    <button class="secondary" onclick="ttOpenPartialComp()" style="font-size:13px;"><i class="fas fa-user-clock"></i> ${_t('tt_partial_comp')}</button>
-                    <button onclick="ttJumpToManual()" style="font-size:13px;"><i class="fas fa-plus"></i> ${t('tt_add_time')}</button>
+                <span class="tt-head-cta pm-toolbar">
+                    <button class="secondary" onclick="ttOpenAbsenceRange('vacation')"><i class="fas fa-plus"></i> ${t('tt_add_absence')}</button>
+                    <button class="secondary" onclick="ttOpenPartialComp()"><i class="fas fa-user-clock"></i> ${_t('tt_partial_comp')}</button>
+                    <button onclick="ttJumpToManual()"><i class="fas fa-plus"></i> ${t('tt_add_time')}</button>
                 </span>
             </div>
         </div>`;
@@ -575,17 +575,17 @@ function renderTimeAccount() {
         if (abs && info.fullAbsence) {
             cls = 'abs';
             style = `--tt-abs:${ttAbsColor(abs.type)};`;
-            inner = `<i class="fas ${ttAbsIcon(abs.type)} tt-day-icon"></i><span class="tt-day-h">${info.booked > 0 ? ttNum(info.total) : ttNum(info.absHours)}h</span>`;
+            inner = `<i class="fas ${ttAbsIcon(abs.type)} tt-day-icon"></i><span class="tt-day-h">${fmtH(info.booked > 0 ? info.total : info.absHours)}</span>`;
         } else if (info.status === 'free') {
             inner = `<span class="tt-day-h">–</span>`;
         } else if (info.status === 'future') {
             inner = `<span class="tt-day-h">${info.booked > 0 ? ttNum(info.booked) + 'h' : ''}</span>`;
         } else if (info.status === 'current') {
-            inner = `<span class="tt-day-h">${ttNum(info.total)}/${ttNum(info.target)}h</span>`;
+            inner = `<span class="tt-day-h">${ttNum(info.total)}/${fmtH(info.target)}</span>`;
         } else {
-            inner = `<span class="tt-day-h">${ttNum(info.total)}/${ttNum(info.target || info.booked)}h</span>`;
+            inner = `<span class="tt-day-h">${ttNum(info.total)}/${fmtH(info.target || info.booked)}</span>`;
         }
-        const title = `${ttFmtDate(iso)} — ${t('tt_booked_h')}: ${ttNum(info.booked)}h${info.absences.map(a => ` / ${ttAbsLabel(a.type)}: ${ttNum(a.hours)}h${a.from ? ` (${a.from}–${a.to})` : ''}`).join('')}${info.target ? ` / ${t('target')}: ${ttNum(info.target)}h` : ` (${t('tt_nonworkday')})`}`;
+        const title = `${ttFmtDate(iso)} — ${t('tt_booked_h')}: ${fmtH(info.booked)}${info.absences.map(a => ` / ${ttAbsLabel(a.type)}: ${fmtH(a.hours)}${a.from ? ` (${a.from}–${a.to})` : ''}`).join('')}${info.target ? ` / ${t('target')}: ${fmtH(info.target)}` : ` (${t('tt_nonworkday')})`}`;
         html += `<div class="tt-day ${cls}${sel}${isToday}" style="${style}" title="${title}" onclick="ttToggleDay('${iso}', event)">
             ${partIcon}<span class="tt-day-num">${d.getDate()}</span>${inner}
         </div>`;
@@ -663,7 +663,7 @@ function renderTimeAccount() {
     } else {
         stats.openDays.slice().reverse().forEach(info => {
             html += `<div class="tt-open-row">
-                <div class="tt-open-date"><b>${ttFmtShort(info.iso)}</b><span class="tt-open-missing">${t('tt_missing')}: ${ttNum(info.missing)}h ${t('tt_of')} ${ttNum(info.target)}h</span></div>
+                <div class="tt-open-date"><b>${ttFmtShort(info.iso)}</b><span class="tt-open-missing">${t('tt_missing')}: ${fmtH(info.missing)} ${t('tt_of')} ${fmtH(info.target)}</span></div>
                 <div class="tt-open-actions">
                     <button class="tt-mini" style="--tt-abs:var(--primary-color)" onclick="ttBookTime('${info.iso}')" title="${t('tt_book_task')}"><i class="fas fa-stopwatch"></i> <span>${t('tt_book_task')}</span></button>
                     ${['vacation','sick','holiday','other'].map(k => `<button class="tt-mini" style="--tt-abs:${ABSENCE_TYPES[k].color}" onclick="ttQuickAbsence('${info.iso}','${k}')" title="${t(ABSENCE_TYPES[k].key)}"><i class="fas ${ABSENCE_TYPES[k].icon}"></i> <span>${t(ABSENCE_TYPES[k].key)}</span></button>`).join('')}
@@ -678,7 +678,7 @@ function renderTimeAccount() {
         html += `<div class="tt-abslist"><h4><i class="fas fa-plane-departure"></i> ${t('tt_abs_in_month')} (${stats.absList.length})</h4><div class="tt-abschips">`;
         stats.absList.sort((a, b) => a.date.localeCompare(b.date)).forEach(a => {
             html += `<span class="tt-chip" style="--tt-abs:${ttAbsColor(a.type)}" title="${ttEsc(a.note)}">
-                <i class="fas ${ttAbsIcon(a.type)}"></i> ${ttFmtShort(a.date)} · ${ttNum(a.hours)}h${ttAbsRange(a)} · ${ttAbsLabel(a.type)}
+                <i class="fas ${ttAbsIcon(a.type)}"></i> ${ttFmtShort(a.date)} · ${fmtH(a.hours)}${ttAbsRange(a)} · ${ttAbsLabel(a.type)}
                 <button onclick="ttDeleteAbsence('${a.id}')" title="${t('delete')}"><i class="fas fa-times"></i></button>
             </span>`;
         });
@@ -1004,12 +1004,12 @@ function renderTimeTracking(c) {
     }
     if(Object.keys(activeTimers).length === 0) html += `<div style="font-size:12px; color:var(--text-muted)">${_t('no_active_timers')}</div>`;
     html += `   </div><p style="font-size:11px; color:var(--text-muted); margin-top:15px;">${t('timer_hint')}</p></div>
-            <div id="tt_manual_box" style="background:var(--surface-color); padding:20px; border-radius:var(--radius); border:1px solid var(--border-color);">
+            <div id="tt_manual_box" class="tt-form" style="background:var(--surface-color); padding:20px; border-radius:var(--radius); border:1px solid var(--border-color);">
                 <h3 style="margin-bottom:15px;">${t('time_manual')}</h3>
                 <label>${t('task')}</label><select id="tt_task">${taskOpts}</select>
                 <div class="onb-row2"><label>${t('date')}<input type="date" id="tt_date" value="${today}"></label><label>${t('hours')}<input type="number" id="tt_hours" step="0.25" min="0.25" value="0.25"></label></div>
                 <label>${t('note_opt')}</label><input type="text" id="tt_note" placeholder="${t('what_done')}">
-                <button style="margin-top:15px; width:100%; justify-content:center;" onclick="addManualTimeLog()"><i class="fas fa-save"></i> ${t('log_time')}</button>
+                <button style="margin-top:15px; width:100%; justify-content:center;" onclick="addManualTimeLog()"><i class="fas fa-check"></i> ${t('log_time')}</button>
             </div>
         </div>
         <div style="background:var(--surface-color); padding:20px; border-radius:var(--radius); border:1px solid var(--border-color); flex:2; min-width:300px; max-height:calc(100vh - 120px); overflow-y:auto;">
@@ -1030,7 +1030,7 @@ function renderTimeTracking(c) {
         const _stk = !task ? (appData.projectStacks || []).find(s => s.id === log.taskId) : null;
         const openFn = (task && !deleted) ? `openModal('${task.id}')` : (_stk ? `openStackModal('${_stk.id}')` : '');
         const rowName = _stk ? _stk.name : taskName;
-        html += `<tr${openFn ? ` class="tt-log-row" tabindex="0" role="button" title="${_t('tt_log_open')}" onclick="${openFn}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${openFn}}"` : ''}><td class="tt-log-date" data-label="${_t('dl_datum')}">${log.date}</td><td data-label="${_t('dl_aufgabe')}"><b>${pausedIcon}${_stk ? '<i class="fas fa-layer-group" style="color:var(--text-muted); margin-right:5px;"></i>' + rowName : taskName}${_stk ? '' : deletedPill}</b></td><td data-label="${_t('dl_dauer')}"><span class="badge" style="background:rgba(0,0,0,0.05); color:var(--text-main); font-size:12px;">${parseFloat(log.hours).toFixed(2)}h</span></td><td data-label="${_t('dl_notiz')}">${log.note || '-'}</td><td style="flex-direction:row;"><button class="secondary icon-btn" onclick="event.stopPropagation(); openEditTimeLog('${log.id}')"><i class="fas fa-pen"></i></button> <button class="secondary icon-btn" style="color:var(--danger);" onclick="event.stopPropagation(); deleteTimeLog('${log.id}')"><i class="fas fa-trash"></i></button></td></tr>`;
+        html += `<tr${openFn ? ` class="tt-log-row" tabindex="0" role="button" title="${_t('tt_log_open')}" onclick="${openFn}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();${openFn}}"` : ''}><td class="tt-log-date" data-label="${_t('dl_datum')}">${fmtDate(log.date)}</td><td data-label="${_t('dl_aufgabe')}"><b>${pausedIcon}${_stk ? '<i class="fas fa-folder" style="color:var(--text-muted); margin-right:5px;"></i>' + rowName : taskName}${_stk ? '' : deletedPill}</b></td><td data-label="${_t('dl_dauer')}"><span class="badge" style="background:rgba(0,0,0,0.05); color:var(--text-main); font-size:12px;">${fmtH(log.hours)}</span></td><td data-label="${_t('dl_notiz')}">${log.note || '-'}</td><td style="flex-direction:row;"><button class="secondary icon-btn" onclick="event.stopPropagation(); openEditTimeLog('${log.id}')"><i class="fas fa-pen"></i></button> <button class="secondary icon-btn" style="color:var(--danger);" onclick="event.stopPropagation(); deleteTimeLog('${log.id}')"><i class="fas fa-trash"></i></button></td></tr>`;
         if (_yaY) { _yaH.add(_yaY, html.slice(_yaStart), 1, parseFloat(log.hours) || 0); html = html.slice(0, _yaStart); }
     });
     html += `</tbody>`;
@@ -1082,10 +1082,10 @@ function saveEditedTimeLog() {
 }
 
 function deleteTimeLog(id) {
-    if(!confirm(t('delete') + '? ' + _t('tt_confirm_delete_log'))) return;
+    const _snap = undoSemantic();
     const log = appData.timeLogs.find(l => l.id === id);
     if(log && log.taskId) { const t_obj = appData.tasks.find(x => x.id === log.taskId); if(t_obj) t_obj.spentTime = Math.max(0, parseFloat(t_obj.spentTime || 0) - log.hours).toFixed(2); }
-    appData.timeLogs = appData.timeLogs.filter(l => l.id !== id); saveToLocal(true); showToast(t('toast_deleted'));
+    appData.timeLogs = appData.timeLogs.filter(l => l.id !== id); saveToLocal(true); pmUndoToast(t('toast_deleted'), _snap);
     
     if (currentView === 'time') {
         renderTimeTracking(document.getElementById('mainContainer'));

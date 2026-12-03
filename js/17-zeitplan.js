@@ -205,7 +205,7 @@ function renderSchedClModal(keepFocus) {
                 <span class="scm-item-txt"><b>${escapeHtml(c.title || _t('unnamed'))}</b><small>${fmtWhen(c)} · ${ttNum(schedClDuration(c) / 60)} h</small></span>
             </label>`).join('') : `<div class="scm-empty">${_t(isStack ? 'scm_none_ms' : 'scm_none')}</div>`}</div>
             <div class="scm-sec">${_t(isStack ? 'scm_new_ms' : 'scm_new')}</div>
-            ${s.news.map((n, i) => `<div class="scm-new-row"><i class="fas fa-plus-circle"></i><span>${escapeHtml(n.title)}</span><small>${n.dur} ${_t('min_short')}</small><button type="button" class="secondary icon-btn" onclick="schedClRemoveNew(${i})" aria-label="${_t('delete')}"><i class="fas fa-xmark"></i></button></div>`).join('')}
+            ${s.news.map((n, i) => `<div class="scm-new-row"><i class="fas fa-plus"></i><span>${escapeHtml(n.title)}</span><small>${n.dur} ${_t('min_short')}</small><button type="button" class="secondary icon-btn" onclick="schedClRemoveNew(${i})" aria-label="${_t('delete')}"><i class="fas fa-xmark"></i></button></div>`).join('')}
             <form class="scm-add" onsubmit="event.preventDefault(); schedClAddNew();">
                 <input type="text" id="scm_new" placeholder="${_t(isStack ? 'scm_new_ph_ms' : 'scm_new_ph')}" maxlength="120">
                 <select id="scm_new_dur" aria-label="${_t('scm_dur')}">${[15, 30, 45, 60, 90, 120, 180, 240].map(m => `<option value="${m}" ${m === 60 ? 'selected' : ''}>${m < 60 ? m + ' ' + _t('min_short') : ttNum(m / 60) + ' h'}</option>`).join('')}</select>
@@ -916,7 +916,7 @@ function renderSchedule(c) {
                 const prog = getTaskProgress(actualTask);
                 const est = parseFloat(actualTask.estimatedTime||0); const spent = parseFloat(actualTask.spentTime||0);
                 let timeStr = '';
-                if(est > 0 || spent > 0) timeStr = `<span style="font-size:11px; color:var(--text-muted);"><i class="fas fa-hourglass-half"></i> ${spent}h / ${est}h</span>`;
+                if(est > 0 || spent > 0) timeStr = `<span style="font-size:11px; color:var(--text-muted);"><i class="fas fa-hourglass-half"></i> ${fmtH(spent)} / ${fmtH(est)}</span>`;
                 
                 progressHtml = `<div style="display:flex; align-items:center; gap:10px; margin-top:10px;">
                     <div style="flex:1; max-width:200px;">${generateProgressBarHTML(prog, true)}</div>
@@ -943,9 +943,9 @@ function renderSchedule(c) {
             let actionHtml = `<div style="display:flex; flex-direction:column; gap:5px; align-items:flex-end;">
                 ${getAvatarHtml(assigneeId, 'avatar-md')}
                 <div style="display:flex; gap:5px; margin-top:10px;">
-                    <button class="secondary icon-btn" style="color:var(--success); border-color:var(--success); background:rgba(16,185,129,0.05);" onclick="event.stopPropagation(); quickCompleteEvent('${ev.type}', '${targetId}', '${parentId}')" title="${_t('cl_done_title')}"><i class="fas fa-check"></i></button>
-                    ${isTaskType ? `<button class="secondary icon-btn" style="color:var(--primary-color); border-color:var(--primary-color); background:var(--primary-lightest);" onclick="event.stopPropagation(); quickTrackTime('${actualTask.id}')" title="${_t('sched_track_time')}"><i class="fas fa-stopwatch"></i></button>` : ''}
-                    <button class="secondary icon-btn" style="color:var(--text-muted);" onclick="event.stopPropagation(); quickDeferEvent('${ev.type}', '${targetId}', '${parentId}', '${ev.origDateStr}')" title="${_t('sched_defer_title')}"><i class="fas fa-calendar-plus"></i></button>
+                    <button class="secondary icon-btn wk-act wk-act-done" onclick="event.stopPropagation(); quickCompleteEvent('${ev.type}', '${targetId}', '${parentId}')" title="${_t('cl_done_title')}"><i class="fas fa-check"></i></button>
+                    ${isTaskType ? `<button class="secondary icon-btn wk-act wk-booktime" onclick="event.stopPropagation(); quickTrackTime('${actualTask.id}')" title="${_t('sched_track_time')}"><i class="fas fa-stopwatch"></i></button>` : ''}
+                    <button class="secondary icon-btn wk-act" onclick="event.stopPropagation(); quickDeferEvent('${ev.type}', '${targetId}', '${parentId}', '${ev.origDateStr}')" title="${_t('sched_defer_title')}"><i class="fas fa-calendar-plus"></i></button>
                 </div>
             </div>`;
 

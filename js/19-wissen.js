@@ -91,7 +91,7 @@ function renderNotesView(c) {
                         ${doneRatingHtml(isTask ? 'task' : 'stack', activeItem.obj)}
                     </h2>
                     <div style="display:flex; align-items:center; gap:15px;">
-                        <span style="font-size:12px; color:var(--text-muted);"><i class="far fa-calendar-alt"></i> ${t('due')}: ${activeItem.dueDate||'-'}</span>
+                        <span style="font-size:12px; color:var(--text-muted);"><i class="far fa-calendar-alt"></i> ${t('due')}: ${activeItem.dueDate ? fmtDate(activeItem.dueDate) : '–'}</span>
                         ${wkActsHtml(isTask ? 'task' : 'stack', activeItem.id)}
                         <button class="secondary icon-btn" onclick="${isTask?`openModal('${activeItem.id}')`:`openStackModal('${activeItem.id}')`}" title="${_t('open_whole_item')}"><i class="fas fa-external-link-alt"></i> ${t('open_details')}</button>
                     </div>
@@ -110,7 +110,7 @@ function renderNotesView(c) {
                 <button class="secondary icon-btn" onmousedown="event.preventDefault();" onclick="document.execCommand('insertOrderedList', false, null);"><i class="fas fa-list-ol"></i></button>
                 
                 <div class="dropdown click-only" style="margin:0;">
-                    <button class="secondary icon-btn" onmousedown="event.preventDefault();" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'block' ? 'none' : 'block'" title="${_t('rte_table')}"><i class="fas fa-table"></i> <i class="fas fa-caret-down" style="font-size:10px;"></i></button>
+                    <button class="secondary icon-btn" onmousedown="event.preventDefault();" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'block' ? 'none' : 'block'" title="${_t('rte_table')}"><i class="fas fa-table"></i> <i class="fas fa-chevron-down" style="font-size:10px;"></i></button>
                     <div class="dropdown-content" style="width: 180px; padding:5px; z-index: 10001;" onclick="event.stopPropagation()">
                         <a onmousedown="event.preventDefault();" onclick="rtfTableAction('create'); this.parentNode.style.display='none';"><i class="fas fa-plus"></i> ${_t('rte_new_table')}</a>
                         <hr style="margin:5px 0; border-top:1px solid var(--border-color);">
@@ -131,7 +131,7 @@ function renderNotesView(c) {
                 <div style="min-width:1px; height:15px; background:var(--border-color); margin:0 5px;"></div>
                 
                 <div class="dropdown click-only" style="margin:0;">
-                    <button class="secondary icon-btn" onmousedown="event.preventDefault();" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'block' ? 'none' : 'block'" title="${_t('rte_format')}"><i class="fas fa-paragraph"></i> <i class="fas fa-caret-down" style="font-size:10px;"></i></button>
+                    <button class="secondary icon-btn" onmousedown="event.preventDefault();" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'block' ? 'none' : 'block'" title="${_t('rte_format')}"><i class="fas fa-paragraph"></i> <i class="fas fa-chevron-down" style="font-size:10px;"></i></button>
                     <div class="dropdown-content" style="width: 150px; padding:5px; z-index: 10001;" onclick="event.stopPropagation()">
                         <a onmousedown="event.preventDefault();" onclick="document.execCommand('formatBlock', false, 'H3'); this.parentNode.style.display='none';"><span style="font-size:16px; font-weight:bold;">Titel</span></a>
                         <a onmousedown="event.preventDefault();" onclick="document.execCommand('formatBlock', false, 'H4'); this.parentNode.style.display='none';"><span style="font-size:14px; font-weight:bold;">Überschrift</span></a>
@@ -155,7 +155,7 @@ function renderNotesView(c) {
 function renderChecklists(c, mode = 'checklists') {
     const _onlyStacks = (mode === 'milestones');
     let html = `<div style="max-width: 900px; margin: 0 auto;">`;
-    html += `<div style="display:flex; justify-content:flex-start; margin-bottom:20px; flex-wrap:wrap; gap:10px;">
+    html += `<div class="pm-toolbar" style="display:flex; justify-content:flex-start; margin-bottom:20px; flex-wrap:wrap; gap:10px;">
         <button class="secondary ${clSortKey==='none'?'active':''}" onclick="clSortKey='none'; renderView()"><i class="fas fa-list"></i> ${t('default')}</button>
         <button class="secondary ${clSortKey==='today'?'active':''}" onclick="clSortKey='today'; renderView()"><i class="fas fa-calendar-day"></i> ${t('today')}</button>
         <button class="secondary ${clSortKey==='dueDate'?'active':''}" onclick="clSortKey='dueDate'; renderView()"><i class="far fa-calendar-alt"></i> ${t('due_date')}</button>
@@ -174,7 +174,7 @@ function renderChecklists(c, mode = 'checklists') {
 
         let metaBadges = '';
         if (clSortKey === 'dueDate') {
-            let dateStr = dueDate ? new Date(dueDate).toLocaleDateString(ttLocale()) : '-';
+            let dateStr = dueDate ? fmtDate(dueDate, false) : '–';
             if (dateStr === 'Invalid Date') dateStr = dueDate;
             metaBadges += `<span class="badge" style="background:var(--border-color); color:var(--text-main); margin-left: 10px; margin-bottom:0;"><i class="far fa-calendar-alt"></i> ${t('due_date')}: ${dateStr}</span>`;
         } else if (clSortKey === 'priority' && priority) {
@@ -226,7 +226,7 @@ function renderChecklists(c, mode = 'checklists') {
                             <select class="cl-assignee" onchange="updateGlobalCl('${parentType}', '${parentId}', ${originalIdx}, 'assigneeId', this.value)">${userOpts}</select>
                             <span class="cl-datespan cl-startspan"><input type="date" class="cl-g-date cl-start-date" value="${d}" onchange="updateGlobalClSchedule('${parentType}', '${parentId}', ${originalIdx}, this)"><input type="time" class="cl-g-time cl-start-time" value="${time}" onchange="updateGlobalClSchedule('${parentType}', '${parentId}', ${originalIdx}, this)"></span>
                             <span class="cl-datespan cl-durspan" data-ui-min="medium"><span class="cl-datelbl">${_t('cl_time')}</span><input type="number" class="cl-g-dur cl-dur-hours" value="${_durVal}" min="0" max="999" step="0.25" title="${_t('cl_dur_title')}" onchange="updateGlobalClSchedule('${parentType}', '${parentId}', ${originalIdx}, this)"><span class="cl-durunit">${_t('u_h')}</span></span>
-                            ${parentType === 'task' ? clBookBtnHtml(parentId, item.id) : ''}
+                            ${parentType === 'task' ? clBookBtnHtml(parentId, item.id, 'wk-act wk-act-sm') : ''}
                             <button class="secondary icon-btn cl-dep-btn" data-ui-min="pro" style="padding:4px; font-size:11px; margin-left:4px; color:var(--text-muted);" onclick="openDependencyModalForCl(this)" title="${_t('cl_deps_title')}"><i class="fas fa-link"></i></button>
                             <button class="secondary icon-btn cl-delete-btn" style="color:var(--danger); margin-left:10px;" onclick="deleteGlobalCl('${parentType}', '${parentId}', ${originalIdx})" title="${_t('delete')}"><i class="fas fa-trash"></i><span class="cl-del-lbl">${_t('delete')}</span></button>
                         </div>
@@ -235,7 +235,7 @@ function renderChecklists(c, mode = 'checklists') {
                 </div>`;
             });
         }
-        return h + `</div><button class="secondary" style="margin-top:10px; font-size:12px; margin-left:25px;" onclick="addGlobalCl('${parentType}', '${parentId}')"><i class="fas fa-plus"></i> ${t('add_point')}</button></div>`;
+        return h + `</div><button class="secondary" style="margin-top:10px; margin-left:25px;" onclick="addGlobalCl('${parentType}', '${parentId}')"><i class="fas fa-plus"></i> ${t('add_point')}</button></div>`;
     };
 
     const fStacks = _onlyStacks ? getFilteredStacks() : []; const fTasks = _onlyStacks ? [] : getFilteredTasks(); let renderItems = [];

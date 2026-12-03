@@ -398,8 +398,8 @@ function openModal(taskId = null, _scrollToCpId = null) {
         
         const isCompleted = isTaskDone(t_obj);
         if(!isCompleted) {
-            actionsHtml += `<button class="secondary icon-btn" onclick="setTaskState('${taskId}', 'complete')" title="${t('btn_complete')}"><i class="fas fa-check"></i></button>`;
-        } else { actionsHtml += `<button class="secondary icon-btn" onclick="setTaskState('${taskId}', 'reopen')" title="${t('btn_reopen')}"><i class="fas fa-undo"></i></button>`; }
+            actionsHtml += `<button class="secondary pm-complete-btn" onclick="setTaskState('${taskId}', 'complete')"><i class="fas fa-check"></i> <span>${t('btn_complete')}</span></button>`;
+        } else { actionsHtml += `<button class="secondary pm-complete-btn is-reopen" onclick="setTaskState('${taskId}', 'reopen')"><i class="fas fa-rotate-left"></i> <span>${t('btn_reopen')}</span></button>`; }
 
         renderInteractiveRating('t_interactive_rating', t_obj.rating);
 
@@ -471,10 +471,10 @@ function addTaskChecklistItem() {
     renderTaskChecklistItem(document.getElementById('t_checklist_container'), _t('new_point'), false, '', '', newId); 
 }
 function deleteTask() {
-    if(!confirm(_t('confirm_trash_task'))) return;
+    const _snap = undoSemantic();
     const id = document.getElementById('taskId').value; const tIdx = appData.tasks.findIndex(t_obj => t_obj.id === id);
     if(tIdx > -1) { const t_obj = appData.tasks.splice(tIdx, 1)[0]; appData.deletedItems.push({ type: 'task', data: t_obj, deletedAt: Date.now() }); }
-    saveToLocal(); closeModal(); showToast(_t('task_trashed'));
+    saveToLocal(); closeModal(); pmUndoToast(_t('task_trashed'), _snap);
 }
 
 function saveTask() {

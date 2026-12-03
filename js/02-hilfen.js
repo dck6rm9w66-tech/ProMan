@@ -102,3 +102,97 @@ function entityStripColor(type, ent) {
     if (ent.status === 'paused') return getStatusColor(stOf(PAUSED_STATUS_ID) || { id: PAUSED_STATUS_ID });
     return ent.color || 'var(--primary-color)';
 }
+
+/* ---- Tooltips für reine Icon-Buttons ----
+   Buttons, die nur aus einem Icon bestehen und weder title noch aria-label haben,
+   bekommen automatisch eine übersetzte Beschriftung anhand des (ersten) Icons.
+   Läuft gebündelt nach jeder DOM-Änderung; bei Sprachwechsel werden die
+   automatisch gesetzten Beschriftungen (data-ib) aktualisiert. */
+const ICON_BTN_LABELS = {
+    'fa-trash': 'delete', 'fa-trash-alt': 'delete', 'fa-trash-can': 'delete',
+    'fa-pen': 'ui_edit', 'fa-pencil-alt': 'ui_edit', 'fa-edit': 'ui_edit', 'fa-pen-to-square': 'ui_edit',
+    'fa-times': 'close', 'fa-xmark': 'close', 'fa-arrow-left': 'ib_back',
+    'fa-plus': 'add', 'fa-check': 'cl_done_title', 'fa-stopwatch': 'today_book_time',
+    'fa-chevron-left': 'ib_prev', 'fa-chevron-right': 'ib_next',
+    'fa-arrow-up': 'nv_up', 'fa-arrow-down': 'nv_down',
+    'fa-play': 'ib_start', 'fa-pause': 'ib_pause', 'fa-stop': 'stop',
+    'fa-bold': 'rte_bold', 'fa-italic': 'rte_italic', 'fa-underline': 'rte_underline', 'fa-strikethrough': 'rte_strike',
+    'fa-highlighter': 'ib_highlight', 'fa-list-ul': 'rte_bullets', 'fa-list-ol': 'ib_ol', 'fa-link': 'rte_link',
+    'fa-table': 'ib_table', 'fa-paragraph': 'ib_textfmt', 'fa-heading': 'rte_heading', 'fa-palette': 'ib_color',
+    'fa-eraser': 'ib_clear_fmt', 'fa-align-left': 'ib_align',
+    'fa-bars': 'ib_menu', 'fa-ellipsis-v': 'ib_more', 'fa-ellipsis-vertical': 'ib_more', 'fa-ellipsis-h': 'ib_more',
+    'fa-paper-plane': 'ib_send', 'fa-copy': 'ib_copy', 'fa-clone': 'ib_copy', 'fa-share-alt': 'share', 'fa-share-nodes': 'share',
+    'fa-download': 'fv_download', 'fa-upload': 'ib_upload', 'fa-paperclip': 'ib_attach',
+    'fa-filter': 'ib_filter', 'fa-sort': 'ib_sort', 'fa-info-circle': 'ib_info', 'fa-sync': 'ib_refresh', 'fa-sync-alt': 'ib_refresh',
+    'fa-cog': 'settings', 'fa-gear': 'settings', 'fa-search': 'search', 'fa-undo': 'undo', 'fa-redo': 'redo',
+    'fa-chevron-down': 'ib_expand', 'fa-chevron-up': 'ib_collapse', 'fa-external-link-alt': 'open', 'fa-folder-open': 'open',
+    'fa-bell': 'notif_title', 'fa-sliders-h': 'ib_options', 'fa-grip-vertical': 'move', 'fa-arrows-alt': 'move'
+};
+function iconBtnKey(el) {
+    const ic = el.querySelector('i[class*="fa-"]');
+    if (!ic) return null;
+    for (const c of ic.classList) if (ICON_BTN_LABELS[c]) return ICON_BTN_LABELS[c];
+    return null;
+}
+function labelIconButtons(root) {
+    const scope = root && root.querySelectorAll ? root : document;
+    scope.querySelectorAll('[data-ib]').forEach(el => {
+        const txt = t(el.dataset.ib);
+        if (el.getAttribute('title') !== txt) { el.setAttribute('title', txt); el.setAttribute('aria-label', txt); }
+    });
+    scope.querySelectorAll('button:not([title]):not([aria-label]), [role="button"]:not([title]):not([aria-label])').forEach(el => {
+        if (el.textContent.trim()) return;           /* hat sichtbaren Text → keine Beschriftung nötig */
+        const key = iconBtnKey(el);
+        if (!key) return;
+        const txt = t(key);
+        if (!txt || txt === key) return;
+        el.dataset.ib = key; el.setAttribute('title', txt); el.setAttribute('aria-label', txt);
+    });
+}
+(function initIconBtnLabels() {
+    let queued = false;
+    const run = () => { queued = false; try { labelIconButtons(document); } catch (e) { /* nie die App stören */ } };
+    const queue = () => { if (!queued) { queued = true; (window.requestAnimationFrame || setTimeout)(run); } };
+    const start = () => {
+        run();
+        try { new MutationObserver(queue).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+
+/* ---- Einheitliche Datums- und Stundenformate ----
+   fmtDate('2026-10-04') → „04.10.2026“ (DE/FR) bzw. „04/10/2026“ (EN);
+   mit Uhrzeit-Anteil (≠ 00:00) wird „, 14:30“ angehängt.
+   fmtH(2.75) → „2,75 h“ (DE/FR) bzw. „2.75 h“ (EN). */
+function pmLocale() {
+    const l = (appData && appData.settings && appData.settings.language) || 'de';
+    return { de: 'de-DE', en: 'en-GB', fr: 'fr-FR' }[l] || 'de-DE';
+}
+function fmtDate(v, withTime) {
+    if (!v) return '';
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(v));
+    if (!m) return String(v);
+    let out = new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString(pmLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
+    if (withTime !== false && m[4] && !(m[4] === '00' && m[5] === '00')) out += ', ' + m[4] + ':' + m[5];
+    return out;
+}
+function fmtNum(n, maxDec = 2) {
+    const v = parseFloat(n) || 0;
+    return v.toLocaleString(pmLocale(), { minimumFractionDigits: 0, maximumFractionDigits: maxDec });
+}
+function fmtH(n) { return fmtNum(n) + ' h'; }
+
+/* ---- Escape schliesst den obersten offenen Dialog ----
+   Wirkt wie ein Klick auf dessen ✕ (bzw. ← am Handy). */
+document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+    const open = [...document.querySelectorAll('.modal-overlay.active')];
+    if (!open.length) return;
+    let top = null, topZ = -Infinity;
+    open.forEach(el => { const z = parseInt(getComputedStyle(el).zIndex, 10) || 0; if (z >= topZ) { topZ = z; top = el; } });
+    if (top && top.id === 'searchModal' && typeof closeSearchModal === 'function') { e.preventDefault(); closeSearchModal(); return; }
+    const btn = top && top.querySelector('.modal-header .modal-close-btn');
+    if (!btn) return;
+    e.preventDefault();
+    btn.click();
+});

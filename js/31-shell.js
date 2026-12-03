@@ -25,7 +25,7 @@
         { v: 'kanban', l: 'Board', i: 'fa-columns' }
     ]},
     { k: 'arbeit', label: 'Arbeit', icon: 'fa-briefcase', lenses: [
-        { v: 'stacks',   l: 'Stapel',   i: 'fa-folder-open' },
+        { v: 'stacks',   l: 'Stacks',   i: 'fa-folder' },
         { v: 'list',     l: 'Liste',    i: 'fa-list' },
         { v: 'schedule', l: 'Kalender', i: 'fa-calendar-alt' },
         { v: 'timeline', l: 'Gantt',    i: 'fa-stream' }
@@ -33,15 +33,15 @@
     { k: 'wissen', label: 'Wissen', icon: 'fa-sticky-note', lenses: [
         { v: 'notes',      l: 'Notizen',     i: 'fa-sticky-note' },
         { v: 'checklists', l: 'Checklisten', i: 'fa-check-square' },
-        { v: 'milestones', l: 'Milestones',  i: 'fa-flag' }
+        { v: 'milestones', l: 'Meilensteine',  i: 'fa-flag' }
     ]},
-    { k: 'verwaltung', label: 'Verwaltung', icon: 'fa-sliders-h', lenses: [
+    { k: 'verwaltung', label: 'Verwaltung', icon: 'fa-building', lenses: [
         { v: 'stakeholder',  l: 'Stakeholder',    i: 'fa-users' },
         { v: 'buckets',      l: 'Buckets',        i: 'fa-box-open' },
         { v: 'dependencies', l: 'Abhängigkeiten', i: 'fa-project-diagram' },
-        { v: 'workflows',    l: 'Workflows',      i: 'fa-magic' }
+        { v: 'workflows',    l: 'Workflows',      i: 'fa-bolt' }
     ]},
-    { k: 'zeit', label: 'Zeit', icon: 'fa-clock', lenses: [
+    { k: 'zeit', label: 'Zeit', icon: 'fa-stopwatch', lenses: [
         { v: 'time', l: 'Zeitkonto', i: 'fa-clock' }
     ]}
   ];
@@ -55,7 +55,7 @@
       LENS_CATALOG.push({ id: 'time:budgets', v: 'time', sub: 'budgets', i: 'fa-coins', l: 'Budget', tk: 'time_budgets_tab', group: p.k });
     } else LENS_CATALOG.push(Object.assign({ id: l.v, group: p.k }, l));
   }));
-  const NAV_ICONS = ['fa-sun', 'fa-columns', 'fa-sticky-note', 'fa-sliders-h', 'fa-clock', 'fa-folder-open', 'fa-list', 'fa-calendar-alt', 'fa-stream',
+  const NAV_ICONS = ['fa-sun', 'fa-columns', 'fa-sticky-note', 'fa-building', 'fa-stopwatch', 'fa-folder', 'fa-sliders-h', 'fa-clock', 'fa-folder-open', 'fa-list', 'fa-calendar-alt', 'fa-stream',
     'fa-check-square', 'fa-flag', 'fa-users', 'fa-box-open', 'fa-project-diagram', 'fa-magic', 'fa-coins', 'fa-star', 'fa-briefcase', 'fa-bolt', 'fa-heart', 'fa-rocket', 'fa-chart-line', 'fa-layer-group'];
 
   /* Pro: eigene Belegung der Navigationsleiste (links am Desktop, unten am Handy) */

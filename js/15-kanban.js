@@ -151,22 +151,22 @@ function createTaskCard(task) {
     const lockedIcon = isEntityLocked(task.id) ? '<i class="fas fa-lock" style="color:var(--text-muted); font-size:10px; margin-right:4px;" title="' + _t('lock_title') + '"></i>' : '';
 
     let actionBtns = '';
-    actionBtns += `<button class="secondary icon-btn wk-booktime" data-ui-min="medium" onclick="event.stopPropagation(); quickTrackTime('${task.id}')" title="${t('today_book_time')}"><i class="fas fa-stopwatch"></i></button>`;
+    actionBtns += `<button class="secondary icon-btn wk-act wk-booktime" data-ui-min="medium" onclick="event.stopPropagation(); quickTrackTime('${task.id}')" title="${t('today_book_time')}" aria-label="${t('today_book_time')}"><i class="fas fa-stopwatch"></i></button>`;
     if(!isCompleted) {
-        actionBtns += `<button class="secondary icon-btn" onclick="event.stopPropagation(); setTaskState('${task.id}', 'complete')" title="${t('btn_complete')}"><i class="fas fa-check"></i></button>`;
-    } else { actionBtns += `<button class="secondary icon-btn" onclick="event.stopPropagation(); setTaskState('${task.id}', 'reopen')" title="${t('btn_reopen')}"><i class="fas fa-undo"></i></button>`; }
+        actionBtns += `<button class="secondary icon-btn wk-act wk-act-done" onclick="event.stopPropagation(); setTaskState('${task.id}', 'complete')" title="${t('btn_complete')}" aria-label="${t('btn_complete')}"><i class="fas fa-check"></i></button>`;
+    } else { actionBtns += `<button class="secondary icon-btn wk-act" onclick="event.stopPropagation(); setTaskState('${task.id}', 'reopen')" title="${t('btn_reopen')}" aria-label="${t('btn_reopen')}"><i class="fas fa-rotate-left"></i></button>`; }
 
     /* Kartenaufbau (der frühere Kompaktmodus ist ohne Umschalter nicht mehr erreichbar) */
     // Standardansicht ohne Pausiert-Label
-    const timeBarHtml = (parseFloat(est) > 0 || parseFloat(spent) > 0) ? `<div class="wk-effort" data-ui-min="medium"><div class="wk-effort-head"><span><i class="far fa-clock"></i> ${t('actual')} <b>${spent}h</b></span><span>${t('target')} <b>${est}h</b></span></div><div class="wk-effort-bar"><i class="${isOver?'over':''}" style="width:${Math.min(100,pct)}%"></i></div></div>` : '';
+    const timeBarHtml = (parseFloat(est) > 0 || parseFloat(spent) > 0) ? `<div class="wk-effort" data-ui-min="medium"><div class="wk-effort-head"><span><i class="far fa-clock"></i> ${t('actual')} <b>${fmtH(spent)}</b></span><span>${t('target')} <b>${fmtH(est)}</b></span></div><div class="wk-effort-bar"><i class="${isOver?'over':''}" style="width:${Math.min(100,pct)}%"></i></div></div>` : '';
     // Abgeschlossene Aufgaben: nur der Aufgabenname
     if (isCompleted) {
         // Abgeschlossen: Name, Bucket, Stakeholder + nur zwei Aktionen (Wiedereröffnen, Zeit buchen)
         let doneSh = '';
         if (task.stakeholderId) { const sh = appData.stakeholders.find(x => x.id === task.stakeholderId); if (sh) doneSh = `<span class="wk-c-sh" style="--shc:${sh.color}"><i class="fas fa-user-tie"></i> ${escapeHtml(sh.name)}</span>`; }
         const doneBucket = task.bucket ? `<span class="wk-c-bucket"><i class="fas fa-box-open"></i> ${escapeHtml(task.bucket)}</span>` : '';
-        const doneActions = `<button class="secondary icon-btn wk-booktime" data-ui-min="medium" onclick="event.stopPropagation(); quickTrackTime('${task.id}')" title="${t('today_book_time')}"><i class="fas fa-stopwatch"></i></button>`
-            + `<button class="secondary icon-btn" onclick="event.stopPropagation(); setTaskState('${task.id}', 'reopen')" title="${t('btn_reopen')}"><i class="fas fa-rotate-left"></i></button>`;
+        const doneActions = `<button class="secondary icon-btn wk-act wk-booktime" data-ui-min="medium" onclick="event.stopPropagation(); quickTrackTime('${task.id}')" title="${t('today_book_time')}" aria-label="${t('today_book_time')}"><i class="fas fa-stopwatch"></i></button>`
+            + `<button class="secondary icon-btn wk-act" onclick="event.stopPropagation(); setTaskState('${task.id}', 'reopen')" title="${t('btn_reopen')}" aria-label="${t('btn_reopen')}"><i class="fas fa-rotate-left"></i></button>`;
         card.innerHTML = `<div class="wk-card done">
             <div class="wk-card-done-main">
                 <div class="task-title done" title="${task.projectName || ''}"><i class="fas fa-check-circle wk-done-ic"></i> ${escapeHtml(task.projectName || _t('unnamed'))}</div>
@@ -184,7 +184,7 @@ function createTaskCard(task) {
         const clDone = (task.checklist || []).filter(x => x.done).length, clTot = (task.checklist || []).length;
         const clInfo = clTot ? `<span class="wk-c-cl"><i class="fas fa-check-square"></i> ${clDone}/${clTot}</span>` : '';
         const filesInfo = (task.files && task.files.length) ? `<span class="wk-c-files" data-ui-min="medium"><i class="fas fa-paperclip"></i> ${task.files.length}</span>` : '';
-        const dueInfo = task.dueDate ? `<span class="wk-c-due"><i class="far fa-calendar-alt"></i> ${task.dueDate}</span>` : '';
+        const dueInfo = task.dueDate ? `<span class="wk-c-due"><i class="far fa-calendar-alt"></i> ${fmtDate(task.dueDate)}</span>` : '';
         const riskInfo = (() => { try { return riskChipHtml(riskOfTask(task)); } catch (e) { return ''; } })();
 
         card.innerHTML = `<div class="wk-card">

@@ -58,9 +58,9 @@
     
     --wk-safe-t:env(safe-area-inset-top,0px);
     
-    --ff-ui:'Archivo','Segoe UI',system-ui,-apple-system,sans-serif;
+    --ff-ui:'Archivo','Segoe UI',system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif;
     
-    --ff-data:'IBM Plex Mono',ui-monospace,'SF Mono',monospace;
+    --ff-data:'IBM Plex Mono',ui-monospace,'SF Mono','Cascadia Mono',Consolas,Menlo,'DejaVu Sans Mono',monospace;
     
     --glass-surface:var(--surface-color);
     
@@ -120,5 +120,5 @@
     
     --hw-on-main:#15181C;
 }
-* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; -webkit-tap-highlight-color: transparent; scrollbar-width: thin; scrollbar-color: var(--border-color) transparent;}
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--ff-ui); -webkit-tap-highlight-color: transparent; scrollbar-width: thin; scrollbar-color: var(--border-color) transparent;}
 body { background-color: var(--bg-color); color: var(--text-main); display: flex; height: 100vh; overflow: hidden; transition: background 0.3s, color 0.3s; font-family:var(--ff-ui); }

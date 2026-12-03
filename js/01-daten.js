@@ -10,19 +10,19 @@ const colors16 = ['#f44336', '#e91e63', '#9c27b0', '#673ab7', '#3f51b5', '#2196f
 const defaultViews = [
     { id: 'today',        name: 'Heute',            icon: 'fa-sun',              hidden: true  },
     { id: 'kanban',       name: 'Kanban Board',     icon: 'fa-columns',          hidden: false },
-    { id: 'stacks',       name: 'Projekt-Stacks',   icon: 'fa-folder-open',      hidden: false },
+    { id: 'stacks',       name: 'Stacks',           icon: 'fa-folder',      hidden: false },
     { id: 'list',         name: 'Liste',             icon: 'fa-list',             hidden: false },
     { id: 'planner',      name: 'Planung',          icon: 'fa-calendar-alt',     hidden: false },
     { id: 'schedule',     name: 'Kalender',          icon: 'fa-calendar-alt',     hidden: true  },
     { id: 'timeline',     name: 'Gantt-Diagramm',   icon: 'fa-stream',           hidden: true  },
     { id: 'notes',        name: 'Notizen',           icon: 'fa-sticky-note',      hidden: false },
     { id: 'checklists',   name: 'Checklisten',       icon: 'fa-check-square',     hidden: false },
-    { id: 'milestones',   name: 'Milestones',        icon: 'fa-flag',             hidden: false },
+    { id: 'milestones',   name: 'Meilensteine',      icon: 'fa-flag',             hidden: false },
     { id: 'time',         name: 'Zeiterfassung',     icon: 'fa-clock',            hidden: false },
     { id: 'stakeholder',  name: 'Stakeholder',       icon: 'fa-users',            hidden: false },
     { id: 'buckets',      name: 'Buckets',           icon: 'fa-box-open',         hidden: false },
     { id: 'dependencies', name: 'Abhängigkeiten',   icon: 'fa-project-diagram',  hidden: false },
-    { id: 'workflows',    name: 'Workflows',         icon: 'fa-magic',            hidden: false }
+    { id: 'workflows',    name: 'Workflows',         icon: 'fa-bolt',             hidden: false }
 ];
 
 const sidebarGroups = [

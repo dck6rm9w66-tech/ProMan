@@ -300,7 +300,7 @@ function buildGroupCard(name, color, arr, showTimeStats, groupKey, targetGroupVa
 
     const chartHtml = showTimeStats ? buildActivitySparklineHtml(groupTaskIds) : '';
     const weeklyHtml = showTimeStats ? buildWeeklyHoursChartHtml(groupTaskIds, _weeklyScaleMax) : '';
-    let headerExtra = showTimeStats ? `<div style="font-size:12px; margin-bottom:10px; color:var(--text-muted)">${t('time_effort')}: ${totalSpent.toFixed(2)}h ${t('actual')} / ${totalEst.toFixed(2)}h ${t('target')}</div>${hiddenBadges}${chartHtml}${weeklyHtml}` : '';
+    let headerExtra = showTimeStats ? `<div style="font-size:12px; margin-bottom:10px; color:var(--text-muted)">${t('time_effort')}: ${fmtH(totalSpent)} ${t('actual')} / ${fmtH(totalEst)} ${t('target')}</div>${hiddenBadges}${chartHtml}${weeklyHtml}` : '';
     let h = `<div style="background:var(--surface-color); padding:20px; border-radius:var(--radius); border:1px solid var(--border-color); border-top: 4px solid ${color}; min-height: 150px;" ondragover="event.preventDefault();" ondrop="handleGroupContainerDrop(event, '${groupKey}', '${targetGroupVal}')"><h3 style="margin-bottom:5px; padding-bottom:10px;">${name}</h3>${headerExtra}<div style="display:flex; flex-direction:column; gap:10px;">`;
     
     const renderedStackIds = new Set();
@@ -318,11 +318,11 @@ function buildGroupCard(name, color, arr, showTimeStats, groupKey, targetGroupVa
         if(showTimeStats) {
             const est = parseFloat(t_obj.estimatedTime||0); const spent = parseFloat(t_obj.spentTime||0);
             let realPct = est > 0 ? (spent / est) * 100 : (spent > 0 ? 100 : 0); let pct = realPct > 100 ? 100 : realPct;
-            timeBarHtml = `<div style="margin-top:8px;"><div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between;"><span>${t('actual')}: ${spent.toFixed(2)}h</span><span>${t('target')}: ${est.toFixed(2)}h</span></div><div class="time-pb-container"><div class="time-pb-spent ${realPct>100?'over':''}" style="width:${pct}%"></div></div></div>`;
+            timeBarHtml = `<div style="margin-top:8px;"><div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between;"><span>${t('actual')}: ${fmtH(spent)}</span><span>${t('target')}: ${fmtH(est)}</span></div><div class="time-pb-container"><div class="time-pb-spent ${realPct>100?'over':''}" style="width:${pct}%"></div></div></div>`;
         }
         let tPausedIcon = t_obj.isPaused && !isCompleted ? '<i class="fas fa-pause" style="color:var(--warning); margin-right:4px;"></i>' : '';
         h += `<div class="draggable-item wk-sstrip ${isTaskDone(t_obj)?'is-completed':''}" style="--card-strip:${entityStripColor('task', t_obj)}; padding:10px; background:var(--bg-color); border-radius:var(--radius); cursor:pointer; border:1px solid var(--border-color);" draggable="true" ondragstart="event.stopPropagation(); event.dataTransfer.setData('text/plain', '${t_obj.id}'); event.dataTransfer.setData('type', 'task');" ondragover="handleCardDragOver(event, this, true)" ondragleave="handleCardDragLeave(this)" ondrop="handleGroupItemDrop(event, this, '${t_obj.id}', 'task', '${groupKey}', '${targetGroupVal}')" onclick="openModal('${t_obj.id}')">
-            <div style="display:flex; justify-content:space-between; margin-bottom:5px;"><b>${lockedIcon}${tPausedIcon}${t_obj.projectName} ${doneRatingHtml('task', t_obj)}</b><div style="display:flex; gap:5px; align-items:center;"><span style="font-size:12px; margin-right:5px;">${t_obj.dueDate||''}</span> ${actionBtns}</div></div>
+            <div style="display:flex; justify-content:space-between; margin-bottom:5px;"><b>${lockedIcon}${tPausedIcon}${t_obj.projectName} ${doneRatingHtml('task', t_obj)}</b><div style="display:flex; gap:5px; align-items:center;"><span style="font-size:12px; margin-right:5px;">${fmtDate(t_obj.dueDate)}</span> ${actionBtns}</div></div>
             ${!showTimeStats ? generateProgressBarHTML(progress) + `<div style="font-size:10px;text-align:right; margin-top:2px;">${t('list_prog')}: ${progress}%</div>` : ''}${timeBarHtml}
         </div>`; 
     });
@@ -338,7 +338,7 @@ function renderGroupedStack(sId, showTimeStats, groupKey, targetGroupVal) {
     let timeBarHtml = '';
     if(showTimeStats) {
         let realPct = sEst > 0 ? (sspent / sEst) * 100 : (sspent > 0 ? 100 : 0); let pct = realPct > 100 ? 100 : realPct;
-        timeBarHtml = `<div style="margin-top:8px;"><div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between;"><span>${t('actual')}: ${sspent.toFixed(2)}h</span><span>${t('target')}: ${sEst.toFixed(2)}h</span></div><div class="time-pb-container"><div class="time-pb-spent ${realPct>100?'over':''}" style="width:${pct}%"></div></div></div>`;
+        timeBarHtml = `<div style="margin-top:8px;"><div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between;"><span>${t('actual')}: ${fmtH(sspent)}</span><span>${t('target')}: ${fmtH(sEst)}</span></div><div class="time-pb-container"><div class="time-pb-spent ${realPct>100?'over':''}" style="width:${pct}%"></div></div></div>`;
     }
 
     let tasksHtml = '';
@@ -349,7 +349,7 @@ function renderGroupedStack(sId, showTimeStats, groupKey, targetGroupVal) {
             const txLocked = isEntityLocked(tx.id) ? '<i class="fas fa-lock" style="color:var(--text-muted); font-size:10px; margin-right:4px;"></i>' : '';
             if(showTimeStats) {
                 const tEst = parseFloat(tx.estimatedTime||0); const tSpent = parseFloat(tx.spentTime||0); let tPct = tEst > 0 ? (tSpent / tEst) * 100 : (tSpent > 0 ? 100 : 0); const isOver = tPct > 100; if(tPct > 100) tPct = 100;
-                innerBarHtml = `<div style="display:flex; align-items:center; gap:6px; flex-shrink: 0;"><span style="font-size:10px; color:var(--text-muted); white-space:nowrap;">${tSpent.toFixed(1)}/${tEst.toFixed(1)}h</span><div style="width: 40px; min-width: 40px; height: 5px; background: var(--border-color); border-radius: 3px; overflow: hidden; display: flex;"><div style="height: 100%; width: ${tPct}%; background: ${isOver ? 'var(--danger)' : 'var(--success)'};"></div></div></div>`;
+                innerBarHtml = `<div style="display:flex; align-items:center; gap:6px; flex-shrink: 0;"><span style="font-size:10px; color:var(--text-muted); white-space:nowrap;">${fmtNum(tSpent, 1)}/${fmtH(tEst)}</span><div style="width: 40px; min-width: 40px; height: 5px; background: var(--border-color); border-radius: 3px; overflow: hidden; display: flex;"><div style="height: 100%; width: ${tPct}%; background: ${isOver ? 'var(--danger)' : 'var(--success)'};"></div></div></div>`;
             } else {
                 const tProg = getTaskProgress(tx);
                 innerBarHtml = `<div style="display:flex; align-items:center; gap:6px; flex-shrink: 0;"><span style="font-size:10px; color:var(--text-muted); white-space:nowrap;">${tProg}%</span><div style="width: 40px; min-width: 40px; height: 5px; background: var(--border-color); border-radius: 3px; overflow: hidden; display: flex;"><div style="height: 100%; width: ${tProg}%; background: var(--primary-color);"></div></div></div>`;
@@ -361,7 +361,7 @@ function renderGroupedStack(sId, showTimeStats, groupKey, targetGroupVal) {
     }
 
     const sp = getStackProgress(s.id); const sPausedIcon = s.status === 'paused' ? '<i class="fas fa-pause" style="color:var(--warning); margin-right:4px;"></i>' : '';
-    return `<div class="draggable-item wk-sstrip ${s.status==='completed'?'is-completed':''}" style="--card-strip:${entityStripColor('stack', s)}; padding:10px; background:var(--primary-lightest); border-radius:var(--radius); border:1px solid var(--border-color);" draggable="true" ondragstart="event.stopPropagation(); event.dataTransfer.setData('text/plain', '${s.id}'); event.dataTransfer.setData('type', 'stack');" ondragover="handleCardDragOver(event, this, false)" ondragleave="handleCardDragLeave(this)" ondrop="handleGroupItemDrop(event, this, '${s.id}', 'stack', '${groupKey}', '${targetGroupVal}')" onclick="openStackModal('${s.id}')"><div style="display:flex; justify-content:space-between; margin-bottom:5px; cursor:pointer;"><b><i class="fas fa-folder"></i> ${sLockedIcon}${sPausedIcon}${s.name} ${doneRatingHtml('stack', s)}</b><span style="display:flex; align-items:center; gap:6px;"><span style="font-size:12px;">${s.dueDate||''}</span>${wkActsHtml('stack', s.id, true)}</span></div>${!showTimeStats ? generateProgressBarHTML(sp.tPct, true) + `<div style="font-size:10px;text-align:right; margin-top:2px;">${t('list_prog')}: ${sp.tPct}%</div>` : timeBarHtml}${tasksHtml}</div>`;
+    return `<div class="draggable-item wk-sstrip ${s.status==='completed'?'is-completed':''}" style="--card-strip:${entityStripColor('stack', s)}; padding:10px; background:var(--primary-lightest); border-radius:var(--radius); border:1px solid var(--border-color);" draggable="true" ondragstart="event.stopPropagation(); event.dataTransfer.setData('text/plain', '${s.id}'); event.dataTransfer.setData('type', 'stack');" ondragover="handleCardDragOver(event, this, false)" ondragleave="handleCardDragLeave(this)" ondrop="handleGroupItemDrop(event, this, '${s.id}', 'stack', '${groupKey}', '${targetGroupVal}')" onclick="openStackModal('${s.id}')"><div style="display:flex; justify-content:space-between; margin-bottom:5px; cursor:pointer;"><b><i class="fas fa-folder"></i> ${sLockedIcon}${sPausedIcon}${s.name} ${doneRatingHtml('stack', s)}</b><span style="display:flex; align-items:center; gap:6px;"><span style="font-size:12px;">${fmtDate(s.dueDate)}</span>${wkActsHtml('stack', s.id, true)}</span></div>${!showTimeStats ? generateProgressBarHTML(sp.tPct, true) + `<div style="font-size:10px;text-align:right; margin-top:2px;">${t('list_prog')}: ${sp.tPct}%</div>` : timeBarHtml}${tasksHtml}</div>`;
 }
 
 function renderStakeholder(c) { renderGroupedView(c, 'stakeholderId', appData.stakeholders, t('none'), true); }

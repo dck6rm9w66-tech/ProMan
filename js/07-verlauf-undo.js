@@ -156,3 +156,23 @@ function redoStep() {
     _rawToast(_tf('redo_done', { n: _redoStack.length }), 'success');
     return true;
 }
+
+/* ---- Einheitliches Löschmuster ----
+   Gelöscht wird sofort und ohne Rückfrage-Dialog; der Hinweis bietet „Rückgängig“.
+   Aufruf: const snap = undoSemantic(); …löschen…; pmUndoToast(text, snap); */
+let _pmDelSnap = null;
+function pmUndoToast(msg, snap) {
+    _pmDelSnap = snap || null;
+    if (!_pmDelSnap) { _rawToast(escapeHtml(msg), 'success'); return; }
+    _rawToast(`${escapeHtml(msg)} <button type="button" class="secondary toast-undo" onclick="pmUndoDelete(this)">${_t('undo')}</button>`, 'success');
+}
+function pmUndoDelete(btn) {
+    const snap = _pmDelSnap; if (!snap) return;
+    _pmDelSnap = null;
+    const tst = btn && btn.closest('.toast'); if (tst) tst.remove();
+    try { undoApply(snap); } catch (e) { return; }
+    try { renderView(); } catch (e) {}
+    try { if (document.querySelector('#settingsModal.active')) renderSettings(); } catch (e) {}
+    try { if (typeof wfUpdateNavBadge === 'function') wfUpdateNavBadge(); } catch (e) {}
+    _rawToast(_t('restored'), 'success');
+}

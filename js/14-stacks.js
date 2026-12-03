@@ -51,8 +51,8 @@ function openStackModal(id = null) {
         
         const isCompleted = s.status === 'completed'; const isPaused = s.status === 'paused';
         if(!isCompleted) {
-            actionsHtml += `<button class="secondary icon-btn" onclick="setStackStatus('${s.id}', 'completed')" title="${t('btn_complete')}"><i class="fas fa-check"></i></button>`;
-        } else { actionsHtml += `<button class="secondary icon-btn" onclick="setStackStatus('${s.id}', 'active')" title="${t('btn_reopen')}"><i class="fas fa-undo"></i></button>`; }
+            actionsHtml += `<button class="secondary pm-complete-btn" onclick="setStackStatus('${s.id}', 'completed')"><i class="fas fa-check"></i> <span>${t('btn_complete')}</span></button>`;
+        } else { actionsHtml += `<button class="secondary pm-complete-btn is-reopen" onclick="setStackStatus('${s.id}', 'active')"><i class="fas fa-rotate-left"></i> <span>${t('btn_reopen')}</span></button>`; }
 
         renderInteractiveRating('s_interactive_rating', s.rating);
         if(s.checklist) s.checklist.forEach(c => { 
@@ -233,14 +233,14 @@ function saveStack() {
     }
 }
 function deleteCurrentStack() {
-    if(!confirm(_t('confirm_trash_stack'))) return;
+    const _snap = undoSemantic();
     const id = document.getElementById('s_id').value; const sIdx = appData.projectStacks.findIndex(s => s.id === id);
     if(sIdx > -1) {
         const stack = appData.projectStacks.splice(sIdx, 1)[0]; appData.deletedItems.push({ type: 'stack', data: stack, deletedAt: Date.now() });
         const tasksToMove = appData.tasks.filter(t_obj => t_obj.projectStackId === id); appData.tasks = appData.tasks.filter(t_obj => t_obj.projectStackId !== id);
         tasksToMove.forEach(t_obj => { appData.deletedItems.push({ type: 'task', data: t_obj, deletedAt: Date.now(), isChild: true }); });
     }
-    saveToLocal(); closeStackModal(); showToast(_t('stack_trashed'));
+    saveToLocal(); closeStackModal(); pmUndoToast(_t('stack_trashed'), _snap);
 }
 function setStackStatus(id, newStatus) {
     if(newStatus !== 'active' && isEntityLocked(id)) { showToast(_t('lock_stack'), "warning"); return; }
@@ -274,8 +274,8 @@ function renderStacks(c) {
 
         let btnHtml = '';
         if(!isCompleted) {
-            btnHtml += `<button class="secondary icon-btn" onclick="event.stopPropagation(); setStackStatus('${stack.id}', 'completed')" title="${t('btn_complete')}"><i class="fas fa-check"></i></button>`;
-        } else { btnHtml += `<button class="secondary icon-btn" onclick="event.stopPropagation(); setStackStatus('${stack.id}', 'active')" title="${t('btn_reopen')}"><i class="fas fa-undo"></i></button>`; }
+            btnHtml += `<button class="secondary icon-btn wk-act wk-act-done" onclick="event.stopPropagation(); setStackStatus('${stack.id}', 'completed')" title="${t('btn_complete')}" aria-label="${t('btn_complete')}"><i class="fas fa-check"></i></button>`;
+        } else { btnHtml += `<button class="secondary icon-btn wk-act" onclick="event.stopPropagation(); setStackStatus('${stack.id}', 'active')" title="${t('btn_reopen')}" aria-label="${t('btn_reopen')}"><i class="fas fa-rotate-left"></i></button>`; }
 
         const sTasks = appData.tasks.filter(t_obj => t_obj.projectStackId === stack.id);
         const chartHtml = buildActivitySparklineHtml(new Set(sTasks.map(t_obj => t_obj.id)));
@@ -295,7 +295,7 @@ function renderStacks(c) {
                         <input type="checkbox" style="margin:0; width:auto; cursor:pointer;" ${cl.done ? 'checked' : ''} onchange="updateGlobalCl('stack', '${stack.id}', ${idx}, 'done', this.checked)">
                         ${clLocked}<span style="flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; ${cl.done ? 'text-decoration:line-through; color:var(--text-muted);' : ''}" title="${cl.title}">${cl.title}</span>
                         ${getAvatarHtml(cl.assigneeId, 'avatar-sm')}
-                        ${cl.dueDate ? `<span style="font-size:9px; color:var(--text-muted);"><i class="far fa-calendar-alt"></i> ${cl.dueDate.split('T')[0]}</span>` : ''}
+                        ${cl.dueDate ? `<span style="font-size:9px; color:var(--text-muted);"><i class="far fa-calendar-alt"></i> ${fmtDate(cl.dueDate, false)}</span>` : ''}
                     </div>`;
                 });
                 checklistHtml += `</div>`;
@@ -331,9 +331,9 @@ function renderStacks(c) {
         const stackPausedIcon = isPaused ? `<i class="fas fa-pause wk-paused-ic" style="color:var(--warning); margin-right:6px;" title="${_t('paused')}"></i>` : '';
 
         html += `<div class="draggable-item wk-sstrip ${isCompleted ? 'is-completed' : ''}" draggable="true" ondragstart="event.stopPropagation(); event.dataTransfer.setData('text/plain', '${stack.id}'); event.dataTransfer.setData('type', 'stack');" ondragover="handleCardDragOver(event, this, false)" ondragleave="handleCardDragLeave(this)" ondrop="handleStackDrop(event, this, '${stack.id}')" style="--card-strip:${entityStripColor('stack', stack)}; background:${pausedBg}; padding:20px; border-radius:var(--radius); border:1px solid ${pausedBorder}; display:flex; flex-direction:column; cursor:pointer; transition: transform 0.2s, border-color 0.2s; overflow:hidden;" onclick="openStackModal('${stack.id}')" onmouseover="this.style.borderColor='var(--primary-color)';" onmouseout="this.style.borderColor='${pausedBorder}';"
->            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:5px;"><div style="flex:1;">${badgeHtml}<h3 style="color:var(--primary-color); margin-top:5px; margin-bottom:5px; line-height:1.2;"><i class="fas fa-folder-open"></i> ${lockedIcon}${stackPausedIcon}${stack.name} ${ratingHtml}</h3>${avatarHtml}</div><div style="display:flex; gap:5px; margin-left:10px;">${btnHtml}</div></div>
+>            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:5px;"><div style="flex:1;">${badgeHtml}<h3 style="color:var(--primary-color); margin-top:5px; margin-bottom:5px; line-height:1.2;"><i class="fas fa-folder"></i> ${lockedIcon}${stackPausedIcon}${stack.name} ${ratingHtml}</h3>${avatarHtml}</div><div style="display:flex; gap:5px; margin-left:10px;">${btnHtml}</div></div>
             ${chartHtml}
-            <div style="font-size:11px; color:var(--text-muted); margin-bottom:12px; display:flex; justify-content:space-between;"><span><i class="fas fa-play"></i> ${stack.startDate||'-'}</span><span><i class="fas fa-flag-checkered"></i> ${stack.dueDate||'-'}</span></div>
+            <div style="font-size:11px; color:var(--text-muted); margin-bottom:12px; display:flex; justify-content:space-between;"><span><i class="fas fa-play"></i> ${stack.startDate ? fmtDate(stack.startDate) : '–'}</span><span><i class="fas fa-flag-checkered"></i> ${stack.dueDate ? fmtDate(stack.dueDate) : '–'}</span></div>
             <div style="display:flex; gap:10px; margin-bottom:5px;"><div style="flex:1;"><div style="font-size:11px; font-weight:bold; margin-bottom:2px;">${t('tasks')}</div>${generateProgressBarHTML(sp.tPct)}</div><div style="flex:1;"><div style="font-size:11px; font-weight:bold; margin-bottom:2px;">${t('milestones')}</div>${generateProgressBarHTML(sp.mPct, false)}</div></div>
             ${checklistHtml}
             ${tasksListHtml}

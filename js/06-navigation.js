@@ -52,7 +52,7 @@ function renderNavEditor() {
                 <div class="nv-acts">
                     <button type="button" class="secondary nv-mini" onclick="nvMove(${i},-1)" ${i === 0 ? 'disabled' : ''} title="${_t('nv_up')}" aria-label="${_t('nv_up')}"><i class="fas fa-arrow-up"></i></button>
                     <button type="button" class="secondary nv-mini" onclick="nvMove(${i},1)" ${i === list.length - 1 ? 'disabled' : ''} title="${_t('nv_down')}" aria-label="${_t('nv_down')}"><i class="fas fa-arrow-down"></i></button>
-                    <button type="button" class="secondary nv-mini nv-x" onclick="nvRemove(${i})" title="${_t('nv_remove_item')}" aria-label="${_t('nv_remove_item')}"><i class="fas fa-trash-can"></i></button>
+                    <button type="button" class="secondary nv-mini nv-x" onclick="nvRemove(${i})" title="${_t('nv_remove_item')}" aria-label="${_t('nv_remove_item')}"><i class="fas fa-trash"></i></button>
                 </div>
             </div>
             ${nvIconOpen === i ? `<div class="nv-icons">${window.Shell.NAV_ICONS.map(ic => `<button type="button" class="secondary nv-icon-opt${ic === it.icon ? ' on' : ''}" onclick="nvSetIcon(${i},'${ic}')" aria-label="${ic}"><i class="fas ${ic}"></i></button>`).join('')}</div>` : ''}

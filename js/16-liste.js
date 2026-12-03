@@ -87,7 +87,7 @@ function renderList(c) {
         
         let kwBadge = ''; if(stack.dueDate) { const kw = getISOWeek(new Date(stack.dueDate)); kwBadge = `<span style="font-size:10px; color:var(--primary-color); border:1px solid var(--primary-light); padding:1px 4px; border-radius:3px; margin-left:10px;">${_t('cw')} ${kw}</span>`; }
 
-        html += `<td data-c="name" data-label="${_t('dl_projektstack')}" colspan="${middleColSpan + 1}"><b><i class="fas fa-folder" style="color:var(--primary-color)"></i> ${lockedIcon}${stack.status === 'paused' ? `<i class="fas fa-pause wk-paused-ic" style="color:var(--warning); margin-right:6px;" title="${_t('paused')}"></i>` : ''}${stack.name}</b> ${doneRatingHtml('stack', stack)} ${shBadge} ${bucketText} ${badge} <span style="font-size:12px; color:var(--text-muted); margin-left:10px;">${stack.startDate||''} - ${stack.dueDate||'-'} ${kwBadge}</span>${cols.risk ? ' ' + riskChipHtml(riskOfStack(stack)) : ''}</td>`;
+        html += `<td data-c="name" data-label="${_t('dl_projektstack')}" colspan="${middleColSpan + 1}"><b><i class="fas fa-folder" style="color:var(--primary-color)"></i> ${lockedIcon}${stack.status === 'paused' ? `<i class="fas fa-pause wk-paused-ic" style="color:var(--warning); margin-right:6px;" title="${_t('paused')}"></i>` : ''}${stack.name}</b> ${doneRatingHtml('stack', stack)} ${shBadge} ${bucketText} ${badge} <span style="font-size:12px; color:var(--text-muted); margin-left:10px;">${stack.startDate ? fmtDate(stack.startDate) + ' – ' : ''}${stack.dueDate ? fmtDate(stack.dueDate) : '–'} ${kwBadge}</span>${cols.risk ? ' ' + riskChipHtml(riskOfStack(stack)) : ''}</td>`;
         
         if(endColSpan > 0) {
             html += `<td data-c="overview" data-label="${_t('dl_uebersicht')}" colspan="${endColSpan}" style="padding: 5px 15px;">`;
@@ -107,7 +107,7 @@ function renderList(c) {
     const _yaTotalCols = 1 + (cols.assignee?1:0) + middleColSpan + endColSpan + 1;
     if(standalone.length > 0) { 
         let totalCols = 1 + (cols.assignee?1:0) + middleColSpan + endColSpan + 1;
-        html += `<tr class="table-row-group wk-list-group"><td data-c="group" data-label="${_t('dl_gruppierung')}" colspan="${totalCols}"><b><i class="fas fa-layer-group"></i> ${t('standalone_tasks')}</b></td></tr>`; 
+        html += `<tr class="table-row-group wk-list-group"><td data-c="group" data-label="${_t('dl_gruppierung')}" colspan="${totalCols}"><b><i class="fas fa-tasks"></i> ${t('standalone_tasks')}</b></td></tr>`; 
         standalone.forEach(task => { html += generateListRow(task, false); }); 
     }
     html += `</tbody>`;
@@ -138,10 +138,10 @@ function generateListRow(task, isIndented) {
     if(cols.bucket) rHtml += `<td data-c="bucket"${task.bucket ? '' : ' data-empty="1"'} data-label="${_t('dl_bucket')}"><span style="font-size:12px; color:var(--text-muted);">${task.bucket || '-'}</span></td>`;
     if(cols.status) rHtml += `<td data-c="status" data-label="${_t('dl_status')}">${st ? (statusTitle(st)) : '-'}</td>`;
     if(cols.priority) rHtml += `<td data-c="priority" data-label="${_t('dl_prioritaet')}">${({high:_t('prio_high'),medium:_t('prio_med'),low:_t('prio_low')})[task.priority] || task.priority}</td>`;
-    if(cols.startDate) rHtml += `<td data-c="start"${task.startDate ? '' : ' data-empty="1"'} data-label="${_t('dl_startdatum')}"><span style="font-size:12px; color:var(--text-muted);"><i class="far fa-calendar"></i> ${task.startDate||'-'}</span></td>`;
+    if(cols.startDate) rHtml += `<td data-c="start"${task.startDate ? '' : ' data-empty="1"'} data-label="${_t('dl_startdatum')}"><span style="font-size:12px; color:var(--text-muted);"><i class="far fa-calendar"></i> ${task.startDate ? fmtDate(task.startDate) : '-'}</span></td>`;
     
     let kwBadge = ''; if(task.dueDate) { const kw = getISOWeek(new Date(task.dueDate)); kwBadge = `<div style="font-size:9px; color:var(--primary-color); border:1px solid var(--primary-light); padding:1px 3px; border-radius:3px; display:inline-block; margin-top:2px;">${_t('cw')} ${kw}</div>`; }
-    if(cols.dueDate) rHtml += `<td data-c="due"${task.dueDate ? '' : ' data-empty="1"'} data-label="${_t('dl_faelligkeit')}"><span style="font-size:12px; display:block;"><i class="far fa-calendar-alt"></i> ${task.dueDate||'-'}</span>${kwBadge}</td>`;
+    if(cols.dueDate) rHtml += `<td data-c="due"${task.dueDate ? '' : ' data-empty="1"'} data-label="${_t('dl_faelligkeit')}"><span style="font-size:12px; display:block;"><i class="far fa-calendar-alt"></i> ${task.dueDate ? fmtDate(task.dueDate) : '-'}</span>${kwBadge}</td>`;
     if(cols.risk) { const _rk = riskOfTask(task); rHtml += `<td data-c="risk"${_rk ? '' : ' data-empty="1"'} data-label="${_t('hw_w_fc_risk')}">${_rk ? riskChipHtml(_rk) : '-'}</td>`; }
     
     if(cols.recurrence) { const recMap = {none: '-', daily: t('daily'), weekly: t('weekly'), monthly: t('monthly'), yearly: t('yearly'), custom: t('custom')}; rHtml += `<td data-c="rec"${(!task.recurrence || task.recurrence === 'none') ? ' data-empty="1"' : ''} data-label="${_t('dl_wiederholung')}"><span style="font-size:11px;">${recMap[task.recurrence] || '-'}</span></td>`; }
@@ -149,7 +149,7 @@ function generateListRow(task, isIndented) {
     if(cols.timeSpent) {
         const est = parseFloat(task.estimatedTime||0); const spent = parseFloat(task.spentTime||0);
         let pct = est > 0 ? (spent / est) * 100 : (spent > 0 ? 100 : 0); const isOver = pct > 100; if(pct > 100) pct = 100;
-        rHtml += `<td data-c="time" data-label="${_t('dl_aufwand')}"><div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between; margin-bottom:2px;"><span>${spent}h</span><span>${est}h</span></div><div class="time-pb-container" style="margin-top:0;"><div class="time-pb-spent ${isOver?'over':''}" style="width:${pct}%"></div></div></td>`;
+        rHtml += `<td data-c="time" data-label="${_t('dl_aufwand')}"><div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between; margin-bottom:2px;"><span>${fmtH(spent)}</span><span>${fmtH(est)}</span></div><div class="time-pb-container" style="margin-top:0;"><div class="time-pb-spent ${isOver?'over':''}" style="width:${pct}%"></div></div></td>`;
     }
 
     if(cols.progress) rHtml += `<td data-c="progress" data-label="${_t('dl_fortschritt')}"><div class="list-progress-cell" style="display:flex; align-items:center; gap:8px; width:100%; min-width:110px;"><span style="flex:1 1 auto; min-width:60px; display:block;">${generateProgressBarHTML(progress)}</span><small style="flex:0 0 auto; min-width:32px; text-align:right;">${progress}%</small></div></td>`;

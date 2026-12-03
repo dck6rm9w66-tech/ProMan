@@ -269,7 +269,7 @@ function createTodayItemCard(it) {
             </div>
             ${a.note ? `<div class="task-title">${escapeHtml(a.note)}</div>` : ''}
             <div class="wk-card-foot">
-                <div class="wk-card-foot-l"><span class="wk-c-due"><i class="far fa-calendar-alt"></i> ${dueStr}</span></div>
+                <div class="wk-card-foot-l"><span class="wk-c-due"><i class="far fa-calendar-alt"></i> ${fmtDate(dueStr)}</span></div>
                 <div class="wk-card-foot-r"><span class="wk-c-hours">${ttNum(a.hours)} h</span></div>
             </div>
         </div>`;
@@ -302,8 +302,8 @@ function createTodayItemCard(it) {
     if (it.kind === 'checkpoint' && it.parent) {
         const _idx = (it.parent.checklist || []).findIndex(c => c.id === it.obj.id);
         cpActions = `<div class="wk-card-actions">
-            ${clBookBtnHtml(it.parent.id, it.obj.id)}
-            <button class="secondary icon-btn wk-cp-complete" onclick="event.stopPropagation(); updateGlobalCl('task','${it.parent.id}',${_idx},'done',true); renderView();" title="${t('mark_done') || 'Abschließen'}"><i class="fas fa-check"></i></button>
+            ${clBookBtnHtml(it.parent.id, it.obj.id, 'wk-act')}
+            <button class="secondary icon-btn wk-act wk-act-done wk-cp-complete" onclick="event.stopPropagation(); updateGlobalCl('task','${it.parent.id}',${_idx},'done',true); renderView();" title="${t('mark_done')}" aria-label="${t('mark_done')}"><i class="fas fa-check"></i></button>
         </div>`;
     }
     const _riskChip = (() => { try { return riskChipHtml(it.kind === 'stack' ? riskOfStack(it.obj) : riskOfItem(it.obj, it.kind === 'milestone' ? 'stack' : 'task', it.parent)); } catch (e) { return ''; } })();
@@ -317,7 +317,7 @@ function createTodayItemCard(it) {
         </div>
         <div class="task-title">${escapeHtml(name)}</div>
         <div class="wk-card-foot">
-            <div class="wk-card-foot-l"><span class="wk-c-due"><i class="far fa-calendar-alt"></i> ${dueStr}</span></div>
+            <div class="wk-card-foot-l"><span class="wk-c-due"><i class="far fa-calendar-alt"></i> ${fmtDate(dueStr)}</span></div>
         </div>
         ${_riskChip ? `<div class="wk-card-risk" data-ui-min="medium">${_riskChip}</div>` : ''}
     </div>`;
