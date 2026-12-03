@@ -1,9 +1,9 @@
 /* ProMan · Allgemeine Helfer: Farben, Toasts, Arbeitstage, Avatare */
 
-/* Doppelklick auf eine Kachel: nur auslösen, wenn nicht auf ein eigenes Bedienelement darin geklickt
-   wurde (Knopf, Link, Eingabe, klickbare Zeile/Chip) – und die beim Doppelklick markierte Textstelle
-   wieder aufheben */
-function tileDblClick(ev, fn) {
+/* Klick auf eine Kachel öffnet ihr Modal – aber nicht, wenn auf ein eigenes Bedienelement darin geklickt
+   wurde (Knopf, Link, Eingabe, klickbare Zeile/Chip) oder gerade Text markiert wird */
+function tileClick(ev, fn) {
+    try { const sel = window.getSelection && window.getSelection(); if (sel && String(sel).trim() && ev.currentTarget && ev.currentTarget.contains(sel.anchorNode)) return; } catch (e) {}
     const tile = ev && ev.currentTarget;
     const hit = ev && ev.target && ev.target.closest && ev.target.closest('button, a, input, select, textarea, label, [role="button"], [onclick]');
     if (hit && hit !== tile && (!tile || tile.contains(hit))) return;

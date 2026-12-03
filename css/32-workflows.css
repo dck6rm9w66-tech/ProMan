@@ -34,3 +34,17 @@
 [data-wkplace],.wk-lens[data-wklens="workflows"]{position:relative}
 .wk-nav-dot{position:absolute;top:2px;right:8px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--danger);color:#fff;font-size:9px;font-weight:700;line-height:16px;text-align:center;pointer-events:none;box-shadow:0 0 0 2px var(--surface-color);font-family:var(--ff-data)}
 .wk-lens .wk-nav-dot{top:-4px;right:-4px}
+
+/* Bedingungen und Aktionen als ganze Sätze */
+.wfv-card .wfv-sent{display:flex;align-items:flex-start;gap:8px;font-size:13px;line-height:1.45}
+.wfv-card .wfv-sent .wf-badge{flex-shrink:0;margin-top:1px}
+.wfv-card .wfv-sent>span:last-child{flex:1;min-width:0}
+
+/* Editor: Vorlagen und WENN-Zeile */
+.wf-tpl{margin-bottom:14px}
+.wf-tpl .form-label{display:block;margin-bottom:6px}
+.wf-tpl-chips{display:flex;flex-wrap:wrap;gap:6px}
+.wf-tpl-chip.secondary{display:inline-flex;align-items:center;gap:6px;padding:6px 11px !important;border-radius:999px !important;font-size:12px !important;font-weight:500 !important;min-height:0;background:var(--bg-color) !important;border:1px solid var(--border-color) !important;color:var(--text-main) !important;box-shadow:none !important;transform:none !important}
+.wf-tpl-chip.secondary i{color:var(--primary-color)}
+.wf-tpl-chip.secondary:hover,.wf-tpl-chip.secondary.is-active{border-color:var(--primary-color) !important;background:var(--primary-light, rgba(204,163,0,.12)) !important}
+.wf-when-row{flex-wrap:wrap}

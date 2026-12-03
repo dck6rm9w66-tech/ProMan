@@ -891,7 +891,7 @@ function hwCardHtml(w, mode) {
             <button type="button" class="secondary hw-tool" title="${_t('hw_configure')}" aria-label="${_t('hw_configure')}" onclick="hwOpenConfig('${w.id}')"><i class="fas fa-gear"></i></button>
             <button type="button" class="secondary hw-tool danger" title="${_t('hw_remove')}" aria-label="${_t('hw_remove')}" onclick="hwRemove('${w.id}')"><i class="fas fa-trash"></i></button>
         </div>` : '';
-    const dragAttr = mode === 'preview' ? '' : ` onpointerdown="hwCardPointerDown(event,'${w.id}')" ondblclick="tileDblClick(event, () => hwOpenConfig('${w.id}'))"`;
+    const dragAttr = mode === 'preview' ? '' : ` onpointerdown="hwCardPointerDown(event,'${w.id}')" onclick="if (!hwDrag && Date.now() - (window.__hwDraggedAt || 0) > 400) tileClick(event, () => hwOpenConfig('${w.id}'))"`;
     return `<div class="wk-graph-card hw-card s${size}${edit ? ' editing' : ''}" data-hw="${w.id}" data-view="${view}"${dragAttr}>
         ${tools}
         <div class="wk-graph-h"><b title="${escapeHtml(_t(def.desc))}">${escapeHtml(hwTitleOf(w))}</b><u>${escapeHtml(ds.sub || '')}${hint ? ' · ' + escapeHtml(hint) : ''}</u></div>
@@ -979,7 +979,7 @@ function hwCardPointerDown(ev, id) {
 function hwBeginDrag(card, id, pointerId, captureEl) {
     const grid = document.getElementById('hwGrid');
     if (!card || !grid) return;
-    hwDrag = { id, card, grid, pid: pointerId, moved: false };
+    hwDrag = { id, card, grid, pid: pointerId, moved: false }; window.__hwDraggedAt = Date.now();
     card.classList.add('hw-dragging');
     document.body.classList.add('hw-dragging-on');
     try { (captureEl || card).setPointerCapture(pointerId); } catch (e) {}
@@ -1009,6 +1009,7 @@ function hwDragMove(ev) {
     hwDrag.moved = true;
 }
 function hwDragEnd() {
+    window.__hwDraggedAt = Date.now();   /* der folgende Klick soll keine Konfiguration öffnen */
     document.removeEventListener('pointermove', hwDragMove);
     document.removeEventListener('pointerup', hwDragEnd);
     document.removeEventListener('pointercancel', hwDragEnd);

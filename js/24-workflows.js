@@ -38,6 +38,81 @@ function wfTriggerLabel(wf) {
     return map[wf.trigger] ? t(map[wf.trigger]) : '';
 }
 
+/* ── Workflows in ganzen Sätzen (Container in Verwaltung › Workflows) ── */
+function wfScopeOf(wf) { const tr = (wf && wf.trigger) || ''; return tr.startsWith('task_') ? 'task' : tr.startsWith('stack_') ? 'stack' : 'both'; }
+const wfCap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+function wfJoin(parts, conj) { if (parts.length <= 1) return parts.join(''); return parts.slice(0, -1).join(', ') + conj + parts[parts.length - 1]; }
+const wfLang = () => (appData.settings && appData.settings.language) || 'de';
+function wfFmtNum(v) { const n = parseFloat(v); const L = wfLang(); return isNaN(n) ? String(v) : n.toLocaleString(L === 'en' ? 'en-US' : L === 'fr' ? 'fr-CH' : 'de-CH', { maximumFractionDigits: 2 }); }
+/* Anzeigewert einer Bedingung (Namen statt IDs, Einheiten) */
+function wfValueLabel(field, v) {
+    const unknown = _t('wfs_unknown');
+    switch (field) {
+        case 'priority': return ({ low: t('prio_low'), medium: t('prio_med'), high: t('prio_high') })[v] || v;
+        case 'status': { const s = appData.statuses.find(x => x.id === v); return s ? statusTitle(s) : unknown; }
+        case 'bucket': return v || unknown;
+        case 'assigneeId': { const u = appData.users.find(x => x.id === v); return u ? u.name : unknown; }
+        case 'stakeholderId': { const s = appData.stakeholders.find(x => x.id === v); return s ? s.name : unknown; }
+        case 'projectStackId': { const s = appData.projectStacks.find(x => x.id === v); return s ? s.name : unknown; }
+        case 'recurrence': return ({ none: '–', daily: _t('daily'), weekly: _t('weekly'), monthly: _t('monthly'), yearly: _t('yearly') })[v] || v;
+        case 'deadlineRisk': { const d = FC_RISK_DEFS().find(x => x[0] === v); return d ? d[1] : v; }
+    }
+    if (['estimatedTime', 'spentTime', 'spentTime_thisWeek', 'effort_remaining'].includes(field)) return `${wfFmtNum(v)} ${_t('wfs_unit_h')}`;
+    if (['checklistDone', 'budgetRemainingPct', 'budgetConsumedPct'].includes(field)) return `${wfFmtNum(v)} %`;
+    if (field === 'duration_days') return `${wfFmtNum(v)} ${_t('wfs_unit_days')}`;
+    if (getWfFieldType(field) === 'number') return wfFmtNum(v);
+    return String(v == null ? '' : v);
+}
+function wfConditionSentence(c, scope) {
+    const f = c.field, op = c.operator, type = getWfFieldType(f);
+    const s = _t('wfs_s_' + f) || f, e = _t('wfs_e_' + (scope || 'both'));
+    const val = (op === 'date_equals' && c.value) ? new Date(c.value + 'T00:00').toLocaleDateString(wfLang() === 'en' ? 'en-GB' : wfLang() === 'fr' ? 'fr-CH' : 'de-CH') : wfValueLabel(f, c.value);
+    const tf = (k, extra) => _tf(k, Object.assign({ s, e, v: val }, extra || {}));
+    if (type === 'boolean') return tf(`wfs_b_${f}_${op === 'is_true' ? 1 : 0}`);
+    if (type === 'risk') return tf({ equals: 'wfs_o_risk_eq', not_equals: 'wfs_o_risk_neq', risk_min: 'wfs_o_risk_min', not_empty: 'wfs_o_risk_any', is_empty: 'wfs_o_risk_none' }[op] || 'wfs_o_risk_eq');
+    if (type === 'since' || type === 'until') return tf('wfs_o_' + op);
+    const map = {
+        equals: type === 'text' ? 'wfs_o_eq_text' : type === 'number' ? 'wfs_o_eq_num' : 'wfs_o_eq',
+        not_equals: type === 'text' ? 'wfs_o_neq_text' : type === 'number' ? 'wfs_o_neq_num' : 'wfs_o_neq',
+        contains: 'wfs_o_contains', not_contains: 'wfs_o_ncontains',
+        is_empty: type === 'text' ? 'wfs_o_empty' : type === 'number' ? 'wfs_o_empty_zero' : 'wfs_o_unset',
+        not_empty: type === 'text' ? 'wfs_o_nempty' : 'wfs_o_set',
+        greater_than: 'wfs_o_gt', less_than: 'wfs_o_lt',
+        date_past: 'wfs_o_past', date_future: 'wfs_o_future', date_less: 'wfs_o_less_days', date_more: 'wfs_o_more_days', date_equals: 'wfs_o_exact_date',
+    };
+    return tf(map[op] || 'wfs_o_eq');
+}
+/* Alle Bedingungen als ein Satz, verbunden mit „und" bzw. „oder" */
+function wfConditionsText(wf, from = 0) {
+    const conds = (wf.conditions || []).filter(c => c && c.field).slice(from);
+    if (!conds.length) return '';
+    const parts = conds.map(c => { try { return wfConditionSentence(c, wfScopeOf(wf)); } catch (e) { return c.field; } });
+    return wfCap(wfJoin(parts, _t(wf.conditionLogic === 'OR' ? 'wfs_or' : 'wfs_and'))) + '.';
+}
+function wfActionSentence(a) {
+    const v = a.value == null ? '' : String(a.value).trim(); const type = a.type;
+    const k = 'wfs_a_' + type;
+    if (type === 'set_status') {
+        const s = appData.statuses.find(x => x.id === v);
+        const label = s ? statusTitle(s) : ({ active: t('stack_status_active'), paused: t('status_paused'), completed: t('stack_status_completed') })[v] || v;
+        return _tf(k, { v: label });
+    }
+    if (type === 'set_priority') return _tf(k, { v: wfValueLabel('priority', v) });
+    if (type === 'set_assignee') return v ? _tf(k, { v: wfValueLabel('assigneeId', v) }) : _t(k + '_0');
+    if (type === 'set_bucket') return v ? _tf(k, { v }) : _t(k + '_0');
+    if (type === 'set_stakeholder') return v ? _tf(k, { v: wfValueLabel('stakeholderId', v) }) : _t(k + '_0');
+    if (['set_due_rel', 'add_est', 'set_est'].includes(type)) return _tf(k, { v: wfFmtNum(v || 0) });
+    if (['set_start_tdy', 'clear_due'].includes(type)) return _t(k);
+    if (type === 'send_email') {
+        const [mail, msg] = v.includes('|||') ? v.split('|||') : ['', v];
+        if (!mail) return _t(k + '_0');
+        return msg ? _tf(k + '_msg', { v: mail, m: msg }) : _tf(k, { v: mail });
+    }
+    if (_t(k + '_0') !== k + '_0') return v ? _tf(k, { v }) : _t(k + '_0');
+    return _tf(k, { v });
+}
+function wfActionsText(wf) { return (wf.actions || []).map(a => { try { return wfActionSentence(a); } catch (e) { return a.type; } }).join(' '); }
+
 /* ── Betroffene Aufgaben und Stacks ────────────────────────────────
    Betroffen = passt auf Auslöser-Art und Bedingungen. Auslöser, die einen Zustand meinen, grenzen
    zusätzlich ein (abgeschlossen, pausiert, Status X) – sonst wären bei einem Workflow ohne Bedingung
@@ -137,7 +212,7 @@ function renderWorkflowsView(c) {
                 .sort((a, b) => (b.isNew - a.isNew) || a.name.localeCompare(b.name));
             const shown = open ? list : list.slice(0, LIMIT);
             const n = fresh.size;
-            html += `<div class="wfv-card${wf.active ? '' : ' inactive'}" data-wf="${wf.id}" onclick="wfOpenContainer('${wf.id}')"${admin ? ` ondblclick="tileDblClick(event, () => openWfEditor('${wf.id}'))"` : ''}>
+            html += `<div class="wfv-card${wf.active ? '' : ' inactive'}" data-wf="${wf.id}" onclick="wfOpenContainer('${wf.id}')${admin ? `; tileClick(event, () => openWfEditor('${wf.id}'))` : ''}">
                 ${n && wf.active ? `<span class="notif-badge wfv-badge" title="${escapeHtml(_tf('wfv_new_n', { n }))}">${n}</span>` : ''}
                 <div class="wfv-top">
                     <h4>${escapeHtml(wf.name || 'Workflow')}${wf.active ? '' : ` <span class="wfv-off">${_t('wfv_inactive')}</span>`}</h4>
@@ -147,9 +222,25 @@ function renderWorkflowsView(c) {
                         <button class="secondary icon-btn" style="color:var(--danger);" onclick="deleteWorkflow('${wf.id}')" title="${_t('delete')}"><i class="fas fa-trash"></i></button>
                     </div>` : ''}
                 </div>
-                <div class="wf-row"><span class="wf-badge">${t('wf_if')}</span> <span style="font-size:13px;">${wfTriggerLabel(wf)}</span></div>
-                ${wf.conditions && wf.conditions.length > 0 ? `<div class="wf-row"><span class="wf-badge" style="background:var(--warning); color:white;">${wf.conditionLogic === 'AND' ? t('wf_and') : t('wf_or')}</span> <span style="font-size:12px; color:var(--text-muted);">${wf.conditions.length} ${t('wf_conditions_n')}</span></div>` : ''}
-                <div class="wf-row"><span class="wf-badge" style="background:var(--success); color:white;">${t('wf_then')}</span> <span style="font-size:12px; color:var(--text-muted);">${wf.actions.length} ${t('wf_actions_n')}</span></div>
+                ${(() => {
+                    /* Auslöser „erfüllt Bedingungen": kein eigener Satz – die Bedingungen stehen direkt hinter WENN */
+                    const cond = wfConditionsText(wf), acts = wfActionsText(wf);   /* cond: alle Bedingungen (bei Ereignis-Auslösern) */
+                    const row = (badge, style, text) => `<div class="wf-row wfv-sent"><span class="wf-badge"${style}>${badge}</span><span>${escapeHtml(text)}</span></div>`;
+                    let r = '';
+                    if (wf.trigger === 'entity_exists') {
+                        /* wie im Editor: erste Bedingung hinter WENN, weitere hinter UND/ODER */
+                        const first = (wf.conditions || []).filter(c => c && c.field).length ? wfConditionsText({ conditions: [wf.conditions.filter(c => c && c.field)[0]] }) : '';
+                        const rest = wfConditionsText(wf, 1);
+                        r += row(t('wf_if'), '', first || _t('wfs_all'));
+                        if (rest) r += row(wf.conditionLogic === 'OR' ? t('wf_or') : t('wf_and'), ' style="background:var(--warning); color:white;"', rest);
+                    } else {
+                        const st = wf.trigger === 'task_status_changed' ? appData.statuses.find(x => x.id === wf.triggerValue) : null;
+                        r += row(t('wf_if'), '', st ? _tf('wfs_t_status', { v: statusTitle(st) }) : wfTriggerLabel(wf));
+                        if (cond) r += row(wf.conditionLogic === 'OR' ? t('wf_or') : t('wf_and'), ' style="background:var(--warning); color:white;"', cond);
+                    }
+                    if (acts) r += row(t('wf_then'), ' style="background:var(--success); color:white;"', acts);
+                    return r;
+                })()}
                 <div class="wfv-aff">
                     <div class="wfv-aff-head"><b>${_t('wfv_affected')}</b><span>${_tf('wfv_counts', { t: aff.tasks.length, s: aff.stacks.length })}</span></div>
                     ${list.length ? `<div class="wfv-chips">${shown.map(x => x.html).join('')}
@@ -176,15 +267,13 @@ function openWfEditor(id = null) {
     if(id) {
         const _found = wfAll().find(x => x.id === id);
         if(!_found) { showToast(_t('wf_not_found'), 'error'); closeWfEditor(); return; }
-        const wf = wfNormalize(_found);
-        document.getElementById('wf_edit_id').value = wf.id; document.getElementById('wf_edit_name').value = wf.name; document.getElementById('wf_edit_trigger').value = wf.trigger;
-        renderWfTriggerValueOptions(wf.triggerValue); document.getElementById('wf_edit_cond_logic').value = wf.conditionLogic || 'AND';
-        document.getElementById('wf_edit_conditions_list').innerHTML = ''; if(wf.conditions) wf.conditions.forEach(c => addWfConditionRow(c.field, c.operator, c.value));
-        document.getElementById('wf_edit_actions_list').innerHTML = ''; if(wf.actions) wf.actions.forEach(a => addWfActionRow(a.type, a.value));
+        wfRenderTemplates(false);
+        wfFillEditor(wfNormalize(_found));
     } else {
-        document.getElementById('wf_edit_id').value = ''; document.getElementById('wf_edit_name').value = ''; document.getElementById('wf_edit_trigger').value = ''; document.getElementById('wf_edit_trigger_val').style.display = 'none'; document.getElementById('wf_edit_cond_logic').value = 'AND'; document.getElementById('wf_edit_conditions_list').innerHTML = ''; document.getElementById('wf_edit_actions_list').innerHTML = '';
-        addWfActionRow(); 
+        wfRenderTemplates(true);
+        wfFillEditor({ id: '', name: '', trigger: '', triggerValue: '', conditionLogic: 'AND', conditions: [], actions: [] });
     }
+    const body = document.getElementById('wf_editor'); if (body) body.scrollTop = 0;
 }
 function closeWfEditor() {
     window.wfEditorActive = false;
@@ -213,7 +302,7 @@ function wfRefreshStatusActionRows() {
     });
 }
 
-function getWfFieldOptionsHtml(selected = '') {
+function getWfFieldOptionsHtml(selected = '', prefix = '') {
     const fields = [
         { v: 'projectName',    l: t('wf_f_name'),        grp: 'wf_grp_text' },
         { v: 'description',    l: t('wf_f_notes'),        grp: 'wf_grp_text' },
@@ -255,7 +344,7 @@ function getWfFieldOptionsHtml(selected = '') {
         const gFields = fields.filter(f => f.grp === grp);
         if(gFields.length) {
             html += `<optgroup label="— ${_t(grp)} —">`;
-            gFields.forEach(f => { html += `<option value="${f.v}" ${selected===f.v?'selected':''}>${f.l}</option>`; });
+            gFields.forEach(f => { html += `<option value="${prefix}${f.v}" ${selected===f.v?'selected':''}>${f.l}</option>`; });
             html += `</optgroup>`;
         }
     });
@@ -438,14 +527,46 @@ function addWfActionRow(type='set_status', value='') {
 }
 
 // Liest den Editor aus für Speichern & Testen
+/* ── 1. WENN: Ereignis oder Bedingung (gleiche Auswahl wie bei 2. UND/ODER) ──
+   Gespeichert wird wie bisher: Ereignis → trigger; Bedingung → trigger 'entity_exists' und die
+   WENN-Bedingung ist conditions[0]. */
+const WF_EVENTS = [['task_created','wf_t_t_created'],['task_updated','wf_t_t_updated'],['task_status_changed','wf_t_t_status'],['task_paused','wf_t_t_paused'],['task_resumed','wf_t_t_resumed'],['task_completed','wf_t_t_comp'],
+    ['stack_created','wf_t_s_created'],['stack_updated','wf_t_s_updated'],['stack_paused','wf_t_s_paused'],['stack_resumed','wf_t_s_resumed'],['stack_completed','wf_t_s_comp'],['entity_exists','wf_t_always']];
+function wfWhenOptionsHtml() {
+    return `<option value="">${t('wf_trig_select')}</option><optgroup label="— ${_t('wf_grp_event')} —">`
+        + WF_EVENTS.map(([v, k]) => `<option value="ev:${v}">${t(k)}</option>`).join('') + `</optgroup>` + getWfFieldOptionsHtml('', 'cf:');
+}
+function wfWhenChanged(preOp, preVal, preTrigVal) {
+    const sel = document.getElementById('wf_when_sel').value;
+    const row = document.getElementById('wf_when_row');
+    const opBox = row.querySelector('.wf-when-op'), valBox = row.querySelector('.wf-cond-val-container');
+    const trig = document.getElementById('wf_edit_trigger');
+    if (sel.startsWith('cf:')) {
+        const f = sel.slice(3); trig.value = 'entity_exists';
+        row.querySelector('.wf-cond-field').value = f; row.dataset.val = preVal != null ? preVal : '';
+        opBox.innerHTML = `<select class="wf-cond-op" onchange="triggerWfCondUpdate(this)">${getWfOpOptionsHtml(preOp || '', getWfFieldType(f))}</select>`;
+        opBox.style.display = ''; valBox.style.display = '';
+        renderWfConditionValueInput(row);
+    } else {
+        trig.value = sel.startsWith('ev:') ? sel.slice(3) : '';
+        opBox.innerHTML = ''; valBox.innerHTML = ''; opBox.style.display = 'none'; valBox.style.display = 'none';
+    }
+    renderWfTriggerValueOptions(preTrigVal || '');
+}
+
 function getWorkflowStateFromEditor() {
     const id = document.getElementById('wf_edit_id').value || generateId();
     const name = document.getElementById('wf_edit_name').value.trim(); 
-    const trigger = document.getElementById('wf_edit_trigger').value; 
+    const sel = document.getElementById('wf_when_sel').value;
+    let trigger = document.getElementById('wf_edit_trigger').value; 
     const triggerValue = document.getElementById('wf_edit_trigger_val').value; 
     const logic = document.getElementById('wf_edit_cond_logic').value;
     
     const conditions = []; 
+    if (sel.startsWith('cf:')) {   /* WENN-Bedingung zuerst */
+        const row = document.getElementById('wf_when_row'); const o = row.querySelector('.wf-cond-op'); const v = row.querySelector('.wf-cond-val');
+        if (o && v) { conditions.push({ field: sel.slice(3), operator: o.value, value: v.value }); trigger = 'entity_exists'; }
+    }
     document.getElementById('wf_edit_conditions_list').querySelectorAll('.wf-rule-row').forEach(row => { 
         const f = row.querySelector('.wf-cond-field'); const o = row.querySelector('.wf-cond-op'); const v = row.querySelector('.wf-cond-val'); 
         if(f && o && v) conditions.push({ field: f.value, operator: o.value, value: v.value }); 
@@ -457,7 +578,66 @@ function getWorkflowStateFromEditor() {
         if(t && v && v.value !== undefined) actions.push({ type: t.value, value: v.value }); 
     });
 
-    return { id, name, trigger, triggerValue, conditionLogic: logic, conditions, actions, active: true };
+    return { id, name, trigger, triggerValue: trigger === 'task_status_changed' ? triggerValue : '', conditionLogic: logic, conditions, actions, active: true };
+}
+
+/* Editor mit einem Workflow (oder einer Vorlage) befüllen */
+function wfFillEditor(wf) {
+    document.getElementById('wf_edit_id').value = wf.id || '';
+    document.getElementById('wf_edit_name').value = wf.name || '';
+    const sel = document.getElementById('wf_when_sel'); sel.innerHTML = wfWhenOptionsHtml();
+    const conds = (wf.conditions || []).slice();
+    if (wf.trigger === 'entity_exists' && conds.length) {
+        const c0 = conds.shift(); sel.value = 'cf:' + c0.field; wfWhenChanged(c0.operator, c0.value);
+    } else {
+        sel.value = wf.trigger ? 'ev:' + wf.trigger : ''; wfWhenChanged(null, null, wf.triggerValue || '');
+    }
+    document.getElementById('wf_edit_cond_logic').value = wf.conditionLogic === 'OR' ? 'OR' : 'AND';
+    document.getElementById('wf_edit_conditions_list').innerHTML = ''; conds.forEach(c => addWfConditionRow(c.field, c.operator, c.value));
+    document.getElementById('wf_edit_actions_list').innerHTML = ''; (wf.actions || []).forEach(a => addWfActionRow(a.type, a.value));
+    if (!(wf.actions || []).length) addWfActionRow();
+}
+
+/* ── Vorlagen für produktive Workflows ── */
+function wfTemplates() {
+    return [
+        { k: 'risk', i: 'fa-triangle-exclamation', name: _t('wft_risk'), trigger: 'entity_exists', conditionLogic: 'AND',
+          conditions: [{ field: 'deadlineRisk', operator: 'risk_min', value: 'risk' }, { field: 'isPaused', operator: 'is_false', value: '1' }],
+          actions: [{ type: 'set_priority', value: 'high' }, { type: 'notif_bell', value: _t('wft_risk_msg') }] },
+        { k: 'overdue', i: 'fa-calendar-xmark', name: _t('wft_overdue'), trigger: 'entity_exists', conditionLogic: 'AND',
+          conditions: [{ field: 'isOverdue', operator: 'is_true', value: '1' }],
+          actions: [{ type: 'notif_bell', value: _t('wft_overdue_msg') }, { type: 'notif_push', value: _t('wft_overdue_msg') }] },
+        { k: 'noest', i: 'fa-hourglass-half', name: _t('wft_noest'), trigger: 'entity_exists', conditionLogic: 'AND',
+          conditions: [{ field: 'dueDate', operator: 'date_less', value: '3' }, { field: 'estimatedTime', operator: 'is_empty', value: '1' }],
+          actions: [{ type: 'notif_bell', value: _t('wft_noest_msg') }] },
+        { k: 'idle', i: 'fa-bed', name: _t('wft_idle'), trigger: 'entity_exists', conditionLogic: 'AND',
+          conditions: [{ field: 'lastBooking', operator: 'since_more_d', value: '7' }, { field: 'isPaused', operator: 'is_false', value: '1' }, { field: 'status', operator: 'not_equals', value: 'done' }],
+          actions: [{ type: 'notif_bell', value: _t('wft_idle_msg') }] },
+        { k: 'effort', i: 'fa-gauge-high', name: _t('wft_effort'), trigger: 'entity_exists', conditionLogic: 'AND',
+          conditions: [{ field: 'effort_remaining', operator: 'less_than', value: '0' }],
+          actions: [{ type: 'set_priority', value: 'high' }, { type: 'notif_toast', value: _t('wft_effort_msg') }] },
+        { k: 'budget', i: 'fa-coins', name: _t('wft_budget'), trigger: 'entity_exists', conditionLogic: 'AND',
+          conditions: [{ field: 'budgetConsumedPct', operator: 'greater_than', value: '80' }],
+          actions: [{ type: 'notif_bell', value: _t('wft_budget_msg') }, { type: 'notif_modal', value: _t('wft_budget_msg') }] },
+        { k: 'new', i: 'fa-list-check', name: _t('wft_new'), trigger: 'task_created', conditionLogic: 'AND',
+          conditions: [{ field: 'hasChecklist', operator: 'is_false', value: '1' }],
+          actions: [{ type: 'create_cl', value: _t('wft_new_cl') }, { type: 'set_start_tdy', value: '0' }] },
+        { k: 'done', i: 'fa-flag-checkered', name: _t('wft_done'), trigger: 'task_completed', conditionLogic: 'AND', conditions: [],
+          actions: [{ type: 'add_note', value: _t('wft_done_note') }, { type: 'notif_bell', value: _t('wft_done_msg') }] },
+    ];
+}
+function wfRenderTemplates(show) {
+    const box = document.getElementById('wf_tpl_box'); if (!box) return;
+    if (!show) { box.innerHTML = ''; box.style.display = 'none'; return; }
+    box.style.display = '';
+    box.innerHTML = `<span class="form-label">${_t('wft_title')}</span><div class="wf-tpl-chips">`
+        + wfTemplates().map(tp => `<button type="button" class="secondary wf-tpl-chip" data-tpl="${tp.k}" onclick="wfApplyTemplate('${tp.k}')" title="${escapeHtml(wfConditionsText(tp) || '')} ${escapeHtml(wfActionsText(tp))}"><i class="fas ${tp.i}"></i> ${escapeHtml(tp.name)}</button>`).join('')
+        + `</div>`;
+}
+function wfApplyTemplate(k) {
+    const tp = wfTemplates().find(x => x.k === k); if (!tp) return;
+    wfFillEditor(Object.assign({}, tp, { id: '' }));
+    document.querySelectorAll('.wf-tpl-chip').forEach(b => b.classList.toggle('is-active', b.dataset.tpl === k));
 }
 
 function saveWorkflow() {
