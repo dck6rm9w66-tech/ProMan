@@ -388,8 +388,8 @@ const AI_ENT_SCHEMA = {
         stack: { type: 'string' }, assignee: { type: 'string' }, status: { type: 'string' }, priority: { type: 'string', enum: ['low', 'medium', 'high'] },
         stakeholder: { type: 'string' }, bucket: { type: 'string' },
         startDate: { type: 'string' }, startTime: { type: 'string' }, dueDate: { type: 'string' }, dueTime: { type: 'string' },
-        estimatedHours: { type: 'number' }, budget: { type: 'number' },
-        recurrence: { type: 'string', enum: ['none', 'daily', 'weekly', 'monthly', 'yearly', 'custom'] }, recurrenceEvery: { type: 'number' }, recurrenceUnit: { type: 'string', enum: ['days', 'weeks', 'months'] },
+        budget: { type: 'number' },
+        recurrence: { type: 'string', enum: ['none', 'daily', 'weekly', 'monthly', 'yearly', 'custom'], default: 'none' }, recurrenceEvery: { type: 'number' }, recurrenceUnit: { type: 'string', enum: ['days', 'weeks', 'months'] },
         notes: { type: 'string' },
         checklist: { type: 'array', maxItems: 12, items: { type: 'object', required: ['title'], properties: { title: { type: 'string' }, date: { type: 'string' }, hours: { type: 'number' }, fromText: { type: 'boolean' } } } },
         links: { type: 'array', maxItems: 10, items: { type: 'string' } },
@@ -424,8 +424,8 @@ ${aiToday()} Arbeitstage sind Montag bis Freitag.
 - status: bei task genau einer aus ${L(statuses)} (Standard: «${statuses[0] || ''}», ausser der Text sagt z. B. «läuft bereits» oder «wartet auf Freigabe»); bei stack «active», «paused» oder «completed» (Standard «active»).
 - priority (nur task): «high» bei dringend/sofort/wichtig oder Frist innerhalb von 3 Arbeitstagen, «low» bei irgendwann/optional, sonst «medium».
 - startDate, dueDate: NUR wenn der Text ein Datum oder eine Frist nennt (JJJJ-MM-TT); relative Angaben («bis Freitag», «nächste Woche», «Ende Monat», «in zwei Wochen») vom heutigen Datum aus umrechnen; «nächste Woche» ohne Tag = Freitag der nächsten Woche. Steht kein Datum im Text, beide LEER lassen – ProMan plant die Termine dann selbst anhand der Auslastung. Nie ein Datum in der Vergangenheit. startTime, dueTime: HH:MM nur wenn genannt.
-- estimatedHours: genannter Aufwand in Stunden; wenn nicht genannt, realistisch schätzen (dann in inferred aufnehmen). budget: genannter Betrag als Zahl (ohne Währung), sonst 0.
-- recurrence: «daily», «weekly», «monthly», «yearly» oder «custom» (z. B. «alle 2 Wochen» = custom, recurrenceEvery 2, recurrenceUnit «weeks»), sonst «none».
+- budget: genannter Betrag als Zahl (ohne Währung), sonst 0. (Den Gesamtaufwand nicht angeben – er ergibt sich aus den Stunden der Checklistenpunkte.)
+- recurrence: Standard ist «none». Nur wenn der Text ausdrücklich eine Wiederholung nennt (z. B. «jede Woche», «monatlich», «alle 2 Wochen»): «daily», «weekly», «monthly», «yearly» oder «custom» (z. B. «alle 2 Wochen» = custom, recurrenceEvery 2, recurrenceUnit «weeks»). Eine einmalige Frist ist KEINE Wiederholung.
 - notes: die wichtigsten Infos und Kontext aus dem Text in 1–4 Sätzen oder Stichpunkten («- »). Nichts erfinden.
 - checklist: bei task Teilschritte, bei stack Meilensteine/Phasen – in sinnvoller Reihenfolge, je max. 8 Wörter mit Verb. Schritte aus dem Text mit fromText=true. Ergänze proaktiv 3–6 sinnvolle weitere Schritte als Vorschlag (fromText=false), wenn der Text nicht schon vollständig ist. date (JJJJ-MM-TT) nur wenn genannt oder klar ableitbar, hours = geschätzter Aufwand (0.25–16).
 - links: alle URLs, Webadressen und Datei- oder Ordnerpfade aus dem Text, unverändert.
@@ -470,8 +470,8 @@ function aiEntNorm(x, src, force) {
         status: type === 'stack' ? (['active', 'paused', 'completed'].includes(x.status) ? x.status : 'active') : (stObj ? stObj.id : (typeof firstWorkStatus === 'function' ? firstWorkStatus() : '')),
         priority: ['low', 'medium', 'high'].includes(x.priority) ? x.priority : 'medium',
         ...aiCheckDates(x, src),
-        hours: Math.round(num(x.estimatedHours) * 4) / 4, budget: num(x.budget),
-        rec: ['daily', 'weekly', 'monthly', 'yearly', 'custom'].includes(x.recurrence) ? x.recurrence : 'none',
+        hours: 0, budget: num(x.budget),
+        rec: AI_REC_CUE.test(String(src || '')) && ['daily', 'weekly', 'monthly', 'yearly', 'custom'].includes(x.recurrence) ? x.recurrence : 'none',
         recNum: Math.max(1, Math.round(num(x.recurrenceEvery) || 1)), recUnit: ['days', 'weeks', 'months'].includes(x.recurrenceUnit) ? x.recurrenceUnit : 'weeks',
         notes: String(x.notes || '').trim(), items, links: linksFull,
         inferred: new Set((Array.isArray(x.inferred) ? x.inferred : []).map(f => String(f).toLowerCase()))
@@ -483,6 +483,7 @@ function aiEntNorm(x, src, force) {
    und die Auslastung durch offene Aufgaben der zuständigen Person
    (Restaufwand gleichmässig bis zu deren Fälligkeit verteilt). */
 const AI_DATE_CUE = /\d{1,2}\.\s?\d{1,2}\.|\d{1,2}\.\s?(jan|feb|mär|mar|apr|mai|jun|jul|aug|sep|okt|oct|nov|dez|dec)|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}|\b(heute|morgen|übermorgen|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|wochenende|woche|kw\s?\d+|monat|monatsende|quartal|q[1-4]|januar|februar|märz|april|juni|juli|august|september|oktober|november|dezember|frist|deadline|termin|spätestens|asap|sofort|today|tomorrow|monday|tuesday|wednesday|thursday|friday|week|month|demain|lundi|mardi|mercredi|jeudi|vendredi|semaine|mois)\b|\bin \d+ (tagen|wochen|monaten)|\b(bis|ab|ende|anfang|mitte) (mo|di|mi|do|fr|nächst|kommend|jan|feb|mär|apr|mai|jun|jul|aug|sep|okt|nov|dez|des|der|dieser|diesen|nächster)/i;
+const AI_REC_CUE = /\b(täglich|taeglich|wöchentlich|woechentlich|monatlich|jährlich|jaehrlich|quartalsweise|halbjährlich|regelmässig|regelmaessig|regelmäßig|wiederkehrend|wiederholen|wiederholung|jede[nrsm]?\s+(tag|woche|monat|jahr|montag|dienstag|mittwoch|donnerstag|freitag|morgen|quartal)|alle\s+\d+\s+(tage|wochen|monate)|alle\s+(zwei|drei|vier)\s+(tage|wochen|monate)|daily|weekly|monthly|yearly|every\s+\w+|recurring|chaque\s+\w+|toutes\s+les|quotidien|hebdomadaire|mensuel|annuel)/i;
 function aiCheckDates(x, src) {
     const cue = AI_DATE_CUE.test(String(src || ''));
     const today = aiIso(new Date());
@@ -538,7 +539,7 @@ function aiEntSchedule(e, first) {
     if (!e.startAuto && !e.dueAuto) { e.plan = null; return e; }
     const isTask = e.type === 'task';
     const itemsH = e.items.filter(c => c.on).reduce((s, c) => s + (c.hours || 0), 0);
-    let effort = isTask ? (e.hours || itemsH || 2) : (itemsH || e.hours || 16);
+    let effort = isTask ? (itemsH || 2) : (itemsH || 16);
     const share = isTask ? 1 : 0.5;                       /* Stacks laufen neben dem Tagesgeschäft */
     const C = aiCapacity(e.assigneeId);
     const D = C.days.map(d => Object.assign({}, d, { avail: d.free * share }));
@@ -567,6 +568,11 @@ function aiEntSchedule(e, first) {
     const work = iso => (typeof ttIsWorkDay === 'function' ? ttIsWorkDay(iso) : isWorkDay(iso));
     if (e.dueAuto) { let g = 0; while (due && !work(due) && g++ < 7) due = aiAddDays(due, 1); }
     if (e.startAuto) { let g = 0; while (start && !work(start) && g++ < 7) start = aiAddDays(start, 1); }
+    /* Start darf nie nach der Fälligkeit liegen */
+    if (start && due && start > due) {
+        if (e.dueAuto) { const i = D.findIndex(d => d.iso >= start); const r = i >= 0 ? accumulate(i) : null; due = r ? r.iso : start; let g = 0; while (!work(due) && g++ < 7) due = aiAddDays(due, 1); }
+        else { let st = due, g = 0; while (st > today && !work(st) && g++ < 7) st = aiAddDays(st, -1); start = st < today ? today : st; if (start > due) start = due; tight = true; }
+    }
     if (e.startAuto) { e.startDate = start; e.startTime = ''; e.inferred.add('startdate'); }
     if (e.dueAuto) { e.dueDate = due; e.dueTime = ''; e.inferred.add('duedate'); }
     /* Stack: Meilensteine ohne Datum entlang der Planung verteilen */
@@ -612,11 +618,10 @@ function aiEntPreview() {
     if (e.plan) grid += `<div class="ai-plan is-wide ${e.plan.tight ? 'is-tight' : ''}"><i class="fas ${e.plan.tight ? 'fa-triangle-exclamation' : 'fa-calendar-check'}"></i>
         <span>${escapeHtml(_tf(e.plan.tight ? 'ai_plan_tight' : (e.type === 'stack' ? 'ai_plan_stack' : 'ai_plan_task'), { who: e.plan.who || '—', h: aiFmtH(e.plan.effort), f: aiFmtH(e.plan.todayFree), l: e.plan.load }))}</span>
         <button type="button" class="ai-link-btn" onclick="aiEntReplan()"><i class="fas fa-rotate"></i> ${escapeHtml(_t('ai_plan_again'))}</button></div>`;
-    if (isTask && med) grid += row('t_est', `<input type="number" min="0" step="0.25" value="${e.hours || ''}" onchange="_aiEnt.hours=parseFloat(this.value)||0; _aiEnt.inferred.delete('estimatedhours'); if (_aiEnt.plan) { aiEntSchedule(_aiEnt); aiEntPreview(); }">`, 'estimatedhours');
     if (pro) grid += row('t_target_budget', `<div class="pm-unit-field"><input type="number" min="0" step="0.01" value="${e.budget || ''}" onchange="_aiEnt.budget=parseFloat(this.value)||0"><span class="pm-unit">${escapeHtml(cur)}</span></div>`, 'budget');
     if (isTask && med) grid += row('t_rec', rec, 'recurrence', 'is-wide');
     const items = e.items.map((c, i) => `<label class="ai-cl-row ${c.fromText ? '' : 'is-sug'}">
-        <input type="checkbox" class="ai-check" ${c.on ? 'checked' : ''} onchange="_aiEnt.items[${i}].on=this.checked">
+        <input type="checkbox" class="ai-check" ${c.on ? 'checked' : ''} onchange="_aiEnt.items[${i}].on=this.checked; if (_aiEnt.plan) { aiEntSchedule(_aiEnt); aiEntPreview(); }">
         <input type="text" class="ai-cl-title" value="${escapeHtml(c.title)}" oninput="_aiEnt.items[${i}].title=this.value">
         ${c.date ? `<span class="ai-chip is-due ${c.dateAuto ? 'is-auto' : ''}" ${c.dateAuto ? `title="${escapeHtml(_t('ai_plan_ms'))}"` : ''}><i class="fas ${c.dateAuto ? 'fa-calendar-check' : 'fa-calendar'}"></i>${escapeHtml(aiFmt(c.date))}</span>` : ''}${c.hours ? `<span class="ai-chip"><i class="fas fa-clock"></i>${c.hours} h</span>` : ''}
         ${c.k ? `<span class="ai-chip is-past" title="${escapeHtml(_t('ai_from_past_t'))}"><i class="fas fa-clock-rotate-left"></i>${escapeHtml(_tf('ai_n_times', { n: c.k.count }))}</span>` : (c.fromText ? '' : `<span class="ai-chip is-sug" title="${escapeHtml(_t('ai_suggested'))}"><i class="fas fa-wand-magic-sparkles"></i>${escapeHtml(_t('ai_sug_short'))}</span>`)}</label>`).join('');
@@ -655,7 +660,7 @@ function aiEntOpen() {
         openModal();
         set('t_project', e.name.trim()); set('t_projectStack', e.stackId); set('t_assignee', e.assigneeId); set('t_status', e.status); set('t_priority', e.priority);
         set('t_stakeholder', e.stakeholderId); set('t_bucket', e.bucket); set('t_start_date', e.startDate); set('t_start_time', e.startTime); set('t_due_date', e.dueDate); set('t_due_time', e.dueTime);
-        if (e.hours) set('t_estTime', e.hours); if (e.budget) set('t_target_budget', e.budget);
+        if (e.budget) set('t_target_budget', e.budget);
         set('t_recurrence', e.rec); if (e.rec === 'custom') { set('t_rec_num', e.recNum); set('t_rec_type', e.recUnit); } try { toggleCustomRecurrence(); } catch (x) {}
         document.getElementById('t_desc_rte').innerHTML = aiEntNotesHtml(e, false);
         document.getElementById('modalTitle').innerText = e.name.trim();
@@ -685,7 +690,7 @@ function aiEntCreate() {
             id: generateId(), projectStackId: e.stackId, projectName: e.name.trim(), stakeholderId: e.stakeholderId, bucket: e.bucket, status: e.status || (typeof firstWorkStatus === 'function' ? firstWorkStatus() : ''),
             priority: e.priority, assigneeId: e.assigneeId || (appData.settings.currentUserId || ''), recurrence: e.rec, customRecurrence: e.rec === 'custom' ? { num: String(e.recNum), type: e.recUnit } : null,
             startDate: aiEntCombine(e.startDate, e.startTime), dueDate: aiEntCombine(e.dueDate, e.dueTime),
-            estimatedTimeBase: e.hours ? String(e.hours) : '', estimatedTime: (e.hours || cpMin) ? String(Number(((e.hours || 0) + cpMin / 60).toFixed(2))) : '',
+            estimatedTimeBase: '', estimatedTime: cpMin ? String(Number((cpMin / 60).toFixed(2))) : '',
             spentTime: '', description: aiEntNotesHtml(e, false), notes: hist, checklist: cl, files: e.links.filter(l => l.on).map(l => Object.assign({}, l.entry)),
             targetBudget: e.budget || null, predecessors: [], isPaused: false, ratingCount: 0, ratingHistory: []
         };
