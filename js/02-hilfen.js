@@ -42,7 +42,7 @@ function _rawToast(msg, type='success') {
     const toast = document.createElement('div'); toast.className = `toast ${type}`; toast.innerHTML = `${icon} <span>${msg}</span>`;
     container.appendChild(toast);
     /* Hinweise mit „Rückgängig" bleiben länger stehen; Ein-/Ausblenden übernimmt die Motion-Engine */
-    const stay = toast.querySelector('.toast-undo') ? 6000 : 3800;
+    const stay = toast.querySelector('.toast-undo') ? 6000 : (toast.textContent.length > 70 ? 7000 : 3800);
     setTimeout(() => { if (window.PM && PM.toastOut) PM.toastOut(toast); else toast.remove(); }, stay);
 }
 

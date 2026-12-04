@@ -34,28 +34,21 @@ function guessFileKind(nameOrPath, mime) {
 let _fileViewerKey = null;
 
 function openFileViewer(key, displayName, thumb) {
-    _fileViewerKey = key;
     const modal = document.getElementById('fileViewerModal');
     const titleEl = document.getElementById('fileViewerTitle');
     const body = document.getElementById('fileViewerBody');
-    if (!modal || !body) return;
+    if (!modal || !body) return false;
+    const cached = getCachedFile(key);
+    /* Inhalt nicht greifbar: nur die gespeicherte Vorschau vergrössern – sonst gar kein Dialog */
+    if (!cached && !thumb) return false;
+    _fileViewerKey = key;
     titleEl.innerText = displayName || key;
     body.innerHTML = '';
     modal.classList.add('active');
-
-    const cached = getCachedFile(key);
     if (!cached) {
-        /* Nach einem Neuladen sind die Inhalte weg (sie werden absichtlich nicht gespeichert). */
-        body.style.display = 'block';
-        body.innerHTML = `<div style="text-align:center; padding:${thumb ? '10px' : '40px'} 20px; color:var(--text-muted);">
-            ${thumb ? `<img src="${thumb}" alt="" class="att-big-thumb"><p class="att-big-note">${escapeHtml(_t('att_preview_only'))}</p>` : `<i class="fas fa-link" style="font-size:38px; opacity:0.35; margin-bottom:14px;"></i>
-            <p style="font-size:14px; color:var(--text-main); margin-bottom:6px;">${t('fv_not_loaded')}</p>
-            <p style="font-size:12px; margin-bottom:18px;">${t('fv_not_loaded_hint')}</p>`}
-            <p style="font-size:11px; word-break:break-all; margin-bottom:18px;"><code>${escapeHtml(key)}</code></p>
-            <button class="secondary" onclick="document.getElementById('fileViewerPick').click()"><i class="fas fa-folder-open"></i> ${t('fv_relink')}</button>
-            <input type="file" id="fileViewerPick" style="display:none;" onchange="relinkViewerFile(this)">
-        </div>`;
-        return;
+        body.style.display = 'flex';
+        body.innerHTML = `<img src="${thumb}" alt="" class="att-big-thumb">`;
+        return true;
     }
 
     body.style.display = 'flex';
@@ -81,15 +74,6 @@ function openFileViewer(key, displayName, thumb) {
             <a class="secondary" style="display:inline-block; padding:8px 14px; border-radius:12px; border:1px solid var(--border-color); text-decoration:none; color:var(--text-main);" href="${cached.url}" download="${escapeHtml(cached.file.name)}"><i class="fas fa-download"></i> ${t('fv_download')}</a>
         </div>`;
     }
-}
-
-function relinkViewerFile(input) {
-    if (!input.files || !input.files.length || !_fileViewerKey) return;
-    cacheFileBlob(_fileViewerKey, input.files[0]);
-    const key = _fileViewerKey;
-    input.value = '';
-    openFileViewer(key);
-    if (typeof renderFileList === 'function' && document.getElementById('t_file_list')) renderFileList();
 }
 
 function closeFileViewer() {
@@ -240,7 +224,12 @@ function attClassify(raw) {
     const isFolder = /[\\/]$/.test(v) || !/\.[a-z0-9]{1,6}$/i.test(last);
     return { type: 'path', kind: isFolder ? 'folder' : 'file', name: last, path: v };
 }
-function attKind(f) { return f.kind || (/^(https?:|mailto:)/i.test(f.path || '') ? 'link' : 'file'); }
+function attKind(f) {
+    if (f.kind) return f.kind;
+    /* Ältere Einträge (vor v120) haben kein kind: aus dem Pfad ableiten */
+    const c = attClassify(f.path || f.name);
+    return c ? c.kind : 'file';
+}
 function attExt(f) { const n = String(f.name || f.path || ''); const m = n.match(/\.([a-z0-9]{1,6})$/i); return m ? m[1].toLowerCase() : ''; }
 function attHasDup(path) { return currentTempFiles.some(x => x.path === path); }
 
@@ -508,17 +497,17 @@ function renderFileList() {
         const th = attThumbHtml(f);
         const name = f.name || (String(f.path).split(/[\\/]/).filter(Boolean).pop()) || f.path;
         const live = k === 'link' || isFileAvailable(f) || !!f.hid;
-        const openTitle = k === 'link' && !attYouTubeId(f.path) && !attIsImageUrl(f.path) ? _t('att_open_link') : _t('att_enlarge');
+        const canEnlarge = k === 'link' ? (!!attYouTubeId(f.path) || attIsImageUrl(f.path)) : (k === 'folder' ? !!f.hid : (!!f.thumb || isFileAvailable(f) || !!f.hid));
+        const openT = attOpenTitle(k);
+        const thumbT = canEnlarge ? _t(k === 'folder' ? 'att_show_content' : 'att_enlarge') : openT;
         html += `<div class="att-item k-${k}${live ? '' : ' is-offline'}" data-i="${i}">
-            <button type="button" class="att-thumb ${th.cls}" onclick="attOpen(${i})" title="${escapeHtml(openTitle)}" aria-label="${escapeHtml(openTitle)}">${th.html}</button>
-            <div class="att-main" onclick="attOpen(${i})" title="${escapeHtml(f.path)}">
+            <button type="button" class="att-thumb ${th.cls}${canEnlarge ? '' : ' no-zoom'}" onclick="attOpen(${i})" title="${escapeHtml(thumbT)}" aria-label="${escapeHtml(thumbT)}">${th.html}</button>
+            <div class="att-main" onclick="attOpenExt(${i})" title="${escapeHtml(openT + ': ' + f.path)}">
                 <div class="att-name">${escapeHtml(name)}</div>
                 <div class="att-sub">${attSubLine(f)}</div>
             </div>
             <div class="att-acts">
-                ${k === 'link'
-                    ? `<a class="secondary icon-btn att-act" href="${escapeHtml(f.path)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(_t('att_open_link'))}" aria-label="${escapeHtml(_t('att_open_link'))}"><i class="fas fa-arrow-up-right-from-square"></i></a>`
-                    : ''}
+                <button class="secondary icon-btn att-act att-open" onclick="attOpenExt(${i})" title="${escapeHtml(openT)}" aria-label="${escapeHtml(openT)}"><i class="fas fa-arrow-up-right-from-square"></i></button>
                 <button class="secondary icon-btn att-act" onclick="copyRawPath(currentTempFiles[${i}].path)" title="${escapeHtml(_t(k === 'link' ? 'att_copy_link' : 'copy_path'))}" aria-label="${escapeHtml(_t(k === 'link' ? 'att_copy_link' : 'copy_path'))}"><i class="fas fa-copy"></i></button>
                 <button class="secondary icon-btn att-act att-del" onclick="removeFile(${i})" title="${escapeHtml(t('delete'))}" aria-label="${escapeHtml(t('delete'))}"><i class="fas fa-times"></i></button>
             </div>
@@ -529,6 +518,8 @@ function renderFileList() {
 }
 
 /* ── Öffnen / Vergrössern ── */
+/* Vorschau vergrössern (Klick auf das Vorschaubild).
+   Gibt es nichts zu vergrössern, verhält sich der Klick wie «Öffnen». */
 async function attOpen(i) {
     const f = currentTempFiles[i]; if (!f) return;
     const k = attKind(f);
@@ -537,18 +528,76 @@ async function attOpen(i) {
         const yt = attYouTubeId(f.path);
         if (yt) return attViewer(name, `<iframe src="https://www.youtube-nocookie.com/embed/${yt}?autoplay=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen style="width:100%; height:100%; border:0; border-radius:8px; background:#000;"></iframe>`, f);
         if (attIsImageUrl(f.path)) return attViewer(name, `<img src="${escapeHtml(f.path)}" referrerpolicy="no-referrer" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px;">`, f);
-        window.open(f.path, '_blank', 'noopener');
+        return attOpenExt(i);
+    }
+    if (k === 'folder') return (await attOpenFolder(f, true)) || attOpenExt(i);
+    const key = fileCacheKey(f);
+    await attGetFile(f);
+    if (openFileViewer(key, name, f.thumb)) return;
+    return attOpenExt(i);
+}
+
+/* ── «Öffnen»: Link, Datei oder Ordner im passenden Programm ── */
+const ATT_OFFICE = { doc: 'ms-word', docx: 'ms-word', docm: 'ms-word', dot: 'ms-word', dotx: 'ms-word', rtf: 'ms-word',
+    xls: 'ms-excel', xlsx: 'ms-excel', xlsm: 'ms-excel', xlsb: 'ms-excel', ppt: 'ms-powerpoint', pptx: 'ms-powerpoint', pptm: 'ms-powerpoint', ppsx: 'ms-powerpoint' };
+function attIsAbs(p) { return /^[a-z]:[\\/]/i.test(p || '') || /^\\\\[^\\]/.test(p || '') || /^\/(Users|home|Volumes|mnt)\//.test(p || ''); }
+function attFileUrl(p) {
+    let x = String(p).replace(/\\/g, '/');
+    const enc = v => encodeURI(v).replace(/#/g, '%23').replace(/\?/g, '%3F');
+    if (x.startsWith('//')) return 'file:' + enc(x);
+    if (/^[a-z]:/i.test(x)) x = '/' + x;
+    return 'file://' + enc(x);
+}
+/* Datei-Inhalt holen: Sitzungs-Cache oder gemerktes Handle (fragt ggf. einmal nach Erlaubnis) */
+async function attGetFile(f) {
+    const key = fileCacheKey(f);
+    const c = getCachedFile(key); if (c) return c.file;
+    if (!f.hid) return null;
+    const h = await fhGet(f.hid);
+    if (!h || h.kind === 'directory' || !(await fhEnsure(h))) return null;
+    try { const file = await h.getFile(); cacheFileBlob(key, file); renderFileList(); return file; } catch (e) { return null; }
+}
+function attOpenTitle(k) { return _t(k === 'folder' ? 'att_open_folder' : k === 'file' ? 'att_open_file' : 'att_open_link'); }
+function attPathHint() { return _t(/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? 'att_hint_mac' : 'att_hint_win'); }
+
+async function attOpenExt(i) {
+    const f = currentTempFiles[i]; if (!f) return;
+    const k = attKind(f);
+    if (k === 'link') { window.open(f.path, '_blank', 'noopener'); return; }
+    if (k === 'folder') {
+        if (attIsAbs(f.path)) return attOpenLocal(f.path);
+        if (await attOpenFolder(f)) return;
+        return showToast(_t('att_na_folder'), 'warning');
+    }
+    /* Office-Datei mit vollem Pfad: direkt in Word/Excel/PowerPoint öffnen (Original, nicht Kopie) */
+    const app = ATT_OFFICE[attExt(f)];
+    if (app && attIsAbs(f.path)) {
+        window.location.href = `${app}:ofe|u|${attFileUrl(f.path)}`;
+        copyRawPath(f.path, _t('att_office_opening'));
         return;
     }
-    if (k === 'folder') return attOpenFolder(f);
-    const key = fileCacheKey(f);
-    if (!getCachedFile(key) && f.hid) {
-        const h = await fhGet(f.hid);
-        if (h && await fhEnsure(h)) { try { cacheFileBlob(key, await h.getFile()); renderFileList(); } catch (e) {} }
+    const file = await attGetFile(f);
+    if (file) {
+        const url = URL.createObjectURL(file);
+        const kind = guessFileKind(file.name, file.type);
+        if (['image', 'pdf', 'video', 'audio', 'text'].includes(kind)) {
+            const w = window.open(url, '_blank');
+            if (!w) openFileViewer(fileCacheKey(f), f.name || f.path);
+        } else {
+            const a = document.createElement('a'); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+            showToast(_t('att_downloaded'), 'info');
+        }
+        setTimeout(() => URL.revokeObjectURL(url), 120000);
+        return;
     }
-    if (getCachedFile(key)) return openFileViewer(key, name);
-    /* Original nicht greifbar: gespeicherte Vorschau gross zeigen */
-    openFileViewer(key, name, f.thumb);
+    if (attIsAbs(f.path)) return attOpenLocal(f.path);
+    showToast(_t('att_na_file'), 'warning');
+}
+/* Lokaler Pfad: nur eine als Datei geöffnete App darf file://-Links öffnen.
+   Sonst: Pfad kopieren + Hinweis (Win+R bzw. Finder ⌘⇧G). */
+function attOpenLocal(path) {
+    if (location.protocol === 'file:') { window.open(attFileUrl(path), '_blank'); return; }
+    copyRawPath(path, attPathHint());
 }
 
 function attViewer(title, html, f) {
@@ -559,7 +608,7 @@ function attViewer(title, html, f) {
     modal.classList.add('active');
 }
 
-async function attOpenFolder(f) {
+async function attOpenFolder(f) {   /* true, wenn der Inhalt angezeigt wurde */
     let rows = null, dirH = null;
     if (f.hid) {
         dirH = await fhGet(f.hid);
@@ -574,11 +623,7 @@ async function attOpenFolder(f) {
         }
     }
     const title = f.name || f.path;
-    if (!rows) {
-        return attViewer(title, `<div class="att-fv-empty"><i class="fas fa-folder-open"></i>
-            <p>${escapeHtml(_t('att_folder_na'))}</p><code>${escapeHtml(f.path)}</code>
-            <div class="att-fv-acts"><button class="secondary" onclick="copyRawPath(${JSON.stringify(f.path).replace(/"/g, '&quot;')})"><i class="fas fa-copy"></i> ${escapeHtml(_t('copy_path'))}</button></div></div>`, f);
-    }
+    if (!rows) return false;
     rows.sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name, undefined, { numeric: true }));
     window._attFolderRows = rows; window._attFolderBase = f.path;
     if (f.count !== rows.length) { f.count = rows.length; renderFileList(); }
@@ -588,6 +633,7 @@ async function attOpenFolder(f) {
     }).join('') : `<div class="att-fv-empty"><i class="fas fa-folder-open"></i><p>${escapeHtml(_t('att_empty_folder'))}</p></div>`;
     attViewer(title, `<div class="att-fv-list">${list}</div>`, f);
     document.getElementById('fileViewerBody').style.display = 'block';
+    return true;
 }
 async function attOpenFolderFile(j) {
     const r = (window._attFolderRows || [])[j]; if (!r) return;
@@ -599,8 +645,8 @@ async function attOpenFolderFile(j) {
     openFileViewer(key, r.name);
 }
 
-function copyRawPath(path) {
-    const ok = () => showToast(_t('path_copied'));
+function copyRawPath(path, msg) {
+    const ok = () => showToast(msg || _t('path_copied'), msg ? 'info' : 'success');
     if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(path).then(ok).catch(() => fallback()); return; }
     fallback();
     function fallback() { const ti = document.createElement('textarea'); ti.value = path; ti.style.position = 'fixed'; ti.style.opacity = '0'; document.body.appendChild(ti); ti.select(); try { document.execCommand('copy'); } catch (e) {} document.body.removeChild(ti); ok(); }
