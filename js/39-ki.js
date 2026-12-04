@@ -462,7 +462,7 @@ function aiEntNorm(x, src, force) {
     const norm = l => l.toLowerCase().replace(/[\\/]+$/, '');
     const linksFull = links.filter(l => !links.some(o => o !== l && norm(o).length > norm(l).length && norm(o).startsWith(norm(l))))
         .slice(0, 10).map(l => ({ on: true, entry: attClassify(l) }));
-    const items = (Array.isArray(x.checklist) ? x.checklist : []).map(c => ({ on: true, title: aiClip(String(c.title || '').trim(), 120), date: aiDate(c.date), hours: num(c.hours) > 40 ? 0 : Math.round(num(c.hours) * 4) / 4, fromText: !!c.fromText }))
+    const items = (Array.isArray(x.checklist) ? x.checklist : []).map(c => ({ on: true, title: aiClip(String(c.title || '').trim(), 120), date: (AI_DATE_CUE.test(String(src || '')) && aiDate(c.date) >= aiIso(new Date())) ? aiDate(c.date) : '', hours: num(c.hours) > 40 ? 0 : Math.round(num(c.hours) * 4) / 4, fromText: !!c.fromText }))
         .filter(c => c.title).slice(0, 12);
     return {
         type, src, name: aiClip(String(x.name || '').trim(), 120),
@@ -536,7 +536,7 @@ function aiCapacity(userId, horizon) {
 function aiEntSchedule(e, first) {
     if (!e) return e;
     if (first) { e.startAuto = !e.startExplicit; e.dueAuto = !e.dueExplicit; }
-    if (!e.startAuto && !e.dueAuto) { e.plan = null; return e; }
+    const planDates = e.startAuto || e.dueAuto;
     const isTask = e.type === 'task';
     const itemsH = e.items.filter(c => c.on).reduce((s, c) => s + (c.hours || 0), 0);
     let effort = isTask ? (itemsH || 2) : (itemsH || 16);
@@ -547,7 +547,8 @@ function aiEntSchedule(e, first) {
     const firstFree = from => D.find(d => d.iso >= from && d.avail >= Math.min(0.5, effort));
     const accumulate = (fromIdx) => { let sum = 0; for (let i = fromIdx; i < D.length; i++) { sum += D[i].avail; if (sum + 1e-6 >= effort) return { iso: D[i].iso, sum }; } return null; };
     let start = e.startAuto ? '' : e.startDate, due = e.dueAuto ? '' : e.dueDate, tight = false, freeSum = 0;
-    if (!e.startAuto && e.dueAuto) {
+    if (!planDates) { /* beide Termine stehen fest – nur die Punkte verteilen */ }
+    else if (!e.startAuto && e.dueAuto) {
         const i = D.findIndex(d => d.iso >= start); const r = i >= 0 ? accumulate(i) : null;
         due = r ? r.iso : aiAddDays(start, Math.ceil(effort / (C.target * share || 4)) + 1); freeSum = r ? r.sum : 0;
     } else if (e.startAuto && !e.dueAuto) {
@@ -575,16 +576,40 @@ function aiEntSchedule(e, first) {
     }
     if (e.startAuto) { e.startDate = start; e.startTime = ''; e.inferred.add('startdate'); }
     if (e.dueAuto) { e.dueDate = due; e.dueTime = ''; e.inferred.add('duedate'); }
-    /* Stack: Meilensteine ohne Datum entlang der Planung verteilen */
-    if (!isTask && e.items.length) {
-        let acc = 0; const i0 = Math.max(0, D.findIndex(d => d.iso >= e.startDate));
-        e.items.forEach(it => { if (it.date) return; acc += (it.hours || effort / e.items.length); let sum = 0;
-            for (let i = i0; i < D.length; i++) { sum += D[i].avail; if (sum + 1e-6 >= acc) { it.date = D[i].iso <= e.dueDate ? D[i].iso : e.dueDate; it.dateAuto = true; break; } } });
-    }
+    /* Checklistenpunkte bzw. Meilensteine ohne Datum entlang der Planung verteilen:
+       in Reihenfolge, nach ihren Stunden auf die freie Zeit ab Start, immer zwischen Start und Fälligkeit,
+       nie in der Vergangenheit und nie an arbeitsfreien Tagen. */
+    aiEntSpreadItems(e, D, effort, work, today);
+    if (!planDates) { e.plan = null; return e; }
     const busy = D.filter(d => d.iso >= e.startDate && d.iso <= e.dueDate && d.cap > 0);
     const load = busy.length ? busy.reduce((s, d) => s + d.load, 0) / busy.reduce((s, d) => s + d.cap, 0) : 0;
     e.plan = { effort: Math.round(effort * 4) / 4, todayFree: Math.round((D[0] ? D[0].avail : 0) * 4) / 4, load: Math.round(Math.min(1.5, load) * 100), tight, who: aiUserName(e.assigneeId || appData.settings.currentUserId), share };
     return e;
+}
+function aiEntSpreadItems(e, D, effort, work, today) {
+    e.items.forEach(it => { if (it.dateAuto) { it.date = ''; it.dateAuto = false; } });
+    const items = e.items.filter(it => it.on);
+    if (!items.length || !e.startDate) return;
+    const lo = e.startDate > today ? e.startDate : today;
+    const hi = e.dueDate && e.dueDate >= lo ? e.dueDate : lo;
+    const win = D.filter(d => d.iso >= lo && d.iso <= hi && work(d.iso));
+    const clamp = iso => { if (!iso || iso < lo) iso = lo; if (iso > hi) iso = hi; let g = 0; while (!work(iso) && iso < hi && g++ < 7) iso = aiAddDays(iso, 1); return iso; };
+    const total = items.reduce((s, it) => s + (it.hours || 0), 0) || items.length;
+    const availSum = win.reduce((s, d) => s + d.avail, 0);
+    let acc = 0;
+    items.forEach((it, n) => {
+        acc += it.hours || (total === items.length ? 1 : total / items.length);
+        if (it.date) return;                                  /* im Text genannt → bleibt */
+        let iso = '';
+        if (availSum > 0) {
+            const target = acc / total * availSum;   /* bis zur Fälligkeit verteilt, letzter Punkt am Fälligkeitstag */
+            let sum = 0; for (const d of win) { sum += d.avail; if (sum + 1e-6 >= target) { iso = d.iso; break; } }
+            if (!iso && win.length) iso = win[win.length - 1].iso;
+        } else if (win.length) {
+            iso = win[Math.min(win.length - 1, Math.floor((n + 1) / items.length * win.length) - (n + 1 === items.length ? 1 : 0))].iso;   /* gleichmässig */
+        }
+        it.date = clamp(iso || lo); it.dateAuto = true;
+    });
 }
 function aiEntReplan() { if (!_aiEnt) return; _aiEnt.startAuto = _aiEnt.startAuto || !_aiEnt.startExplicit; _aiEnt.dueAuto = _aiEnt.dueAuto || !_aiEnt.dueExplicit; _aiEnt.items.forEach(it => { if (it.dateAuto) { it.date = ''; it.dateAuto = false; } }); aiEntSchedule(_aiEnt); aiEntPreview(); }
 function aiEntSetType(tp) { if (!_aiEnt) return; if (tp === 'stack' && !['active', 'paused', 'completed'].includes(_aiEnt.status)) _aiEnt.status = 'active'; if (tp === 'task' && ['active', 'paused', 'completed'].includes(_aiEnt.status)) _aiEnt.status = typeof firstWorkStatus === 'function' ? firstWorkStatus() : ''; _aiEnt.type = tp; _aiEnt.items = _aiEnt.items.filter(it => !it.past || it.fromText); aiEntEnrich(_aiEnt); _aiEnt.items.forEach(it => { if (it.dateAuto) { it.date = ''; it.dateAuto = false; } }); aiEntSchedule(_aiEnt); aiEntPreview(); }
@@ -1361,7 +1386,7 @@ async function aiAnalyzeFile() {
 Nur Inhalte aus dem Dokument, nichts erfinden. Schreibe auf ${aiLangName()}.`;
         return aiGenerate({ system, user: `Dokument «${c.file.name}»:\n"""\n${text}\n"""`, schema: AI_DOC_SCHEMA, signal });
     }, res => {
-        _aiDoc.items = ((res && res.items) || []).map(x => ({ on: true, title: aiClip(String(x.title || '').trim(), 120), dueDate: aiDate(x.dueDate) })).filter(x => x.title);
+        _aiDoc.items = ((res && res.items) || []).map(x => ({ on: true, title: aiClip(String(x.title || '').trim(), 120), dueDate: aiDate(x.dueDate) >= aiIso(new Date()) ? aiDate(x.dueDate) : '' })).filter(x => x.title);
         const sum = ((res && res.summary) || []).filter(Boolean);
         const inTask = document.getElementById('taskModal').classList.contains('active');
         aiSet(`${sum.length ? `<div class="ai-answer"><h4>${escapeHtml(_t('ai_doc_sum'))}</h4><ul>${sum.map(s => `<li>${escapeHtml(s)}</li>`).join('')}</ul></div>` : ''}
