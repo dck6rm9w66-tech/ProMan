@@ -1,6 +1,10 @@
 // ProMan · Übersetzungen (de / en / fr) und Übersetzungs-Helfer
 const i18n = {
     de: {
+        ai_addr: "Ansprache",
+        ai_addr_d: "Gilt für Berichte, E-Mails, überarbeitete Texte und Antworten. Bleibt gespeichert.",
+        ai_addr_du: "Du",
+        ai_addr_sie: "Sie",
         ai_cl_basis: "Verglichen mit {n} früheren, vergleichbaren Einträgen",
         ai_cl_nobasis: "Keine vergleichbaren früheren Aufgaben gefunden (gleicher Stakeholder, Bucket oder ähnlicher Titel) – die Vorschläge stammen allein von der KI.",
         ai_why_title: "ähnlicher Titel",
@@ -726,6 +730,10 @@ const i18n = {
         wf_act_send_email: "Sende E-Mail mit Infos…"
     },
     en: {
+        ai_addr: "Form of address",
+        ai_addr_d: "Applies to reports, emails, rewritten texts and answers. Stays saved.",
+        ai_addr_du: "Informal",
+        ai_addr_sie: "Formal",
         ai_cl_basis: "Compared with {n} earlier, comparable items",
         ai_cl_nobasis: "No comparable earlier tasks found (same stakeholder, bucket or similar title) – suggestions come from the AI alone.",
         ai_why_title: "similar title",
@@ -1453,6 +1461,10 @@ const i18n = {
         wf_act_set_stat: "Set Status to…", wf_act_set_prio: "Set Priority to…", wf_act_set_ass: "Assign User…", wf_act_set_buck: "Move to Bucket…", wf_act_set_sh: "Assign Stakeholder…", wf_act_add_note: "Add Note…", wf_act_notif_bell: "Create Notification (Bell)…", wf_act_notif_toast: "Create Notification (Toast)…", wf_act_notif_modal: "Create Notification (Modal)…", wf_act_notif_push: "Create Notification (Push)…", wf_act_set_due_rel: "Shift Due Date by X Days", wf_act_set_start_tdy: "Set Start Date to Today", wf_act_clear_due: "Remove Due Date", wf_act_add_est: "Increase Estimated Time by X h", wf_act_set_est: "Set Estimated Time to X h", wf_hours: "Hours", wf_days_from_now: "Days from today", wf_no_val_needed: "(No value needed)", wf_act_send_email: "Send Email with info…"
     },
     fr: {
+        ai_addr: "Forme d’adresse",
+        ai_addr_d: "S’applique aux rapports, e-mails, textes retravaillés et réponses. Reste enregistré.",
+        ai_addr_du: "Tu",
+        ai_addr_sie: "Vous",
         ai_cl_basis: "Comparé à {n} éléments antérieurs comparables",
         ai_cl_nobasis: "Aucune tâche antérieure comparable (même partie prenante, bucket ou titre similaire) – les suggestions viennent uniquement de l’IA.",
         ai_why_title: "titre similaire",

@@ -13,7 +13,7 @@
      • Einstellungen gelten pro Gerät/Browser (localStorage).
    ═══════════════════════════════════════════════════════════ */
 
-const AI_DEF = { enabled: false, provider: 'browser', ollamaUrl: 'http://localhost:11434', ollamaModel: '', oaUrl: 'http://localhost:1234/v1', oaModel: '', otToken: '' };
+const AI_DEF = { enabled: false, address: 'du', provider: 'browser', ollamaUrl: 'http://localhost:11434', ollamaModel: '', oaUrl: 'http://localhost:1234/v1', oaModel: '', otToken: '' };
 const AI = { cfg: null, ctl: null, lmLang: null, status: null };
 
 function aiCfg() {
@@ -31,6 +31,18 @@ function aiApplyBody() { if (document.body) document.body.classList.toggle('pm-a
 function aiIsEdge() { return /\bEdg\//.test(navigator.userAgent || ''); }
 function aiBrowserModel() { return aiIsEdge() ? 'Aion Instruct (Edge)' : 'Gemini Nano (Chrome)'; }
 function aiLang() { const l = (appData && appData.settings && appData.settings.language) || 'de'; return ['de', 'en', 'fr'].includes(l) ? l : 'de'; }
+/* Ansprache (Du/Sie) – gespeichert pro Gerät, bleibt nach Neustart erhalten */
+function aiAddress() { return aiCfg().address === 'sie' ? 'sie' : 'du'; }
+function aiAddrRule() {
+    const sie = aiAddress() === 'sie', l = aiLang();
+    if (l === 'fr') return sie ? 'Vouvoie les lecteurs (vous, votre).' : 'Tutoie les lecteurs (tu, ton, ta).';
+    if (l === 'en') return sie ? 'Use a polite, formal tone.' : 'Use a friendly, informal tone.';
+    return sie ? 'Sprich die Leserinnen und Leser per «Sie» an (Sie, Ihnen, Ihr; Anrede z. B. «Guten Tag»).' : 'Sprich die Leserinnen und Leser per «Du» an (du, dir, dein bzw. ihr, euch; Anrede z. B. «Hallo» oder «Hoi»).';
+}
+function aiSetAddress(a) { aiSaveCfg({ address: a === 'sie' ? 'sie' : 'du' }); document.querySelectorAll('[data-ai-addr]').forEach(b => b.classList.toggle('is-on', b.dataset.aiAddr === aiAddress())); }
+function aiAddrToggle(onChange) {
+    return `<div class="ai-seg ai-addr" role="radiogroup" aria-label="${escapeHtml(_t('ai_addr'))}" title="${escapeHtml(_t('ai_addr'))}">${['du', 'sie'].map(a => `<button type="button" role="radio" data-ai-addr="${a}" class="ai-seg-btn ${aiAddress() === a ? 'is-on' : ''}" onclick="aiSetAddress('${a}')${onChange ? '; ' + onChange : ''}">${escapeHtml(_t('ai_addr_' + a))}</button>`).join('')}</div>`;
+}
 function aiLangName() { return { de: 'Deutsch (Schweizer Rechtschreibung: «ss» statt «ß»)', en: 'Englisch', fr: 'Französisch' }[aiLang()]; }
 
 /* Origin-Trial-Token (z. B. für Edge) so früh wie möglich einfügen */
@@ -190,7 +202,7 @@ async function aiGenerate({ system, user, schema, onChunk, signal }) {
     }
     return full;
 }
-function aiBudget() { return aiCfg().provider === 'browser' ? 5500 : 18000; }
+function aiBudget(kind) { const b = aiCfg().provider === 'browser'; return kind === 'report' ? (b ? 9000 : 26000) : (b ? 5500 : 18000); }
 
 /* ── Daten → kompakter Kontext ──────────────────────────── */
 function aiUserName(id) { const u = (appData.users || []).find(x => x.id === id); return u ? u.name : ''; }
@@ -867,38 +879,101 @@ function aiShortLine(t, dateLabel) {
     return '- ' + bits.join(' · ');
 }
 function aiCapLines(arr, mk, max) { const out = arr.slice(0, max).map(mk); if (arr.length > max) out.push(`- … und ${arr.length - max} weitere`); return out.join('\n') || '(keine)'; }
+/* Verlaufseinträge einer Aufgabe im Zeitraum («[Note | 03.12.2026, 10:15] …») */
+function aiHistInPeriod(t, s, e, max) {
+    const out = [];
+    String(t.notes || '').split('\n').forEach(l => {
+        const m = l.match(/^\[[^|\]]*\|\s*(\d{1,2})[./](\d{1,2})[./](\d{4})[^\]]*\]\s*(.*)$/); if (!m || !m[4].trim()) return;
+        const d = new Date(+m[3], +m[2] - 1, +m[1]); if (d >= s && d < e) out.push(`${+m[1]}.${+m[2]}.: ${aiClip(m[4].trim(), 90)}`);
+    });
+    return out.slice(-(max || 3));
+}
+/* Ausführliche Zeile pro Aufgabe für Zeitberichte */
+function aiTaskDetail(t, P, logsBy, mode) {
+    const st = (appData.statuses || []).find(x => x.id === t.status);
+    const cl = t.checklist || [], doneCl = cl.filter(c => c.done), openCl = cl.filter(c => !c.done);
+    const due = aiTaskDue(t), today = aiIso(new Date());
+    const logs = logsBy.get(t.id) || [];
+    const h = logs.reduce((a, l) => a + (parseFloat(l.hours) || 0), 0);
+    const bits = [];
+    if (mode === 'done') bits.push('erledigt ' + aiIso(new Date(t.completedAt)));
+    else bits.push('Status ' + (st ? statusTitle(st) : '-') + (t.isPaused ? ' (pausiert)' : ''));
+    if (due && mode !== 'done') bits.push('fällig ' + due + (!isTaskDone(t) && due < today ? ` (ÜBERFÄLLIG seit ${Math.round((new Date(today) - new Date(due)) / 864e5)} Tagen)` : ''));
+    const an = aiUserName(t.assigneeId); if (an) bits.push(an);
+    if (t.priority === 'high') bits.push('Prio hoch');
+    if (h) bits.push(aiFmtH(h) + ' h im Zeitraum');
+    if (parseFloat(t.estimatedTime)) bits.push('geplant ' + aiFmtH(parseFloat(t.estimatedTime)) + ' h');
+    if (cl.length) bits.push(`Checkliste ${doneCl.length}/${cl.length}`);
+    let line = `- ${aiClip(t.projectName, 70)} (${bits.join(', ')})`;
+    const extra = [];
+    if (mode === 'done' && doneCl.length) extra.push('Umgesetzt: ' + doneCl.slice(0, 5).map(c => aiClip(c.title, 45)).join('; '));
+    if (mode !== 'done' && openCl.length) extra.push('Offen: ' + openCl.slice(0, 3).map(c => aiClip(c.title, 45) + (c.startDate ? ' (' + String(c.startDate).slice(0, 10) + ')' : '')).join('; '));
+    const desc = aiClip(aiPlain(t.description), 110); if (desc) extra.push('Inhalt: ' + desc);
+    const hist = aiHistInPeriod(t, P.s, P.e, 2); if (hist.length) extra.push('Verlauf: ' + hist.join(' | '));
+    const notes = logs.map(l => String(l.note || '').trim()).filter(Boolean).slice(-2); if (notes.length) extra.push('Zeiterfassung: ' + notes.map(n => aiClip(n, 60)).join('; '));
+    return line + (extra.length ? '\n  ' + extra.join('\n  ') : '');
+}
 function aiPeriodData(p) {
     const P = aiPeriod(p.kind, p.off), sIso = aiIso(P.s), eIso = aiIso(P.e), today = aiIso(new Date());
     const tasks = (appData.tasks || []).filter(t => aiInScope(t, p.sh, p.bucket));
     const due = t => aiTaskDue(t);
-    const done = tasks.filter(t => isTaskDone(t) && t.completedAt && t.completedAt >= P.s.getTime() && t.completedAt < P.e.getTime()).sort((a, b) => a.completedAt - b.completedAt);
+    const ids = new Set(tasks.map(t => t.id));
+    const logs = (appData.timeLogs || []).filter(l => ids.has(l.taskId) && l.date && String(l.date).slice(0, 10) >= sIso && String(l.date).slice(0, 10) < eIso);
+    const logsBy = new Map(); logs.forEach(l => { if (!logsBy.has(l.taskId)) logsBy.set(l.taskId, []); logsBy.get(l.taskId).push(l); });
+    const hours = logs.reduce((a, l) => a + (parseFloat(l.hours) || 0), 0);
+    const inP = ms => ms >= P.s.getTime() && ms < P.e.getTime();
+    const done = tasks.filter(t => isTaskDone(t) && t.completedAt && inP(t.completedAt)).sort((a, b) => a.completedAt - b.completedAt);
     const dueOpen = tasks.filter(t => !isTaskDone(t) && due(t) && due(t) >= sIso && due(t) < eIso).sort((a, b) => due(a).localeCompare(due(b)));
     const overdue = (P.current ? tasks.filter(t => !isTaskDone(t) && due(t) && due(t) < today) : dueOpen.filter(t => due(t) < eIso)).sort((a, b) => due(a).localeCompare(due(b)));
+    const active = tasks.filter(t => !isTaskDone(t) && logsBy.has(t.id) && !dueOpen.includes(t) && !overdue.includes(t));
     const started = tasks.filter(t => t.startDate && String(t.startDate).slice(0, 10) >= sIso && String(t.startDate).slice(0, 10) < eIso);
     const openAll = tasks.filter(t => !isTaskDone(t));
     let upcoming = [];
     if (P.current) { const N = aiPeriod(p.kind, -1), ns = aiIso(N.s), ne = aiIso(N.e); upcoming = tasks.filter(t => !isTaskDone(t) && due(t) >= ns && due(t) < ne).sort((a, b) => due(a).localeCompare(due(b))); }
-    const ids = new Set(tasks.map(t => t.id));
-    const logs = (appData.timeLogs || []).filter(l => ids.has(l.taskId) && l.date && String(l.date).slice(0, 10) >= sIso && String(l.date).slice(0, 10) < eIso);
-    const hours = logs.reduce((a, l) => a + (parseFloat(l.hours) || 0), 0);
-    /* Stacks im Zeitraum (nach Aktivität) */
-    const byStack = new Map();
-    tasks.forEach(t => { const k = t.projectStackId || ''; if (!byStack.has(k)) byStack.set(k, { done: 0, open: 0, total: 0, h: 0 }); const o = byStack.get(k); o.total++; if (!isTaskDone(t)) o.open++; });
-    done.forEach(t => byStack.get(t.projectStackId || '').done++);
-    logs.forEach(l => { const t = tasks.find(x => x.id === l.taskId); if (t) byStack.get(t.projectStackId || '').h += parseFloat(l.hours) || 0; });
-    const stackLines = [...byStack.entries()].filter(([, o]) => o.done || o.open || o.h).sort((a, b) => (b[1].done + b[1].h) - (a[1].done + a[1].h)).slice(0, 15)
-        .map(([k, o]) => `- ${k ? aiClip(aiStackName(k), 40) : 'Ohne Stack'}: ${o.done} erledigt im Zeitraum, ${o.open} offen von ${o.total}${o.h ? ', ' + (Math.round(o.h * 10) / 10) + ' h erfasst' : ''}`);
-    /* Listenlänge je nach Budget */
-    const per = Math.max(4, Math.floor((aiBudget() - 1400) / 4 / 75));
     const filt = [p.sh ? 'Stakeholder: ' + aiShName(p.sh) : '', p.bucket ? 'Bucket: ' + p.bucket : ''].filter(Boolean).join(', ');
     const fmtD = d => d ? d.split('-').reverse().join('.') : '';
-    return `Bericht: ${_t('ai_r_' + p.kind)} – ${P.label.replace(' · ' + _t('ai_running'), '')} (${fmtD(sIso)} bis ${fmtD(aiIso(new Date(P.e.getTime() - 864e5)))})${P.current ? ', Zeitraum läuft noch' : ''}
+    const head = `Bericht: ${_t('ai_r_' + p.kind)} – ${P.label.replace(' · ' + _t('ai_running'), '')} (${fmtD(sIso)} bis ${fmtD(aiIso(new Date(P.e.getTime() - 864e5)))})${P.current ? ', Zeitraum läuft noch' : ''}
 ${filt ? 'Filter: ' + filt : 'Filter: keiner (alle Aufgaben)'}
-Kennzahlen: ${done.length} erledigt im Zeitraum · ${started.length} gestartet · ${dueOpen.length} im Zeitraum fällig und noch offen · ${overdue.length} überfällig · ${openAll.length} offen insgesamt${hours ? ' · ' + (Math.round(hours * 10) / 10) + ' h erfasst' : ''}
-Erledigt im Zeitraum:\n${aiCapLines(done, t => aiShortLine(t, 'erledigt ' + aiIso(new Date(t.completedAt))), per)}
-Im Zeitraum fällig, noch offen:\n${aiCapLines(dueOpen, t => aiShortLine(t, 'fällig ' + due(t)), per)}
-Überfällig:\n${aiCapLines(overdue, t => aiShortLine(t, 'fällig ' + due(t)), per)}
-${P.current ? 'Fällig im nächsten Zeitraum:\n' + aiCapLines(upcoming, t => aiShortLine(t, 'fällig ' + due(t)), per) + '\n' : ''}Stacks:\n${stackLines.join('\n') || '(keine)'}`;
+Kennzahlen: ${done.length} erledigt im Zeitraum · ${started.length} gestartet · ${dueOpen.length} im Zeitraum fällig und noch offen · ${overdue.length} überfällig · ${active.length} weitere in Arbeit · ${openAll.length} offen insgesamt${hours ? ' · ' + aiFmtH(hours) + ' h erfasst' : ''}`;
+    /* Nach Stack gruppieren – jeder Stack mit Kopfzeile und ausführlichen Aufgabenzeilen */
+    const groups = new Map();
+    const add = (t, kind) => { const k = t.projectStackId || ''; if (!groups.has(k)) groups.set(k, { done: [], due: [], over: [], act: [], next: [], h: 0 }); groups.get(k)[kind].push(t); };
+    done.forEach(t => add(t, 'done')); dueOpen.filter(t => !overdue.includes(t)).forEach(t => add(t, 'due')); overdue.forEach(t => add(t, 'over')); active.forEach(t => add(t, 'act')); upcoming.forEach(t => add(t, 'next'));
+    logs.forEach(l => { const t = tasks.find(x => x.id === l.taskId); if (t && groups.has(t.projectStackId || '')) groups.get(t.projectStackId || '').h += parseFloat(l.hours) || 0; });
+    const order = [...groups.entries()].sort((a, b) => (b[1].done.length * 2 + b[1].h + b[1].over.length * 2) - (a[1].done.length * 2 + a[1].h + a[1].over.length * 2));
+    const budget = aiBudget('report') - head.length - 400;
+    let used = 0, cut = 0;
+    const blocks = [];
+    for (const [k, g] of order) {
+        const s = k ? (appData.projectStacks || []).find(x => x.id === k) || {} : null;
+        let hdr;
+        if (s) {
+            const ms = s.checklist || [], msDone = ms.filter(c => c.done).length, nextMs = ms.find(c => !c.done);
+            const all = (appData.tasks || []).filter(t => t.projectStackId === k);
+            hdr = `### Stack: ${aiClip(s.name, 60)} (` + [
+                ({ active: 'aktiv', paused: 'pausiert', completed: 'abgeschlossen' })[s.status] || 'aktiv',
+                `${all.filter(isTaskDone).length}/${all.length} Aufgaben erledigt`,
+                s.dueDate ? 'Ende ' + String(s.dueDate).slice(0, 10) : '',
+                aiShName(s.stakeholderId) ? 'Stakeholder ' + aiShName(s.stakeholderId) : '',
+                ms.length ? `Meilensteine ${msDone}/${ms.length}` + (nextMs ? `, nächster: «${aiClip(nextMs.title, 40)}»${nextMs.startDate ? ' ' + String(nextMs.startDate).slice(0, 10) : ''}` : '') : '',
+                g.h ? aiFmtH(g.h) + ' h im Zeitraum' : ''
+            ].filter(Boolean).join(', ') + ')';
+            const sn = aiClip(aiPlain(s.notes), 120); if (sn) hdr += '\n  Stack-Notiz: ' + sn;
+        } else hdr = `### Ohne Stack${g.h ? ' (' + aiFmtH(g.h) + ' h im Zeitraum)' : ''}`;
+        const parts = [hdr];
+        const sec = (label, arr, mode) => { if (!arr.length) return; parts.push(label + ':'); arr.forEach(t => parts.push(aiTaskDetail(t, P, logsBy, mode))); };
+        sec('Erledigt', g.done, 'done'); sec('Überfällig', g.over, 'open'); sec('Im Zeitraum fällig', g.due, 'open'); sec('In Arbeit (Zeit erfasst)', g.act, 'open');
+        if (g.next.length) parts.push('Nächster Zeitraum fällig: ' + g.next.slice(0, 4).map(t => `${aiClip(t.projectName, 50)} (${due(t)})`).join('; '));
+        let block = parts.join('\n');
+        if (used + block.length > budget) {
+            /* Platz knapp: nur Kopf + kurze Zeilen */
+            const short = [hdr, ...['done', 'over', 'due'].flatMap(m => g[m].slice(0, 6).map(t => aiShortLine(t, m === 'done' ? 'erledigt ' + aiIso(new Date(t.completedAt)) : 'fällig ' + due(t))))].join('\n');
+            if (used + short.length > budget) { cut++; continue; }
+            block = short;
+        }
+        blocks.push(block); used += block.length + 1;
+    }
+    return head + '\n\n' + (blocks.join('\n\n') || '(keine Aktivität im Zeitraum)') + (cut ? `\n\n(${cut} weitere Stacks mit Aktivität aus Platzgründen weggelassen)` : '');
 }
 function aiTaskData(id) {
     const tk = (appData.tasks || []).find(x => x.id === id); if (!tk) return '';
@@ -922,20 +997,23 @@ function aiReportScope() {
 }
 function aiReportSystem(mode, kind, scope) {
     const base = `Du schreibst für die Projektmanagement-App ProMan. ${aiToday()}
-Nutze ausschliesslich die Daten unten, erfinde nichts. Übernimm Zahlen exakt aus den Daten. Daten im Format TT.MM.JJJJ. Schreibe auf ${aiLangName()}.`;
+Nutze ausschliesslich die Daten unten, erfinde nichts. Übernimm Zahlen exakt aus den Daten. Daten im Format TT.MM.JJJJ. Schreibe auf ${aiLangName()}. ${aiAddrRule()}`;
     const what = kind === 'task' ? 'zur Aufgabe' : kind === 'stack' ? 'zum Projekt' : 'zum Berichtszeitraum';
     if (mode === 'mail') return base + `
-Formuliere eine kurze, freundliche E-Mail (Sie-Form) an die Projektbeteiligten ${what} «${scope}».
+Formuliere eine kurze, freundliche E-Mail an die Projektbeteiligten ${what} «${scope}». ${aiAddrRule()}
 Erste Zeile: «Betreff: …». Danach Anrede, 3–7 kurze Sätze oder Stichpunkte (Erreichtes, nächste Schritte, Termine, ggf. Risiken), Gruss ohne Namen.`;
     if (mode === 'short') return base + `
 Fasse ${what} «${scope}» in höchstens 3 Sätzen zusammen: Fortschritt, wichtigster nächster Schritt, grösstes Risiko (falls vorhanden).`;
     if (kind === 'period') return base + `
-Erstelle einen sachlichen Bericht ${what} in Markdown mit diesen Abschnitten (als «## Überschrift»):
-## Überblick – 2–3 Sätze mit den Kennzahlen.
-## Erledigt – die wichtigsten Ergebnisse, bei vielen Einträgen nach Stack zusammengefasst.
-## Offen & fällig – mit Fälligkeit und Zuständigen.
-## Überfällig & Risiken – weglassen, wenn keine.
-## Ausblick – nur wenn Daten zum nächsten Zeitraum vorhanden sind.`;
+Erstelle einen inhaltlich konkreten Bericht ${what} in Markdown:
+## Überblick – 2–3 Sätze mit den Kennzahlen und dem wichtigsten Ergebnis.
+Danach pro Stack aus den Daten ein Abschnitt «### Stackname» (Reihenfolge wie in den Daten; «Ohne Stack» zuletzt) mit Stichpunkten:
+- Stand: Fortschritt (z. B. Aufgaben x/y, Meilensteine), nächster Meilenstein, erfasste Stunden.
+- Erledigt: jede erledigte Aufgabe mit dem, was konkret umgesetzt wurde (Checklistenpunkte, Inhalt, Verlauf), Datum und Zuständigen.
+- Offen & nächste Schritte: fällige oder laufende Aufgaben mit offenen Punkten, Fälligkeit und Zuständigen.
+- Risiken: Überfälliges oder Pausiertes – nur wenn vorhanden.
+## Ausblick – nur wenn Daten zum nächsten Zeitraum vorhanden sind.
+Lass leere Punkte weg. Keine Wiederholung derselben Aufgabe in mehreren Abschnitten.`;
     return base + `
 Erstelle einen sachlichen Statusbericht ${what} in Markdown mit diesen Abschnitten (als «## Überschrift»):
 ## Stand – 1–2 Sätze mit Fortschritt (z. B. «7 von 12 erledigt») und Terminlage.
@@ -999,7 +1077,7 @@ function aiPickTask(back) {
 /* Steuerleiste: Modus + (bei Zeitberichten) Zeitraum, Stakeholder, Bucket */
 function aiReportControls() {
     const r = _aiReport;
-    let h = `<div class="ai-seg" role="tablist">${AI_REPORT_MODES.map(m => `<button type="button" role="tab" class="ai-seg-btn ${r.mode === m ? 'is-on' : ''}" onclick="_aiReport.mode='${m}'; aiReportRun()">${escapeHtml(_t('ai_mode_' + m))}</button>`).join('')}</div>`;
+    let h = `<div class="ai-ctrl-row"><div class="ai-seg" role="tablist">${AI_REPORT_MODES.map(m => `<button type="button" role="tab" class="ai-seg-btn ${r.mode === m ? 'is-on' : ''}" onclick="_aiReport.mode='${m}'; aiReportRun()">${escapeHtml(_t('ai_mode_' + m))}</button>`).join('')}</div>${aiAddrToggle('aiReportRun()')}</div>`;
     if (r.kind === 'period') {
         const n = AI_PERIOD_N[r.p.kind] || 6;
         const per = Array.from({ length: n }, (_, i) => `<option value="${i}" ${r.p.off === i ? 'selected' : ''}>${escapeHtml(aiPeriod(r.p.kind, i).label)}</option>`).join('');
@@ -1017,6 +1095,7 @@ function aiReportRun() {
     aiAbort(); AI.ctl = new AbortController(); const ctl = AI.ctl;
     const r = _aiReport;
     const data = r.kind === 'stack' ? aiStackData(r.id) : r.kind === 'task' ? aiTaskData(r.id) : aiPeriodData(r.p);
+    AI.lastData = data;
     const scope = aiReportScope();
     const ctrls = aiReportControls();
     aiSet(ctrls + `<div class="ai-out" id="aiOut">${aiLoadingHtml(_t('ai_report_busy'))}</div>`, `${aiBackBtn()}<span style="flex:1"></span><button class="secondary" onclick="aiClose()">${escapeHtml(t('cancel'))}</button>`);
@@ -1071,7 +1150,7 @@ function aiAskSystem() {
 - Nutze ausschliesslich die Daten unten. Wenn sie die Frage nicht beantworten, sag das ehrlich.
 - Antworte kurz: höchstens 6 Sätze oder Stichpunkte («- »). Nenne Aufgaben beim Namen, Daten im Format TT.MM.JJJJ.
 - refs: die Kürzel (z. B. «T3») der Aufgaben, auf die sich die Antwort bezieht, höchstens 8.
-Schreibe auf ${aiLangName()}.`;
+Schreibe auf ${aiLangName()}. ${aiAddrRule().replace(/Leserinnen und Leser/, 'Nutzerin bzw. den Nutzer')}`;
 }
 async function aiAskData(q) {
     const picks = aiPickTasks(q, aiBudget() - 900);
@@ -1208,16 +1287,16 @@ function aiRewrite(targetId) {
 }
 function aiRwRun() {
     aiAbort(); AI.ctl = new AbortController(); const ctl = AI.ctl;
-    const modes = `<div class="ai-seg ai-seg-wrap" role="tablist">${AI_RW_MODES.map(m => `<button type="button" class="ai-seg-btn ${_aiRw.mode === m ? 'is-on' : ''}" onclick="_aiRw.mode='${m}'; aiRwRun()">${escapeHtml(_t('ai_rw_' + m))}</button>`).join('')}</div>`;
+    const modes = `<div class="ai-ctrl-row"><div class="ai-seg ai-seg-wrap" role="tablist">${AI_RW_MODES.map(m => `<button type="button" class="ai-seg-btn ${_aiRw.mode === m ? 'is-on' : ''}" onclick="_aiRw.mode='${m}'; aiRwRun()">${escapeHtml(_t('ai_rw_' + m))}</button>`).join('')}</div>${aiAddrToggle('aiRwRun()')}</div>`;
     const instr = {
         improve: `Verbessere Rechtschreibung, Grammatik und Lesbarkeit. Inhalt und Ton beibehalten. Schreibe auf ${aiLangName()}.`,
         shorter: `Kürze den Text auf das Wesentliche (etwa die Hälfte). Schreibe auf ${aiLangName()}.`,
         bullets: `Wandle den Text in übersichtliche Stichpunkte («- ») um. Schreibe auf ${aiLangName()}.`,
-        formal: `Formuliere den Text höflich und professionell (Sie-Form). Schreibe auf ${aiLangName()}.`,
+        formal: `Formuliere den Text höflich und professionell. Schreibe auf ${aiLangName()}.`,
         en: 'Übersetze den Text ins Englische.', fr: 'Übersetze den Text ins Französische.', de: 'Übersetze den Text ins Deutsche (Schweizer Rechtschreibung: «ss» statt «ß»).'
     }[_aiRw.mode];
     aiSet(modes + `<div class="ai-out" id="aiOut">${aiLoadingHtml(_t('ai_rw_busy'))}</div>`, `<button class="secondary" onclick="aiClose()">${escapeHtml(t('cancel'))}</button>`);
-    aiGenerate({ system: `Du bist ein Schreibassistent. ${instr} Gib nur den fertigen Text zurück, ohne Einleitung oder Kommentar.`, user: aiClip(_aiRw.src, aiBudget()), signal: ctl.signal,
+    aiGenerate({ system: `Du bist ein Schreibassistent. ${instr} Wenn der Text Personen direkt anspricht: ${aiAddrRule()} Gib nur den fertigen Text zurück, ohne Einleitung oder Kommentar.`, user: aiClip(_aiRw.src, aiBudget()), signal: ctl.signal,
         onChunk: full => { const o = document.getElementById('aiOut'); if (o && !ctl.signal.aborted) { o.classList.add('is-stream'); o.innerHTML = aiMd(full); } } })
     .then(text => {
         if (ctl.signal.aborted) return;
@@ -1272,6 +1351,7 @@ async function renderAiPanel() {
             <label class="ai-switch"><input type="checkbox" ${c.enabled ? 'checked' : ''} onchange="aiSaveCfg({enabled:this.checked}); renderAiPanel()"><span></span><b>${escapeHtml(_t(c.enabled ? 'ai_on' : 'ai_off_short'))}</b></label>
         </div>
         <div class="ai-set-body ${c.enabled ? '' : 'is-disabled'}">
+            <div class="ai-set-row"><div><span class="form-label">${escapeHtml(_t('ai_addr'))}</span><p class="set-hint" style="margin:2px 0 0;">${escapeHtml(_t('ai_addr_d'))}</p></div>${aiAddrToggle()}</div>
             <span class="form-label">${escapeHtml(_t('ai_provider'))}</span>
             <div class="ai-provs">${prov('browser', 'fa-globe', true)}${prov('ollama', 'fa-server')}${prov('openai', 'fa-microchip')}</div>
             ${fields}

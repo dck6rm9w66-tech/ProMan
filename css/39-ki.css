@@ -150,6 +150,14 @@ body:not(.pm-ai-on) .ai-only, body:not(.pm-ai-on) .ai-only:not(#_):not(#_){ disp
 .ai-out.is-stream > :last-child::after{ content:""; display:inline-block; width:7px; height:14px; margin-left:2px; vertical-align:-2px; border-radius:2px; background:var(--ai); animation:ai-blink 1s steps(2) infinite; }
 @keyframes ai-blink{ 50%{ opacity:0; } }
 
+/* Steuerzeile: Modus links, Ansprache rechts */
+.ai-ctrl-row{ display:flex; align-items:flex-start; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+.ai-ctrl-row > .ai-seg{ margin-bottom:0; }
+.ai-addr{ flex:none; }
+.ai-addr .ai-seg-btn:not(#_){ min-width:46px; }
+.ai-set-row{ display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px 14px; border:1px solid var(--border-color); border-radius:12px; }
+.ai-set-row .ai-seg{ margin:0; }
+
 /* Fragen */
 .ai-ask{ display:flex; align-items:center; gap:8px; padding:4px 4px 4px 14px; border:1px solid var(--border-color); border-radius:14px; background:var(--surface-color); transition:border-color var(--m-fast) var(--m-ease), box-shadow var(--m-fast) var(--m-ease); }
 .ai-ask:focus-within{ border-color:var(--ai); box-shadow:0 0 0 3px color-mix(in srgb, var(--ai) 16%, transparent); }
