@@ -91,7 +91,6 @@ function openSettings() {
     try { pmUpdateInstallRow(); } catch (e) {}
     try { renderUiModeCards(); } catch (e) {}
     renderLogoPreview();
-    document.getElementById('set_attachment_folder').value = appData.settings.attachmentFolder || 'C:\\ProMan_Dateien\\';
     document.getElementById('set_language').value = appData.settings.language || 'de';
 
     const _ch = appData.settings.notificationChannels || {};
@@ -144,7 +143,6 @@ function openSettings() {
 function closeSettings() { 
     document.getElementById('settingsModal').classList.remove('active'); 
     
-    appData.settings.attachmentFolder = document.getElementById('set_attachment_folder').value.trim();
     const newLang = document.getElementById('set_language').value;
     let langChanged = false;
     if(appData.settings.language !== newLang) { appData.settings.language = newLang; langChanged = true; }

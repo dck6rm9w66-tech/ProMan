@@ -352,10 +352,9 @@ function openModal(taskId = null, _scrollToCpId = null) {
     try { renderTaskActivityChart(taskId); } catch (e) {}
     populateTaskDropdowns(); document.getElementById('taskModal').classList.add('active'); switchTaskTab('tab-general', document.querySelector('#taskModal .modal-tab-btn')); 
     const container = document.getElementById('t_checklist_container'); container.innerHTML = '';
-    document.getElementById('t_file_list').innerHTML = ''; document.getElementById('t_files').value = ''; document.getElementById('t_filepath').value = ''; currentTempFiles = [];
+    document.getElementById('t_files').value = ''; document.getElementById('t_filepath').value = ''; currentTempFiles = []; renderFileList(); attMenu(false);
     ['t_projectStack','t_project','t_start_date','t_start_time','t_due_date','t_due_time','t_estTime','t_spentTime','t_notes','t_filepath', 't_assignee', 't_target_budget'].forEach(elId => { const el = document.getElementById(elId); if(el) el.value = ''; });
     document.getElementById('t_desc_rte').innerHTML = '';
-    const baseFolderDisplay = appData.settings.attachmentFolder || 'C:\\ProMan_Dateien\\'; document.getElementById('t_base_folder_display').innerText = baseFolderDisplay;
 
     const actionsContainer = document.getElementById('task_header_actions'); let actionsHtml = '';
 

@@ -202,7 +202,7 @@ function pmSearchRender() {
     SRCH.items = [...box.querySelectorAll('.srch-row')];
     _srchSetActive(0, true);
     if (typeof PM !== 'undefined' && PM.level && PM.level() && PM.run) {
-        SRCH.items.slice(0, 8).forEach((el, i) => PM.run(el, { opacity: [0, 1], transform: ['translateY(4px)', 'none'] }, { duration: 0.16, delay: i * 0.018, ease: PM.EASE_OUT }));
+        SRCH.items.slice(0, 8).forEach((el, i) => PM.run(el, { opacity: [0, 1], y: [4, 0] }, { duration: 0.16, delay: i * 0.018, ease: PM.EASE_OUT }));
     }
 }
 

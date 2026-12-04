@@ -63,7 +63,6 @@ let defaultData = {
         globalHidePaused: false,
         currentUserId: 'u1',
         companyLogo: null,
-        attachmentFolder: 'C:\\ProMan_Dateien\\',
         language: 'de',
         workflows: [],
         dismissedNotifs: [],

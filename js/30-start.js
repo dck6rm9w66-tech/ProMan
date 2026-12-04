@@ -29,7 +29,6 @@ if(loadedData) {
     
     if(!appData.settings) appData.settings = defaultData.settings;
     if(appData.settings.companyLogo === undefined) appData.settings.companyLogo = null;
-    if(appData.settings.attachmentFolder === undefined) appData.settings.attachmentFolder = 'C:\\ProMan_Dateien\\';
     if(appData.settings.language === undefined) appData.settings.language = 'de';
     if(!appData.settings.workflows) appData.settings.workflows = [];
     if(!appData.settings.dismissedNotifs) appData.settings.dismissedNotifs = [];

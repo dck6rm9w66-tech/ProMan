@@ -33,7 +33,7 @@ function guessFileKind(nameOrPath, mime) {
 /* ── In-App-Betrachter ───────────────────────────────────── */
 let _fileViewerKey = null;
 
-function openFileViewer(key, displayName) {
+function openFileViewer(key, displayName, thumb) {
     _fileViewerKey = key;
     const modal = document.getElementById('fileViewerModal');
     const titleEl = document.getElementById('fileViewerTitle');
@@ -47,10 +47,10 @@ function openFileViewer(key, displayName) {
     if (!cached) {
         /* Nach einem Neuladen sind die Inhalte weg (sie werden absichtlich nicht gespeichert). */
         body.style.display = 'block';
-        body.innerHTML = `<div style="text-align:center; padding:40px 20px; color:var(--text-muted);">
-            <i class="fas fa-link" style="font-size:38px; opacity:0.35; margin-bottom:14px;"></i>
+        body.innerHTML = `<div style="text-align:center; padding:${thumb ? '10px' : '40px'} 20px; color:var(--text-muted);">
+            ${thumb ? `<img src="${thumb}" alt="" class="att-big-thumb"><p class="att-big-note">${escapeHtml(_t('att_preview_only'))}</p>` : `<i class="fas fa-link" style="font-size:38px; opacity:0.35; margin-bottom:14px;"></i>
             <p style="font-size:14px; color:var(--text-main); margin-bottom:6px;">${t('fv_not_loaded')}</p>
-            <p style="font-size:12px; margin-bottom:18px;">${t('fv_not_loaded_hint')}</p>
+            <p style="font-size:12px; margin-bottom:18px;">${t('fv_not_loaded_hint')}</p>`}
             <p style="font-size:11px; word-break:break-all; margin-bottom:18px;"><code>${escapeHtml(key)}</code></p>
             <button class="secondary" onclick="document.getElementById('fileViewerPick').click()"><i class="fas fa-folder-open"></i> ${t('fv_relink')}</button>
             <input type="file" id="fileViewerPick" style="display:none;" onchange="relinkViewerFile(this)">
@@ -182,47 +182,426 @@ async function captureTaskAttachments(task) {
     return out;
 }
 
-function addFilesAsPaths() { 
-    const input = document.getElementById('t_files'); if(input.files.length === 0) return; 
-    const baseDir = appData.settings.attachmentFolder || 'C:\\ProMan_Dateien\\'; const folder = baseDir.endsWith('\\') || baseDir.endsWith('/') ? baseDir : baseDir + '\\';
-    Array.from(input.files).forEach(file => {
-        const fullPath = folder + file.name;
-        currentTempFiles.push({ type: 'path', name: file.name, path: fullPath });
-        /* Inhalt nur für diese Sitzung im Speicher halten (kommt nicht ins Backup) */
-        cacheFileBlob(fullPath, file);
-    }); 
-    input.value = ''; document.getElementById('t_files_fname').innerText = t('no_file_chosen'); renderFileList(); showToast(_t('paths_generated'));
+/* ═══════════════════════════════════════════════════════════
+   VERKNÜPFUNGEN: Dateien, Ordner, Links – ein Button «Verknüpfen»
+   Eintrag: { type:'path', kind:'file'|'folder'|'link', name, path,
+              hid?, thumb?, size?, mime?, count? }
+   • type bleibt 'path' → Exporte/Listen funktionieren unverändert.
+   • hid verweist auf ein FileSystemHandle in IndexedDB (Chromium):
+     So lassen sich Datei/Ordner auch nach dem Neuladen wieder öffnen.
+   • thumb = kleine JPEG-Vorschau (max. 320 px), damit die Vorschau
+     auch nach dem Neuladen sichtbar bleibt.
+   ═══════════════════════════════════════════════════════════ */
+const ATT_THUMB_MAX = 320;
+const attFolderFiles = new Map();   /* hid/pfad → File[] (Ordner ohne Handle, nur Sitzung) */
+
+/* ── IndexedDB für Datei-/Ordner-Handles ── */
+function _fhDb() {
+    return new Promise((res, rej) => {
+        const r = indexedDB.open('proman-handles', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('h');
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
 }
-function addFilePath() { const path = document.getElementById('t_filepath').value.trim(); if(path) { currentTempFiles.push({ type: 'path', path: path }); document.getElementById('t_filepath').value = ''; renderFileList(); } }
-function removeFile(index) { currentTempFiles.splice(index, 1); renderFileList(); }
+const fhMem = new Map();   /* Handles dieser Sitzung (auch falls IndexedDB nicht verfügbar ist) */
+async function fhPut(id, h) {
+    fhMem.set(id, h);
+    try { const db = await _fhDb(); await new Promise((res, rej) => { const tx = db.transaction('h', 'readwrite'); tx.objectStore('h').put(h, id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch (e) {}
+}
+async function fhGet(id) {
+    if (!id) return null;
+    if (fhMem.has(id)) return fhMem.get(id);
+    try { const db = await _fhDb(); return await new Promise(res => { const r = db.transaction('h').objectStore('h').get(id); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch (e) { return null; }
+}
+async function fhEnsure(h) {
+    if (!h) return false;
+    try {
+        if (h.queryPermission && (await h.queryPermission({ mode: 'read' })) === 'granted') return true;
+        if (h.requestPermission) return (await h.requestPermission({ mode: 'read' })) === 'granted';
+    } catch (e) {}
+    return false;
+}
+const _attId = () => 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+/* ── Einordnen von Text (Pfad, Ordner, Link) ── */
+function attClassify(raw) {
+    let v = String(raw || '').trim().replace(/^["'„“]+|["'“”]+$/g, '').trim();
+    if (!v) return null;
+    if (/^file:\/\//i.test(v)) { try { v = decodeURI(v.replace(/^file:\/\/\/?/i, '')); if (/^[a-z]:/i.test(v)) v = v.replace(/\//g, '\\'); } catch (e) {} }
+    if (/^(https?:\/\/|www\.)/i.test(v) || /^mailto:/i.test(v)) {
+        const url = /^www\./i.test(v) ? 'https://' + v : v;
+        let name = url;
+        try { const u = new URL(url); name = u.hostname.replace(/^www\./, '') + (u.pathname.length > 1 ? decodeURIComponent(u.pathname).replace(/\/$/, '') : ''); } catch (e) {}
+        if (attYouTubeId(url)) name = 'YouTube-Video';
+        return { type: 'path', kind: 'link', name, path: url };
+    }
+    const trimmed = v.replace(/[\\/]+$/, '');
+    const last = trimmed.split(/[\\/]/).pop() || trimmed;
+    const isFolder = /[\\/]$/.test(v) || !/\.[a-z0-9]{1,6}$/i.test(last);
+    return { type: 'path', kind: isFolder ? 'folder' : 'file', name: last, path: v };
+}
+function attKind(f) { return f.kind || (/^(https?:|mailto:)/i.test(f.path || '') ? 'link' : 'file'); }
+function attExt(f) { const n = String(f.name || f.path || ''); const m = n.match(/\.([a-z0-9]{1,6})$/i); return m ? m[1].toLowerCase() : ''; }
+function attHasDup(path) { return currentTempFiles.some(x => x.path === path); }
+
+/* ── Vorschaubild erzeugen (Bild, PDF Seite 1, Video-Standbild) ── */
+async function attMakeThumb(file) {
+    const kind = guessFileKind(file.name, file.type);
+    const toJpeg = (src, w, h) => {
+        const sc = Math.min(1, ATT_THUMB_MAX / Math.max(w, h));
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(w * sc)); cv.height = Math.max(1, Math.round(h * sc));
+        const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(src, 0, 0, cv.width, cv.height);
+        return cv.toDataURL('image/jpeg', 0.72);
+    };
+    const url = URL.createObjectURL(file);
+    try {
+        if (kind === 'image') {
+            return await new Promise(res => { const img = new Image(); img.onload = () => { try { res(toJpeg(img, img.naturalWidth || 320, img.naturalHeight || 240)); } catch (e) { res(null); } }; img.onerror = () => res(null); img.src = url; });
+        }
+        if (kind === 'pdf' && window.pdfjsLib) {
+            const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+            const page = await pdf.getPage(1);
+            const vp0 = page.getViewport({ scale: 1 });
+            const vp = page.getViewport({ scale: ATT_THUMB_MAX / Math.max(vp0.width, vp0.height) * 1.5 });
+            const cv = document.createElement('canvas'); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+            const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+            await page.render({ canvasContext: ctx, viewport: vp }).promise;
+            return toJpeg(cv, cv.width, cv.height);
+        }
+        if (kind === 'video') {
+            return await new Promise(res => {
+                const v = document.createElement('video'); v.muted = true; v.preload = 'metadata'; v.src = url;
+                const done = r => { clearTimeout(to); res(r); };
+                const to = setTimeout(() => done(null), 4000);
+                v.onloadeddata = () => { v.currentTime = Math.min(1, (v.duration || 2) / 3); };
+                v.onseeked = () => { try { done(toJpeg(v, v.videoWidth, v.videoHeight)); } catch (e) { done(null); } };
+                v.onerror = () => done(null);
+            });
+        }
+    } catch (e) { console.warn('attMakeThumb', e); }
+    finally { setTimeout(() => URL.revokeObjectURL(url), 1000); }
+    return null;
+}
+
+/* ── Hinzufügen ── */
+function attAddFile(file, handle) {
+    let path = file.name;
+    if (attHasDup(path)) { const base = path.replace(/(\.[^.]*)?$/, ''); const ext = path.slice(base.length); let n = 2; while (attHasDup(`${base} (${n})${ext}`)) n++; path = `${base} (${n})${ext}`; }
+    const entry = { type: 'path', kind: 'file', name: file.name, path, size: file.size, mime: file.type || '' };
+    cacheFileBlob(path, file);
+    if (handle) { entry.hid = _attId(); fhPut(entry.hid, handle); }
+    currentTempFiles.push(entry);
+    attMakeThumb(file).then(th => { if (th) { entry.thumb = th; renderFileList(); } });
+    return entry;
+}
+async function attAddFolder(dirHandle, filesFallback, nameFallback) {
+    const entry = { type: 'path', kind: 'folder', name: dirHandle ? dirHandle.name : nameFallback, path: dirHandle ? dirHandle.name : nameFallback };
+    if (attHasDup(entry.path)) { showToast(_t('att_dup')); return null; }
+    entry.hid = _attId();
+    if (dirHandle) { fhPut(entry.hid, dirHandle); try { let n = 0; for await (const _ of dirHandle.values()) { if (++n > 999) break; } entry.count = n; } catch (e) {} }
+    else { attFolderFiles.set(entry.hid, filesFallback || []); entry.count = (filesFallback || []).length; }
+    currentTempFiles.push(entry);
+    return entry;
+}
+function attAddText(text) {
+    const e = attClassify(text);
+    if (!e) return false;
+    if (attHasDup(e.path)) { showToast(_t('att_dup')); return false; }
+    currentTempFiles.push(e);
+    return true;
+}
+function attDone(n) {
+    renderFileList();
+    if (n) { if (n > 1) showToast(_tf('att_added', { n })); const list = document.getElementById('t_file_list'); const last = list && list.lastElementChild; if (last && typeof PM !== 'undefined' && PM.level && PM.level()) PM.run(last, { opacity: [0, 1], y: [4, 0] }, { duration: 0.2, ease: PM.EASE_OUT }); }
+}
+
+/* Button «Verknüpfen»: Text im Feld → verknüpfen, sonst Menü (Dateien / Ordner) */
+function attLink(ev) {
+    const inp = document.getElementById('t_filepath');
+    const v = inp.value.trim();
+    if (v) {
+        const parts = v.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+        let n = 0; parts.forEach(p => { if (attAddText(p)) n++; });
+        if (n) inp.value = '';
+        attDone(n); attMenu(false);
+        return;
+    }
+    attMenu();
+}
+function attMenu(force) {
+    const m = document.getElementById('t_att_menu'); if (!m) return;
+    const open = force === undefined ? m.hidden : force;
+    m.hidden = !open;
+    document.getElementById('t_att_btn')?.setAttribute('aria-expanded', open);
+    if (open) {
+        const sc = m.closest('.modal-tab-content, .modal-body') || document.body;
+        const br = document.getElementById('t_att_btn').getBoundingClientRect(), cr = sc.getBoundingClientRect();
+        m.classList.toggle('is-up', br.bottom + m.offsetHeight + 12 > Math.min(cr.bottom, window.innerHeight) && br.top - m.offsetHeight - 12 > cr.top);
+        if (typeof PM !== 'undefined' && PM.level && PM.level()) PM.run(m, { opacity: [0, 1], y: [-4, 0], scale: [0.98, 1] }, { duration: 0.16, ease: PM.EASE_OUT });
+        setTimeout(() => document.addEventListener('pointerdown', _attMenuAway, { capture: true }), 0);
+    } else document.removeEventListener('pointerdown', _attMenuAway, { capture: true });
+}
+function _attMenuAway(e) { if (!e.target.closest('#t_att_menu, #t_att_btn')) attMenu(false); }
+
+async function attPickFiles() {
+    attMenu(false);
+    if (window.showOpenFilePicker) {
+        try {
+            const hs = await window.showOpenFilePicker({ multiple: true });
+            let n = 0; for (const h of hs) { attAddFile(await h.getFile(), h); n++; }
+            attDone(n);
+        } catch (e) { if (e && e.name !== 'AbortError') document.getElementById('t_files').click(); }
+        return;
+    }
+    document.getElementById('t_files').click();
+}
+async function attPickFolder() {
+    attMenu(false);
+    if (window.showDirectoryPicker) {
+        try { const h = await window.showDirectoryPicker({ mode: 'read' }); attDone((await attAddFolder(h)) ? 1 : 0); }
+        catch (e) { if (e && e.name !== 'AbortError') document.getElementById('t_folder_in').click(); }
+        return;
+    }
+    document.getElementById('t_folder_in').click();
+}
+function attFromInput(input) {
+    const fs = Array.from(input.files || []); fs.forEach(f => attAddFile(f)); input.value = ''; attDone(fs.length);
+}
+async function attFromFolderInput(input) {
+    const fs = Array.from(input.files || []); input.value = '';
+    if (!fs.length) return;
+    const name = (fs[0].webkitRelativePath || '').split('/')[0] || 'Ordner';
+    attDone((await attAddFolder(null, fs, name)) ? 1 : 0);
+}
+
+/* Einfügen: Dateien aus der Zwischenablage (z. B. Screenshot) direkt verknüpfen */
+function attPaste(e) {
+    const fs = Array.from((e.clipboardData && e.clipboardData.files) || []);
+    if (!fs.length) return;
+    e.preventDefault();
+    fs.forEach(f => { if (!f.name || f.name === 'image.png') { const d = new Date(), p2 = x => String(x).padStart(2, '0'); const ts = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}.${p2(d.getMinutes())}.${p2(d.getSeconds())}`; f = new File([f], `Screenshot ${ts}.png`, { type: f.type }); } attAddFile(f); });
+    attDone(fs.length);
+}
+
+/* Ziehen & Ablegen: Dateien, Ordner (mit Handle, falls möglich) und Links */
+function attInitDrop() {
+    const zone = document.getElementById('t_att_sec');
+    if (!zone || zone._attDrop) return; zone._attDrop = true;
+    let depth = 0;
+    const isFileDrag = e => Array.from(e.dataTransfer?.types || []).some(t => t === 'Files' || t === 'text/uri-list');
+    zone.addEventListener('dragenter', e => { if (!isFileDrag(e)) return; e.preventDefault(); depth++; zone.classList.add('is-drop'); });
+    zone.addEventListener('dragover', e => { if (!isFileDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'link'; });
+    zone.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; zone.classList.remove('is-drop'); } });
+    zone.addEventListener('drop', async e => {
+        if (!isFileDrag(e)) return;
+        e.preventDefault(); depth = 0; zone.classList.remove('is-drop');
+        const dt = e.dataTransfer;
+        const items = Array.from(dt.items || []).filter(it => it.kind === 'file');
+        /* Handles müssen synchron angefordert werden, bevor await kommt */
+        const handleProms = items.map(it => it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch(() => null) : Promise.resolve(null));
+        const filesSync = items.map(it => it.getAsFile());
+        const uri = dt.getData('text/uri-list') || '';
+        let n = 0;
+        if (items.length) {
+            const hs = await Promise.all(handleProms);
+            for (let i = 0; i < items.length; i++) {
+                const h = hs[i];
+                if (h && h.kind === 'directory') { if (await attAddFolder(h)) n++; }
+                else if (h && h.kind === 'file') { attAddFile(await h.getFile(), h); n++; }
+                else if (filesSync[i]) { attAddFile(filesSync[i]); n++; }
+            }
+        } else if (uri) {
+            uri.split(/\r?\n/).filter(l => l && !l.startsWith('#')).forEach(l => { if (attAddText(l)) n++; });
+        }
+        attDone(n);
+    });
+}
+
+function removeFile(index) {
+    const row = document.querySelector(`#t_file_list .att-item[data-i="${index}"]`);
+    const go = () => { currentTempFiles.splice(index, 1); renderFileList(); };
+    if (row && typeof PM !== 'undefined' && PM.level && PM.level() && PM.run) PM.run(row, { opacity: [1, 0], x: [0, 8] }, { duration: 0.14, ease: PM.EASE_IN, onDone: go });
+    else go();
+}
+
+/* ── Darstellung ── */
+const ATT_TYPES = {
+    pdf: ['fa-file-pdf', 'k-pdf'], doc: ['fa-file-word', 'k-doc'], docx: ['fa-file-word', 'k-doc'], odt: ['fa-file-word', 'k-doc'], rtf: ['fa-file-word', 'k-doc'],
+    xls: ['fa-file-excel', 'k-xls'], xlsx: ['fa-file-excel', 'k-xls'], xlsm: ['fa-file-excel', 'k-xls'], csv: ['fa-file-csv', 'k-xls'], ods: ['fa-file-excel', 'k-xls'],
+    ppt: ['fa-file-powerpoint', 'k-ppt'], pptx: ['fa-file-powerpoint', 'k-ppt'], key: ['fa-file-powerpoint', 'k-ppt'],
+    zip: ['fa-file-zipper', 'k-zip'], rar: ['fa-file-zipper', 'k-zip'], '7z': ['fa-file-zipper', 'k-zip'],
+    msg: ['fa-envelope', 'k-mail'], eml: ['fa-envelope', 'k-mail'],
+    dwg: ['fa-compass-drafting', 'k-cad'], dxf: ['fa-compass-drafting', 'k-cad'],
+    ai: ['fa-pen-nib', 'k-img'], psd: ['fa-image', 'k-img'], indd: ['fa-book-open', 'k-ppt']
+};
+function attIcon(f) {
+    const k = attKind(f);
+    if (k === 'folder') return ['fa-folder', 'k-folder'];
+    if (k === 'link') return ['fa-globe', 'k-link'];
+    const ext = attExt(f);
+    if (ATT_TYPES[ext]) return ATT_TYPES[ext];
+    const g = guessFileKind(f.name || f.path, f.mime);
+    return { image: ['fa-file-image', 'k-img'], video: ['fa-file-video', 'k-vid'], audio: ['fa-file-audio', 'k-vid'], text: ['fa-file-lines', 'k-txt'], pdf: ['fa-file-pdf', 'k-pdf'] }[g] || ['fa-file', 'k-txt'];
+}
+function attYouTubeId(url) { const m = String(url).match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/i); return m ? m[1] : null; }
+function attIsImageUrl(url) { return /^https?:\/\/[^?#]+\.(png|jpe?g|gif|webp|avif|svg)([?#].*)?$/i.test(url); }
+function attLinkThumb(f) {
+    const url = f.path; const yt = attYouTubeId(url);
+    if (yt) return { src: `https://i.ytimg.com/vi/${yt}/mqdefault.jpg`, cover: true, play: true };
+    if (attIsImageUrl(url)) return { src: url, cover: true };
+    try { const u = new URL(url); if (/^https?:$/.test(u.protocol)) return { src: `${u.origin}/favicon.ico`, cover: false }; } catch (e) {}
+    return null;
+}
+function attFmtSize(b) { if (!b && b !== 0) return ''; if (b < 1024) return b + ' B'; if (b < 1048576) return (b / 1024).toFixed(0) + ' KB'; return (b / 1048576).toFixed(b < 10485760 ? 1 : 0).replace('.', typeof getDecimalSep === 'function' ? getDecimalSep() : '.') + ' MB'; }
+
+function attThumbHtml(f) {
+    const [ico, cls] = attIcon(f);
+    const k = attKind(f);
+    const ext = k === 'file' ? attExt(f).toUpperCase() : '';
+    const fallback = `<i class="fas ${ico}" aria-hidden="true"></i>${ext ? `<span class="att-ext">${escapeHtml(ext.slice(0, 4))}</span>` : ''}`;
+    if (f.thumb) return { cls: cls + ' has-img', html: `<img src="${f.thumb}" alt="" loading="lazy">` };
+    if (k === 'link') {
+        const lt = attLinkThumb(f);
+        if (lt && lt.cover) return { cls: cls + ' has-img', html: `<img src="${escapeHtml(lt.src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.classList.remove('has-img'); this.outerHTML='<i class=&quot;fas fa-globe&quot;></i>'">${lt.play ? '<span class="att-play"><i class="fas fa-play"></i></span>' : ''}` };
+        if (lt) return { cls, html: `<img class="att-fav" src="${escapeHtml(lt.src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML='<i class=&quot;fas fa-globe&quot;></i>'">` };
+    }
+    if (k === 'file') {
+        const c = getCachedFile(fileCacheKey(f));
+        if (c && guessFileKind(f.name || f.path, c.file.type) === 'image') return { cls: cls + ' has-img', html: `<img src="${c.url}" alt="" onerror="this.parentElement.classList.remove('has-img'); this.outerHTML='<i class=&quot;fas ${ico}&quot;></i>'">` };
+    }
+    return { cls, html: fallback };
+}
+
+function attSubLine(f) {
+    const k = attKind(f);
+    if (k === 'link') { try { return escapeHtml(new URL(f.path).hostname.replace(/^www\./, '')); } catch (e) { return escapeHtml(f.path); } }
+    if (k === 'folder') {
+        const bits = [escapeHtml(_t('att_folder'))];
+        if (f.count != null) bits.push(escapeHtml(_tf('att_items', { n: f.count })));
+        if (/[\\/]/.test(f.path)) bits.push(`<span class="att-path">${escapeHtml(f.path)}</span>`);
+        return bits.join(' · ');
+    }
+    const bits = [];
+    const ext = attExt(f); if (ext) bits.push(ext.toUpperCase());
+    if (f.size != null) bits.push(attFmtSize(f.size));
+    if (/[\\/]/.test(f.path)) bits.push(`<span class="att-path">${escapeHtml(f.path)}</span>`);
+    return bits.join(' · ');
+}
 
 function renderFileList() {
-    const container = document.getElementById('t_file_list'); let html = '';
-    currentTempFiles.forEach((f, i) => { 
-        if(f.type === 'blob' || f.type === 'missing-blob') { 
-            html += `<div class="file-item" style="color:var(--danger); border:1px solid var(--danger); padding:5px 10px; margin-bottom:5px; border-radius:4px; display:flex; justify-content:space-between; align-items:center;"><span style="font-size:12px;"><i class="fas fa-exclamation-triangle"></i> ${f.name} ${_t('file_outdated')}</span><div><button class="secondary icon-btn" onclick="removeFile(${i})"><i class="fas fa-times"></i></button></div></div>`; 
-        } else if(f.type === 'path') { 
-            let safePath = f.path.replace(/'/g, "\\'").replace(/"/g, '&quot;');
-            const available = isFileAvailable(f);
-            const dotColor = available ? 'var(--success)' : 'var(--text-muted)';
-            const dotTitle = available ? t('fv_available') : t('fv_not_loaded_short');
-            html += `<div class="file-item" style="display:flex; justify-content:space-between; align-items:center; background:var(--bg-color); padding:8px 10px; margin-bottom:5px; border-radius:4px; border: 1px solid var(--border-color);">
-                <span style="font-size:13px; display:flex; align-items:center; flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-                    <i class="fas fa-circle" style="font-size:7px; margin-right:8px; color:${dotColor};" title="${dotTitle}"></i>
-                    <i class="fas fa-eye" style="margin-right:10px; color:var(--primary-color);"></i>
-                    <a href="javascript:void(0)" onclick="openFileViewer('${safePath}')" style="color:var(--text-main); text-decoration:none; outline:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${t('fv_open_in_app')}" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">${f.path}</a>
-                </span>
-                <div style="display:flex; gap:5px; margin-left:10px; flex-shrink:0;">
-                    <button class="secondary icon-btn" onclick="copyRawPath('${safePath}')" title="${_t('copy_path')}"><i class="fas fa-copy"></i></button>
-                    <button class="secondary icon-btn" style="color:var(--danger);" onclick="removeFile(${i})" title="${t('delete')}"><i class="fas fa-times"></i></button>
-                </div>
-            </div>`; 
-        } 
+    const container = document.getElementById('t_file_list'); if (!container) return;
+    attInitDrop();
+    const ph = document.getElementById('t_filepath');
+    if (ph) ph.placeholder = _t(window.matchMedia && matchMedia('(max-width:1088px)').matches ? 'att_ph_m' : 'att_ph');
+    let html = '';
+    currentTempFiles.forEach((f, i) => {
+        if (f.type === 'blob' || f.type === 'missing-blob') {
+            html += `<div class="att-item is-broken" data-i="${i}"><span class="att-thumb k-pdf"><i class="fas fa-triangle-exclamation"></i></span>
+                <div class="att-main"><div class="att-name">${escapeHtml(f.name || '')}</div><div class="att-sub">${escapeHtml(_t('file_outdated'))}</div></div>
+                <div class="att-acts"><button class="secondary icon-btn att-del" onclick="removeFile(${i})" title="${escapeHtml(t('delete'))}" aria-label="${escapeHtml(t('delete'))}"><i class="fas fa-times"></i></button></div></div>`;
+            return;
+        }
+        if (f.type !== 'path') return;
+        const k = attKind(f);
+        const th = attThumbHtml(f);
+        const name = f.name || (String(f.path).split(/[\\/]/).filter(Boolean).pop()) || f.path;
+        const live = k === 'link' || isFileAvailable(f) || !!f.hid;
+        const openTitle = k === 'link' && !attYouTubeId(f.path) && !attIsImageUrl(f.path) ? _t('att_open_link') : _t('att_enlarge');
+        html += `<div class="att-item k-${k}${live ? '' : ' is-offline'}" data-i="${i}">
+            <button type="button" class="att-thumb ${th.cls}" onclick="attOpen(${i})" title="${escapeHtml(openTitle)}" aria-label="${escapeHtml(openTitle)}">${th.html}</button>
+            <div class="att-main" onclick="attOpen(${i})" title="${escapeHtml(f.path)}">
+                <div class="att-name">${escapeHtml(name)}</div>
+                <div class="att-sub">${attSubLine(f)}</div>
+            </div>
+            <div class="att-acts">
+                ${k === 'link'
+                    ? `<a class="secondary icon-btn att-act" href="${escapeHtml(f.path)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(_t('att_open_link'))}" aria-label="${escapeHtml(_t('att_open_link'))}"><i class="fas fa-arrow-up-right-from-square"></i></a>`
+                    : ''}
+                <button class="secondary icon-btn att-act" onclick="copyRawPath(currentTempFiles[${i}].path)" title="${escapeHtml(_t(k === 'link' ? 'att_copy_link' : 'copy_path'))}" aria-label="${escapeHtml(_t(k === 'link' ? 'att_copy_link' : 'copy_path'))}"><i class="fas fa-copy"></i></button>
+                <button class="secondary icon-btn att-act att-del" onclick="removeFile(${i})" title="${escapeHtml(t('delete'))}" aria-label="${escapeHtml(t('delete'))}"><i class="fas fa-times"></i></button>
+            </div>
+        </div>`;
     });
     container.innerHTML = html;
+    container.classList.toggle('is-empty', !html);
 }
 
-function copyRawPath(path) { 
-    if (navigator.clipboard && window.issecureContext) { navigator.clipboard.writeText(path).then(() => { showToast(_t('path_copied')); });
-    } else { const tempInput = document.createElement("input"); tempInput.value = path; document.body.appendChild(tempInput); tempInput.select(); document.execCommand("copy"); document.body.removeChild(tempInput); showToast(_t('path_copied')); }
+/* ── Öffnen / Vergrössern ── */
+async function attOpen(i) {
+    const f = currentTempFiles[i]; if (!f) return;
+    const k = attKind(f);
+    const name = f.name || f.path;
+    if (k === 'link') {
+        const yt = attYouTubeId(f.path);
+        if (yt) return attViewer(name, `<iframe src="https://www.youtube-nocookie.com/embed/${yt}?autoplay=1" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen style="width:100%; height:100%; border:0; border-radius:8px; background:#000;"></iframe>`, f);
+        if (attIsImageUrl(f.path)) return attViewer(name, `<img src="${escapeHtml(f.path)}" referrerpolicy="no-referrer" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px;">`, f);
+        window.open(f.path, '_blank', 'noopener');
+        return;
+    }
+    if (k === 'folder') return attOpenFolder(f);
+    const key = fileCacheKey(f);
+    if (!getCachedFile(key) && f.hid) {
+        const h = await fhGet(f.hid);
+        if (h && await fhEnsure(h)) { try { cacheFileBlob(key, await h.getFile()); renderFileList(); } catch (e) {} }
+    }
+    if (getCachedFile(key)) return openFileViewer(key, name);
+    /* Original nicht greifbar: gespeicherte Vorschau gross zeigen */
+    openFileViewer(key, name, f.thumb);
+}
+
+function attViewer(title, html, f) {
+    _fileViewerKey = f ? fileCacheKey(f) : null;
+    const modal = document.getElementById('fileViewerModal'), body = document.getElementById('fileViewerBody');
+    document.getElementById('fileViewerTitle').innerText = title;
+    body.style.display = 'flex'; body.innerHTML = html;
+    modal.classList.add('active');
+}
+
+async function attOpenFolder(f) {
+    let rows = null, dirH = null;
+    if (f.hid) {
+        dirH = await fhGet(f.hid);
+        if (dirH && await fhEnsure(dirH)) {
+            rows = [];
+            try { for await (const [n, h] of dirH.entries()) { rows.push({ name: n, dir: h.kind === 'directory', h }); if (rows.length > 500) break; } } catch (e) { rows = null; }
+        }
+        if (!rows && attFolderFiles.has(f.hid)) {
+            const top = new Map();
+            attFolderFiles.get(f.hid).forEach(file => { const parts = (file.webkitRelativePath || file.name).split('/'); const n = parts[1] || parts[0]; if (!top.has(n)) top.set(n, { name: n, dir: parts.length > 2, file: parts.length > 2 ? null : file }); });
+            rows = [...top.values()];
+        }
+    }
+    const title = f.name || f.path;
+    if (!rows) {
+        return attViewer(title, `<div class="att-fv-empty"><i class="fas fa-folder-open"></i>
+            <p>${escapeHtml(_t('att_folder_na'))}</p><code>${escapeHtml(f.path)}</code>
+            <div class="att-fv-acts"><button class="secondary" onclick="copyRawPath(${JSON.stringify(f.path).replace(/"/g, '&quot;')})"><i class="fas fa-copy"></i> ${escapeHtml(_t('copy_path'))}</button></div></div>`, f);
+    }
+    rows.sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    window._attFolderRows = rows; window._attFolderBase = f.path;
+    if (f.count !== rows.length) { f.count = rows.length; renderFileList(); }
+    const list = rows.length ? rows.map((r, j) => {
+        const [ico, cls] = r.dir ? ['fa-folder', 'k-folder'] : attIcon({ name: r.name, path: r.name });
+        return `<button type="button" class="att-fv-row" ${r.dir ? 'disabled' : `onclick="attOpenFolderFile(${j})"`}><span class="att-thumb sm ${cls}"><i class="fas ${ico}"></i></span><span>${escapeHtml(r.name)}</span></button>`;
+    }).join('') : `<div class="att-fv-empty"><i class="fas fa-folder-open"></i><p>${escapeHtml(_t('att_empty_folder'))}</p></div>`;
+    attViewer(title, `<div class="att-fv-list">${list}</div>`, f);
+    document.getElementById('fileViewerBody').style.display = 'block';
+}
+async function attOpenFolderFile(j) {
+    const r = (window._attFolderRows || [])[j]; if (!r) return;
+    let file = r.file;
+    if (!file && r.h && r.h.getFile) { try { file = await r.h.getFile(); } catch (e) {} }
+    if (!file) return;
+    const key = (window._attFolderBase || '') + '/' + r.name;
+    cacheFileBlob(key, file);
+    openFileViewer(key, r.name);
+}
+
+function copyRawPath(path) {
+    const ok = () => showToast(_t('path_copied'));
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(path).then(ok).catch(() => fallback()); return; }
+    fallback();
+    function fallback() { const ti = document.createElement('textarea'); ti.value = path; ti.style.position = 'fixed'; ti.style.opacity = '0'; document.body.appendChild(ti); ti.select(); try { document.execCommand('copy'); } catch (e) {} document.body.removeChild(ti); ok(); }
 }
