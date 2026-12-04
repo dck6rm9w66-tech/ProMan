@@ -423,8 +423,8 @@ ${aiToday()} Arbeitstage sind Montag bis Freitag.
 - bucket: genau einer aus ${L(appData.buckets || [])}, wenn thematisch passend, sonst leer.
 - status: bei task genau einer aus ${L(statuses)} (Standard: «${statuses[0] || ''}», ausser der Text sagt z. B. «läuft bereits» oder «wartet auf Freigabe»); bei stack «active», «paused» oder «completed» (Standard «active»).
 - priority (nur task): «high» bei dringend/sofort/wichtig oder Frist innerhalb von 3 Arbeitstagen, «low» bei irgendwann/optional, sonst «medium».
-- startDate, dueDate: JJJJ-MM-TT; relative Angaben («bis Freitag», «nächste Woche», «Ende Monat», «in zwei Wochen») vom heutigen Datum aus umrechnen; «nächste Woche» ohne Tag = Freitag der nächsten Woche. startTime, dueTime: HH:MM nur wenn genannt.
-- estimatedHours (nur task): genannter Aufwand in Stunden, sonst 0. budget: genannter Betrag als Zahl (ohne Währung), sonst 0.
+- startDate, dueDate: NUR wenn der Text ein Datum oder eine Frist nennt (JJJJ-MM-TT); relative Angaben («bis Freitag», «nächste Woche», «Ende Monat», «in zwei Wochen») vom heutigen Datum aus umrechnen; «nächste Woche» ohne Tag = Freitag der nächsten Woche. Steht kein Datum im Text, beide LEER lassen – ProMan plant die Termine dann selbst anhand der Auslastung. Nie ein Datum in der Vergangenheit. startTime, dueTime: HH:MM nur wenn genannt.
+- estimatedHours: genannter Aufwand in Stunden; wenn nicht genannt, realistisch schätzen (dann in inferred aufnehmen). budget: genannter Betrag als Zahl (ohne Währung), sonst 0.
 - recurrence: «daily», «weekly», «monthly», «yearly» oder «custom» (z. B. «alle 2 Wochen» = custom, recurrenceEvery 2, recurrenceUnit «weeks»), sonst «none».
 - notes: die wichtigsten Infos und Kontext aus dem Text in 1–4 Sätzen oder Stichpunkten («- »). Nichts erfinden.
 - checklist: bei task Teilschritte, bei stack Meilensteine/Phasen – in sinnvoller Reihenfolge, je max. 8 Wörter mit Verb. Schritte aus dem Text mit fromText=true. Ergänze proaktiv 3–6 sinnvolle weitere Schritte als Vorschlag (fromText=false), wenn der Text nicht schon vollständig ist. date (JJJJ-MM-TT) nur wenn genannt oder klar ableitbar, hours = geschätzter Aufwand (0.25–16).
@@ -444,7 +444,7 @@ async function aiEntRun() {
     if (txt.trim().length < 3) { document.getElementById('aiTxt')?.focus(); return; }
     const force = _aiEntForce;
     aiRun(signal => aiGenerate({ system: aiEntSystem(force), user: 'Text:\n"""\n' + aiClip(txt, aiBudget()) + '\n"""', schema: AI_ENT_SCHEMA, signal }),
-        res => { _aiEnt = aiEntEnrich(aiEntNorm(res || {}, txt, force)); aiEntPreview(); }, _t('ai_tasks_busy'));
+        res => { _aiEnt = aiEntSchedule(aiEntEnrich(aiEntNorm(res || {}, txt, force)), true); aiEntPreview(); }, _t('ai_tasks_busy'));
 }
 function aiEntNorm(x, src, force) {
     const canStack = typeof uiAtLeast !== 'function' || uiAtLeast('medium');
@@ -469,7 +469,7 @@ function aiEntNorm(x, src, force) {
         stackId: st ? st.id : '', assigneeId: us ? us.id : '', stakeholderId: sh ? sh.id : '', bucket: bk ? bk.name : '',
         status: type === 'stack' ? (['active', 'paused', 'completed'].includes(x.status) ? x.status : 'active') : (stObj ? stObj.id : (typeof firstWorkStatus === 'function' ? firstWorkStatus() : '')),
         priority: ['low', 'medium', 'high'].includes(x.priority) ? x.priority : 'medium',
-        startDate: aiDate(x.startDate), startTime: aiTime(x.startTime), dueDate: aiDate(x.dueDate), dueTime: aiTime(x.dueTime),
+        ...aiCheckDates(x, src),
         hours: Math.round(num(x.estimatedHours) * 4) / 4, budget: num(x.budget),
         rec: ['daily', 'weekly', 'monthly', 'yearly', 'custom'].includes(x.recurrence) ? x.recurrence : 'none',
         recNum: Math.max(1, Math.round(num(x.recurrenceEvery) || 1)), recUnit: ['days', 'weeks', 'months'].includes(x.recurrenceUnit) ? x.recurrenceUnit : 'weeks',
@@ -477,7 +477,111 @@ function aiEntNorm(x, src, force) {
         inferred: new Set((Array.isArray(x.inferred) ? x.inferred : []).map(f => String(f).toLowerCase()))
     };
 }
-function aiEntSetType(tp) { if (!_aiEnt) return; if (tp === 'stack' && !['active', 'paused', 'completed'].includes(_aiEnt.status)) _aiEnt.status = 'active'; if (tp === 'task' && ['active', 'paused', 'completed'].includes(_aiEnt.status)) _aiEnt.status = typeof firstWorkStatus === 'function' ? firstWorkStatus() : ''; _aiEnt.type = tp; _aiEnt.items = _aiEnt.items.filter(it => !it.past || it.fromText); aiEntEnrich(_aiEnt); aiEntPreview(); }
+/* ── Termine planen, wenn der Text keine nennt ─────────────
+   Grundlage: Arbeitstage (Zeitplan), Tages-Soll, heute noch verbleibende
+   Arbeitszeit (Soll − gebucht, begrenzt durch die Uhrzeit), Abwesenheiten
+   und die Auslastung durch offene Aufgaben der zuständigen Person
+   (Restaufwand gleichmässig bis zu deren Fälligkeit verteilt). */
+const AI_DATE_CUE = /\d{1,2}\.\s?\d{1,2}\.|\d{1,2}\.\s?(jan|feb|mär|mar|apr|mai|jun|jul|aug|sep|okt|oct|nov|dez|dec)|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}|\b(heute|morgen|übermorgen|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|wochenende|woche|kw\s?\d+|monat|monatsende|quartal|q[1-4]|januar|februar|märz|april|juni|juli|august|september|oktober|november|dezember|frist|deadline|termin|spätestens|asap|sofort|today|tomorrow|monday|tuesday|wednesday|thursday|friday|week|month|demain|lundi|mardi|mercredi|jeudi|vendredi|semaine|mois)\b|\bin \d+ (tagen|wochen|monaten)|\b(bis|ab|ende|anfang|mitte) (mo|di|mi|do|fr|nächst|kommend|jan|feb|mär|apr|mai|jun|jul|aug|sep|okt|nov|dez|des|der|dieser|diesen|nächster)/i;
+function aiCheckDates(x, src) {
+    const cue = AI_DATE_CUE.test(String(src || ''));
+    const today = aiIso(new Date());
+    const ok = d => { d = aiDate(d); return d && d >= today ? d : ''; };
+    const sd = cue ? ok(x.startDate) : '', dd = cue ? ok(x.dueDate) : '';
+    return { startDate: sd, startTime: sd ? aiTime(x.startTime) : '', dueDate: dd && (!sd || dd >= sd) ? dd : '', dueTime: dd ? aiTime(x.dueTime) : '',
+             startExplicit: !!sd, dueExplicit: !!(dd && (!sd || dd >= sd)) };
+}
+function aiAddDays(iso, n) { const d = ttParse(iso); d.setDate(d.getDate() + n); return aiIso(d); }
+/* Kapazität pro Tag für eine Person (heute bis +horizon Tage) */
+function aiCapacity(userId, horizon) {
+    horizon = horizon || 200;
+    const cur = appData.settings.currentUserId || '';
+    userId = userId || cur;
+    const today = aiIso(new Date()), target = typeof ttTargetHours === 'function' ? ttTargetHours() : 8;
+    const mine = o => (o.userId ? o.userId === userId : userId === cur);
+    const absOn = iso => (appData.absences || []).filter(a => a.date === iso && mine(a)).reduce((s, a) => s + (parseFloat(a.hours) || 0), 0);
+    const days = [];
+    for (let i = 0; i < horizon; i++) {
+        const iso = aiAddDays(today, i);
+        const work = typeof ttIsWorkDay === 'function' ? ttIsWorkDay(iso) : isWorkDay(iso);
+        let cap = work ? Math.max(0, target - absOn(iso)) : 0;
+        if (i === 0 && cap > 0) {
+            const now = new Date(), nowMins = now.getHours() * 60 + now.getMinutes();
+            const clockLeft = typeof wtWorkedMinutesUntil === 'function' ? Math.max(0, target - wtWorkedMinutesUntil(nowMins) / 60) : cap;
+            const booked = (appData.timeLogs || []).filter(l => l.date === iso && mine(l)).reduce((s, l) => s + (parseFloat(l.hours) || 0), 0);
+            cap = Math.max(0, Math.min(cap - booked, clockLeft));
+        }
+        days.push({ iso, cap, load: 0, work });
+    }
+    const idx = new Map(days.map((d, i) => [d.iso, i]));
+    /* Auslastung durch offene Aufgaben dieser Person */
+    (appData.tasks || []).forEach(t => {
+        if (isTaskDone(t) || t.isPaused || (t.assigneeId || cur) !== userId) return;
+        const due = aiTaskDue(t); if (!due) return;
+        const spent = (appData.timeLogs || []).filter(l => l.taskId === t.id).reduce((s, l) => s + (parseFloat(l.hours) || 0), 0) || parseFloat(t.spentTime) || 0;
+        let est = parseFloat(t.estimatedTime) || 0;
+        if (!est) est = (t.checklist || []).filter(c => !c.done).reduce((s, c) => s + (parseInt(c.duration, 10) || 0) / 60, 0) + spent;
+        const rem = Math.max(0, est - spent); if (!rem) return;
+        let from = t.startDate ? String(t.startDate).slice(0, 10) : today; if (from < today) from = today;
+        let win = days.filter(d => d.cap > 0 && d.iso >= from && d.iso <= due);
+        if (!win.length) win = days.filter(d => d.cap > 0).slice(0, 3);   /* überfällig → zuerst erledigen */
+        if (!win.length) return;
+        win.forEach(d => { d.load += rem / win.length; });
+    });
+    days.forEach(d => { d.free = Math.max(0, d.cap - d.load); });
+    return { days, idx, target };
+}
+/* Plant Start/Fälligkeit für _aiEnt (nur nicht genannte Felder) */
+function aiEntSchedule(e, first) {
+    if (!e) return e;
+    if (first) { e.startAuto = !e.startExplicit; e.dueAuto = !e.dueExplicit; }
+    if (!e.startAuto && !e.dueAuto) { e.plan = null; return e; }
+    const isTask = e.type === 'task';
+    const itemsH = e.items.filter(c => c.on).reduce((s, c) => s + (c.hours || 0), 0);
+    let effort = isTask ? (e.hours || itemsH || 2) : (itemsH || e.hours || 16);
+    const share = isTask ? 1 : 0.5;                       /* Stacks laufen neben dem Tagesgeschäft */
+    const C = aiCapacity(e.assigneeId);
+    const D = C.days.map(d => Object.assign({}, d, { avail: d.free * share }));
+    const today = aiIso(new Date());
+    const firstFree = from => D.find(d => d.iso >= from && d.avail >= Math.min(0.5, effort));
+    const accumulate = (fromIdx) => { let sum = 0; for (let i = fromIdx; i < D.length; i++) { sum += D[i].avail; if (sum + 1e-6 >= effort) return { iso: D[i].iso, sum }; } return null; };
+    let start = e.startAuto ? '' : e.startDate, due = e.dueAuto ? '' : e.dueDate, tight = false, freeSum = 0;
+    if (!e.startAuto && e.dueAuto) {
+        const i = D.findIndex(d => d.iso >= start); const r = i >= 0 ? accumulate(i) : null;
+        due = r ? r.iso : aiAddDays(start, Math.ceil(effort / (C.target * share || 4)) + 1); freeSum = r ? r.sum : 0;
+    } else if (e.startAuto && !e.dueAuto) {
+        /* rückwärts ab Fälligkeit: spätester Start mit genug freier Zeit, nicht vor heute */
+        let sum = 0, st = '';
+        for (let i = D.length - 1; i >= 0; i--) { if (D[i].iso > due) continue; sum += D[i].avail; if (D[i].avail > 0) st = D[i].iso; if (sum + 1e-6 >= effort) break; }
+        freeSum = sum; tight = sum + 1e-6 < effort;
+        start = (tight ? (firstFree(today) || {}).iso : st) || today;
+        if (start > due) start = due;
+    } else {
+        const f = firstFree(today); start = f ? f.iso : today;
+        const r = accumulate(D.findIndex(d => d.iso === start));
+        due = r ? r.iso : aiAddDays(start, Math.ceil(effort / (C.target * share || 4)) + 1); freeSum = r ? r.sum : 0;
+        if (!isTask) { const minDue = aiAddDays(start, 7); if (due < minDue) due = minDue; }   /* Stack: mind. gut eine Woche */
+        const lastFix = e.items.filter(it => it.date && !it.dateAuto).map(it => it.date).sort().pop(); if (lastFix && due < lastFix) due = lastFix;   /* genannte Termine einschliessen */
+    }
+    /* Fälligkeit nie auf arbeitsfreie Tage legen */
+    const work = iso => (typeof ttIsWorkDay === 'function' ? ttIsWorkDay(iso) : isWorkDay(iso));
+    if (e.dueAuto) { let g = 0; while (due && !work(due) && g++ < 7) due = aiAddDays(due, 1); }
+    if (e.startAuto) { let g = 0; while (start && !work(start) && g++ < 7) start = aiAddDays(start, 1); }
+    if (e.startAuto) { e.startDate = start; e.startTime = ''; e.inferred.add('startdate'); }
+    if (e.dueAuto) { e.dueDate = due; e.dueTime = ''; e.inferred.add('duedate'); }
+    /* Stack: Meilensteine ohne Datum entlang der Planung verteilen */
+    if (!isTask && e.items.length) {
+        let acc = 0; const i0 = Math.max(0, D.findIndex(d => d.iso >= e.startDate));
+        e.items.forEach(it => { if (it.date) return; acc += (it.hours || effort / e.items.length); let sum = 0;
+            for (let i = i0; i < D.length; i++) { sum += D[i].avail; if (sum + 1e-6 >= acc) { it.date = D[i].iso <= e.dueDate ? D[i].iso : e.dueDate; it.dateAuto = true; break; } } });
+    }
+    const busy = D.filter(d => d.iso >= e.startDate && d.iso <= e.dueDate && d.cap > 0);
+    const load = busy.length ? busy.reduce((s, d) => s + d.load, 0) / busy.reduce((s, d) => s + d.cap, 0) : 0;
+    e.plan = { effort: Math.round(effort * 4) / 4, todayFree: Math.round((D[0] ? D[0].avail : 0) * 4) / 4, load: Math.round(Math.min(1.5, load) * 100), tight, who: aiUserName(e.assigneeId || appData.settings.currentUserId), share };
+    return e;
+}
+function aiEntReplan() { if (!_aiEnt) return; _aiEnt.startAuto = _aiEnt.startAuto || !_aiEnt.startExplicit; _aiEnt.dueAuto = _aiEnt.dueAuto || !_aiEnt.dueExplicit; _aiEnt.items.forEach(it => { if (it.dateAuto) { it.date = ''; it.dateAuto = false; } }); aiEntSchedule(_aiEnt); aiEntPreview(); }
+function aiEntSetType(tp) { if (!_aiEnt) return; if (tp === 'stack' && !['active', 'paused', 'completed'].includes(_aiEnt.status)) _aiEnt.status = 'active'; if (tp === 'task' && ['active', 'paused', 'completed'].includes(_aiEnt.status)) _aiEnt.status = typeof firstWorkStatus === 'function' ? firstWorkStatus() : ''; _aiEnt.type = tp; _aiEnt.items = _aiEnt.items.filter(it => !it.past || it.fromText); aiEntEnrich(_aiEnt); _aiEnt.items.forEach(it => { if (it.dateAuto) { it.date = ''; it.dateAuto = false; } }); aiEntSchedule(_aiEnt); aiEntPreview(); }
 function aiEntPreview() {
     const e = _aiEnt; if (!e) return;
     const isTask = e.type === 'task';
@@ -492,26 +596,29 @@ function aiEntPreview() {
     const statusSel = isTask
         ? `<select onchange="_aiEnt.status=this.value">${(appData.statuses || []).map(s => `<option value="${s.id}" ${s.id === e.status ? 'selected' : ''}>${escapeHtml(statusTitle(s))}</option>`).join('')}</select>`
         : `<select onchange="_aiEnt.status=this.value">${[['active', t('stack_status_active')], ['paused', _t('status_paused')], ['completed', t('stack_status_completed')]].map(([v, l]) => `<option value="${v}" ${v === e.status ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`;
-    const dt = (k, tk) => `<div class="ai-dt"><input type="date" value="${e[k]}" onchange="_aiEnt.${k}=this.value"><input type="time" value="${e[tk]}" onchange="_aiEnt.${tk}=this.value"></div>`;
+    const dt = (k, tk) => { const f = k === 'startDate' ? 'start' : 'due'; return `<div class="ai-dt"><input type="date" value="${e[k]}" onchange="_aiEnt.${k}=this.value; _aiEnt.${f}Auto=false; _aiEnt.${f}Explicit=!!this.value; _aiEnt.inferred.delete('${k.toLowerCase()}'); aiEntSchedule(_aiEnt); aiEntPreview()"><input type="time" value="${e[tk]}" onchange="_aiEnt.${tk}=this.value"></div>`; };
     const recOpts = [['none', '-'], ['daily', t('daily')], ['weekly', t('weekly')], ['monthly', t('monthly')], ['yearly', t('yearly')], ['custom', t('custom')]];
     const rec = `<div class="ai-dt"><select onchange="_aiEnt.rec=this.value; aiEntPreview()">${recOpts.map(([v, l]) => `<option value="${v}" ${v === e.rec ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>${e.rec === 'custom' ? `<input type="number" min="1" value="${e.recNum}" onchange="_aiEnt.recNum=Math.max(1, +this.value||1)" style="max-width:70px"><select onchange="_aiEnt.recUnit=this.value">${[['days', t('days')], ['weeks', t('weeks')], ['months', t('months')]].map(([v, l]) => `<option value="${v}" ${v === e.recUnit ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>` : ''}</div>`;
     const cur = typeof getGlobalCurrency === 'function' ? getGlobalCurrency() : '';
     let grid = '';
     if (isTask && med) grid += row('t_stack', sel('stackId', (appData.projectStacks || []).map(s => [s.id, s.name]), '— ' + t('no_project') + ' —'), 'stack');
-    if (med) grid += row('t_assignee', sel('assigneeId', users, t('nobody')), 'assignee');
+    if (med) grid += row('t_assignee', `<select onchange="_aiEnt.assigneeId=this.value; if (_aiEnt.plan) { aiEntSchedule(_aiEnt); aiEntPreview(); }">${opt(users, e.assigneeId, t('nobody'))}</select>`, 'assignee');
     grid += row('t_status', statusSel, 'status');
     if (isTask && med) grid += row('t_prio', `<select onchange="_aiEnt.priority=this.value">${[['low', t('prio_low')], ['medium', t('prio_med')], ['high', t('prio_high')]].map(([v, l]) => `<option value="${v}" ${v === e.priority ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`, 'priority');
     grid += row('t_sh', sel('stakeholderId', shs, t('no_stakeholder')), 'stakeholder');
     grid += row('t_bucket', sel('bucket', bks, t('no_bucket')), 'bucket');
     grid += row('t_start', dt('startDate', 'startTime'), 'startdate');
     grid += row('t_due', dt('dueDate', 'dueTime'), 'duedate');
-    if (isTask && med) grid += row('t_est', `<input type="number" min="0" step="0.25" value="${e.hours || ''}" onchange="_aiEnt.hours=parseFloat(this.value)||0">`, 'estimatedhours');
+    if (e.plan) grid += `<div class="ai-plan is-wide ${e.plan.tight ? 'is-tight' : ''}"><i class="fas ${e.plan.tight ? 'fa-triangle-exclamation' : 'fa-calendar-check'}"></i>
+        <span>${escapeHtml(_tf(e.plan.tight ? 'ai_plan_tight' : (e.type === 'stack' ? 'ai_plan_stack' : 'ai_plan_task'), { who: e.plan.who || '—', h: aiFmtH(e.plan.effort), f: aiFmtH(e.plan.todayFree), l: e.plan.load }))}</span>
+        <button type="button" class="ai-link-btn" onclick="aiEntReplan()"><i class="fas fa-rotate"></i> ${escapeHtml(_t('ai_plan_again'))}</button></div>`;
+    if (isTask && med) grid += row('t_est', `<input type="number" min="0" step="0.25" value="${e.hours || ''}" onchange="_aiEnt.hours=parseFloat(this.value)||0; _aiEnt.inferred.delete('estimatedhours'); if (_aiEnt.plan) { aiEntSchedule(_aiEnt); aiEntPreview(); }">`, 'estimatedhours');
     if (pro) grid += row('t_target_budget', `<div class="pm-unit-field"><input type="number" min="0" step="0.01" value="${e.budget || ''}" onchange="_aiEnt.budget=parseFloat(this.value)||0"><span class="pm-unit">${escapeHtml(cur)}</span></div>`, 'budget');
     if (isTask && med) grid += row('t_rec', rec, 'recurrence', 'is-wide');
     const items = e.items.map((c, i) => `<label class="ai-cl-row ${c.fromText ? '' : 'is-sug'}">
         <input type="checkbox" class="ai-check" ${c.on ? 'checked' : ''} onchange="_aiEnt.items[${i}].on=this.checked">
         <input type="text" class="ai-cl-title" value="${escapeHtml(c.title)}" oninput="_aiEnt.items[${i}].title=this.value">
-        ${c.date ? `<span class="ai-chip is-due"><i class="fas fa-calendar"></i>${escapeHtml(aiFmt(c.date))}</span>` : ''}${c.hours ? `<span class="ai-chip"><i class="fas fa-clock"></i>${c.hours} h</span>` : ''}
+        ${c.date ? `<span class="ai-chip is-due ${c.dateAuto ? 'is-auto' : ''}" ${c.dateAuto ? `title="${escapeHtml(_t('ai_plan_ms'))}"` : ''}><i class="fas ${c.dateAuto ? 'fa-calendar-check' : 'fa-calendar'}"></i>${escapeHtml(aiFmt(c.date))}</span>` : ''}${c.hours ? `<span class="ai-chip"><i class="fas fa-clock"></i>${c.hours} h</span>` : ''}
         ${c.k ? `<span class="ai-chip is-past" title="${escapeHtml(_t('ai_from_past_t'))}"><i class="fas fa-clock-rotate-left"></i>${escapeHtml(_tf('ai_n_times', { n: c.k.count }))}</span>` : (c.fromText ? '' : `<span class="ai-chip is-sug" title="${escapeHtml(_t('ai_suggested'))}"><i class="fas fa-wand-magic-sparkles"></i>${escapeHtml(_t('ai_sug_short'))}</span>`)}</label>`).join('');
     const links = e.links.map((l, i) => { const th = attThumbHtml(l.entry); return `<label class="ai-cl-row ai-link-row"><input type="checkbox" class="ai-check" ${l.on ? 'checked' : ''} onchange="_aiEnt.links[${i}].on=this.checked">
         <span class="att-thumb sm ${th.cls.replace('has-img', '')}">${l.entry.kind === 'link' ? '<i class="fas fa-globe"></i>' : th.html.includes('<img') ? '<i class="fas fa-file"></i>' : th.html}</span>

@@ -1,6 +1,11 @@
 // ProMan · Übersetzungen (de / en / fr) und Übersetzungs-Helfer
 const i18n = {
     de: {
+        ai_plan_task: "Termine nach Auslastung geplant ({who}): {h} h Aufwand · heute noch {f} h frei · im Zeitraum zu {l} % mit anderen Aufgaben belegt.",
+        ai_plan_stack: "Termine nach Auslastung geplant ({who}): {h} h Aufwand, etwa die Hälfte der freien Zeit eingeplant · Meilensteine entlang der Laufzeit verteilt.",
+        ai_plan_tight: "Knapp: Bis zur Fälligkeit reicht die freie Zeit von {who} nicht für {h} h Aufwand – Start so früh wie möglich gesetzt.",
+        ai_plan_again: "Neu planen",
+        ai_plan_ms: "Datum aus der Planung",
         ai_addr: "Ansprache",
         ai_addr_d: "Gilt für Berichte, E-Mails, überarbeitete Texte und Antworten. Bleibt gespeichert.",
         ai_addr_du: "Du",
@@ -730,6 +735,11 @@ const i18n = {
         wf_act_send_email: "Sende E-Mail mit Infos…"
     },
     en: {
+        ai_plan_task: "Dates planned from workload ({who}): {h} h effort · {f} h free today · {l}% already booked with other tasks in this period.",
+        ai_plan_stack: "Dates planned from workload ({who}): {h} h effort using about half of the free time · milestones spread across the runtime.",
+        ai_plan_tight: "Tight: until the due date {who} doesn’t have enough free time for {h} h of effort – start set as early as possible.",
+        ai_plan_again: "Re-plan",
+        ai_plan_ms: "Date from planning",
         ai_addr: "Form of address",
         ai_addr_d: "Applies to reports, emails, rewritten texts and answers. Stays saved.",
         ai_addr_du: "Informal",
@@ -1461,6 +1471,11 @@ const i18n = {
         wf_act_set_stat: "Set Status to…", wf_act_set_prio: "Set Priority to…", wf_act_set_ass: "Assign User…", wf_act_set_buck: "Move to Bucket…", wf_act_set_sh: "Assign Stakeholder…", wf_act_add_note: "Add Note…", wf_act_notif_bell: "Create Notification (Bell)…", wf_act_notif_toast: "Create Notification (Toast)…", wf_act_notif_modal: "Create Notification (Modal)…", wf_act_notif_push: "Create Notification (Push)…", wf_act_set_due_rel: "Shift Due Date by X Days", wf_act_set_start_tdy: "Set Start Date to Today", wf_act_clear_due: "Remove Due Date", wf_act_add_est: "Increase Estimated Time by X h", wf_act_set_est: "Set Estimated Time to X h", wf_hours: "Hours", wf_days_from_now: "Days from today", wf_no_val_needed: "(No value needed)", wf_act_send_email: "Send Email with info…"
     },
     fr: {
+        ai_plan_task: "Dates planifiées selon la charge ({who}) : {h} h d’effort · {f} h libres aujourd’hui · {l} % déjà occupés par d’autres tâches.",
+        ai_plan_stack: "Dates planifiées selon la charge ({who}) : {h} h d’effort sur environ la moitié du temps libre · jalons répartis sur la durée.",
+        ai_plan_tight: "Serré : jusqu’à l’échéance, {who} n’a pas assez de temps libre pour {h} h – début fixé au plus tôt.",
+        ai_plan_again: "Replanifier",
+        ai_plan_ms: "Date issue de la planification",
         ai_addr: "Forme d’adresse",
         ai_addr_d: "S’applique aux rapports, e-mails, textes retravaillés et réponses. Reste enregistré.",
         ai_addr_du: "Tu",

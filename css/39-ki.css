@@ -225,6 +225,14 @@ body:not(.pm-ai-on) .ai-only, body:not(.pm-ai-on) .ai-only:not(#_):not(#_){ disp
 .ai-dt{ display:flex; gap:6px; min-width:0; }
 .ai-dt > input[type="time"]{ flex:0 0 96px; }
 .ai-dt > select{ flex:1 1 auto; }
+.ai-plan{ grid-column:1 / -1; display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:9px; background:var(--surface-color); font-size:12px; line-height:1.45; color:var(--text-main); }
+.ai-plan > i{ color:var(--ai); flex:none; }
+.ai-plan > span{ flex:1; min-width:0; }
+.ai-plan.is-tight{ background:color-mix(in srgb, var(--warning) 14%, var(--surface-color)); }
+.ai-plan.is-tight > i{ color:color-mix(in srgb, var(--warning) 80%, #000); }
+.ai-link-btn:not(#_){ flex:none; height:28px !important; min-height:0 !important; padding:0 10px !important; margin:0 !important; border:none !important; border-radius:7px !important; background:transparent !important; box-shadow:none !important; color:var(--ai-ink) !important; font-size:12px !important; font-weight:600; white-space:nowrap; display:inline-flex !important; align-items:center; gap:5px; }
+.ai-link-btn:not(#_):hover{ background:var(--ai-soft) !important; }
+.ai-chip.is-auto{ background:var(--ai-soft); color:var(--ai-ink); }
 .ai-ent-sec{ display:flex; flex-direction:column; gap:6px; }
 #aiModal .ai-ent-notes:not(#_){ min-height:72px !important; height:auto !important; resize:vertical; font-size:13.5px !important; line-height:1.5; padding:10px 12px !important; margin:0 !important; }
 .ai-cl-row.is-sug .ai-cl-title:not(#_){ font-style:normal; color:var(--text-main); }
