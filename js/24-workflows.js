@@ -264,6 +264,7 @@ function openWfEditor(id = null) {
     window.wfEditorActive = true;
     const tr = document.getElementById('wf_test_result'); if (tr) { tr.style.display = 'none'; tr.innerHTML = ''; }
     document.getElementById('wfEditorModal').classList.add('active');
+    const _ttl = document.getElementById('wfEditorTitle'); if (_ttl) _ttl.textContent = _t(id ? 'wf_edit_title' : 'wf_new');
     if(id) {
         const _found = wfAll().find(x => x.id === id);
         if(!_found) { showToast(_t('wf_not_found'), 'error'); closeWfEditor(); return; }
@@ -414,7 +415,7 @@ function renderWfConditionValueInput(rowEl) {
         container.innerHTML = html; rowEl.dataset.val = sel; return;
     }
     if(fieldType === 'number') {
-        html = `<input type="number" class="wf-cond-val" value="${preselect}" placeholder="..." step="0.25">`;
+        html = `<input type="number" class="wf-cond-val" value="${preselect}" placeholder="${_t('ph_value')}" step="0.25">`;
         container.innerHTML = html; return;
     }
     if(field === 'priority') {
@@ -432,7 +433,7 @@ function renderWfConditionValueInput(rowEl) {
     } else if(field === 'recurrence') {
         html = `<select class="wf-cond-val"><option value="none" ${preselect==='none'?'selected':''}>-</option><option value="daily" ${preselect==='daily'?'selected':''}>${_t('daily')}</option><option value="weekly" ${preselect==='weekly'?'selected':''}>${_t('weekly')}</option><option value="monthly" ${preselect==='monthly'?'selected':''}>${_t('monthly')}</option><option value="yearly" ${preselect==='yearly'?'selected':''}>${_t('yearly')}</option></select>`;
     } else {
-        html = `<input type="text" class="wf-cond-val" value="${preselect}" placeholder="...">`;
+        html = `<input type="text" class="wf-cond-val" value="${preselect}" placeholder="${_t('ph_value')}">`;
     }
     container.innerHTML = html;
 }
@@ -516,7 +517,7 @@ function renderWfActionValueInput(actionSelectEl, preselect = '') {
             <input type="hidden" class="wf-act-val" value="${preselect}">
         </div>`;
     }
-    else { html = `<input type="text" class="wf-act-val" placeholder="..." value="${preselect}">`; }
+    else { html = `<input type="text" class="wf-act-val" placeholder="${_t('ph_value')}" value="${preselect}">`; }
     container.innerHTML = html;
 }
 

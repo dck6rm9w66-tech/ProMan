@@ -213,7 +213,7 @@ function renderSchedClModal(keepFocus) {
             </form>
             ${plan.length ? `<div class="scm-plan"><div class="scm-sec">${_t('scm_preview')}</div>${plan.map(x => `<div class="scm-plan-row"><span class="scm-plan-time">${formatTimeFromMinutes(x.a)}–${formatTimeFromMinutes(x.b)}</span><span>${escapeHtml(x.t)}</span>${x.isNew ? `<em>${_t('scm_new_badge')}</em>` : ''}</div>`).join('')}</div>` : ''}
         </div>
-        <div class="modal-footer" style="justify-content:space-between;">
+        <div class="modal-footer">
             <button class="secondary" onclick="closeSchedClModal()">${_t('cancel')}</button>
             <button onclick="schedClApply()" ${plan.length ? '' : 'disabled'}><i class="fas fa-calendar-check"></i> ${plan.length ? _tf('scm_apply', { n: plan.length }) : _t('scm_apply0')}</button>
         </div>

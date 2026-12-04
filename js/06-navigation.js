@@ -117,7 +117,7 @@ function updateShortcutUI() {
     const sc = appData.settings.shortcuts || { newTask: 'n', newStack: 'p', search: 'k' };
     const searchHint = `Strg+${sc.search.toUpperCase()}`;
     const searchInput = document.getElementById('globalSearchInput');
-    if(searchInput) searchInput.placeholder = t('search') + ` (${searchHint})`;
+    if(searchInput) searchInput.placeholder = (window.matchMedia && matchMedia('(max-width:1088px)').matches) ? String(t('search')).replace(/[.…\s]+$/, '') + '…' : String(t('search')).replace(/[.…\s]+$/, '') + `…  (${searchHint})`;
 }
 
 // --- SIDEBAR RENDERING ---

@@ -8,7 +8,7 @@
    gespeichert wird mit „Speichern" über readChecklistFromModal).
 
    Aufbau einer Zeile (.checklist-item.clr):
-     [Griff] (●) Titel ……………… [Datum] [Uhrzeit] [Std] (Avatar) | ⏱ 🔗 🗑
+     [Strich] (●) Titel ……………… [Datum] [Uhrzeit] [Std] (Avatar) | ⏱ 🔗 🗑
    • Datum, Uhrzeit und Stunden sind direkt in der Zeile editierbar,
      im Ruhezustand aber als ruhige Chips dargestellt.
    • Aktionen erscheinen am Desktop beim Überfahren/Fokus.
@@ -68,7 +68,7 @@ function clRowInner(item, ctx) {
     <div class="cl-swipe-container clr-box">
         <div class="clr-swipe-bg" aria-hidden="true"><span class="clr-sw-done"><i class="fas fa-check"></i> ${_t('cl_done_title')}</span><span class="clr-sw-del">${_t('delete')} <i class="fas fa-trash"></i></span></div>
         <div class="clr-fg">
-            <i class="fas fa-grip-vertical cl-drag" aria-hidden="true"></i>
+            <span class="clr-handle" aria-hidden="true" title="${_t('cl_drag')}"></span>
             <label class="clr-check" title="${_t('cl_done_title')}"><input type="checkbox" class="cl-done" ${item.done ? 'checked' : ''} aria-label="${_t('cl_done_title')}"><span class="clr-tick" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M2.2 6.4l2.5 2.5L9.8 3.6"/></svg></span></label>
             <div class="clr-title-wrap">${locked}<input type="text" class="cl-title" value="${escapeHtml(item.title || '')}" placeholder="${_t('unnamed')}" aria-label="${_t('t_name')}"><span class="clr-strike" aria-hidden="true"></span></div>
             <div class="clr-meta">

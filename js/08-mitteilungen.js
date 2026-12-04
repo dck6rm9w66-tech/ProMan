@@ -148,7 +148,7 @@ function renderNotificationDropdown() {
     {
         notifs.forEach(n => {
             let color = n.type === 'danger' ? 'var(--danger)' : (n.type === 'warning' ? 'var(--warning)' : 'var(--primary-color)');
-            let dismissBtn = `<button class="secondary icon-btn" style="color:var(--text-muted); padding:2px 6px; font-size:12px; margin-left:auto;" onclick="dismissNotification(event, '${n.notifId}')" title="${_t('n_hide')}"><i class="fas fa-times"></i></button>`;
+            let dismissBtn = `<button class="secondary icon-btn pm-ib-sm" style="margin-left:auto;" onclick="dismissNotification(event, '${n.notifId}')" title="${_t('n_hide')}"><i class="fas fa-times"></i></button>`;
 
             if(n.type === 'mail') {
                 mailHtml += `<div class="notif-item notif-mail" onclick="mailOutboxOpen(event, '${n.id}')" title="${_t('mail_q_open')}" style="align-items:center;">

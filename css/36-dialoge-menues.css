@@ -1,0 +1,191 @@
+/* ═══════════════════════════════════════════════════════════
+   ProMan · Dialoge & Menüs – ein verbindliches System
+   (Ergebnis des Dialog-/Menü-Audits). Steht am Ende der Kaskade.
+   ═══════════════════════════════════════════════════════════ */
+
+/* ── 1 · Breiten: klein 480 · mittel 640 · gross 880 · sehr gross 1000 ── */
+@media (min-width:1089px){
+  :is(#dependencyModal, #addTaskToStackModal, #pdfExportModal, #ratingModal, #mergeModal, #markerModal,
+      #editTimeModal, #absenceModal, #schedClModal, #topMoreMenu) > .modal-content{
+    width:min(480px, calc(100vw - 48px)) !important; max-width:none !important;
+  }
+  :is(#searchModal, #wfEditorModal, #riskModal) > .modal-content{
+    width:min(640px, calc(100vw - 48px)) !important; max-width:none !important;
+  }
+  :is(#taskModal, #stackModal, #settingsModal) > .modal-content{
+    width:min(880px, calc(100vw - 48px)) !important; max-width:none !important;
+  }
+  :is(#hwModal, #fileViewerModal) > .modal-content{
+    width:min(1000px, calc(100vw - 48px)) !important; max-width:none !important;
+  }
+}
+
+/* ── 2 · Kopf: ein Titelstil, keine Icons ── */
+.modal-content > .modal-header :is(h2, h3){
+  font-size:18px !important; font-weight:700 !important; line-height:1.3; margin:0 !important;
+  letter-spacing:-.005em; font-family:var(--ff-ui) !important;
+}
+.modal-content > .modal-header{ min-height:74px; box-sizing:border-box; }
+
+/* ── 3 · Innenabstände: 20 px ── */
+:is(#ratingModal, #riskModal, #pdfExportModal, #schedClModal) .modal-content > .modal-body-simple{ padding:20px !important; }
+#riskModal .rk-tabs{ margin-top:0; }
+
+/* ── 4 · Fusszeile: Löschen links · Abbrechen + Hauptaktion rechts ── */
+.modal-content > .modal-footer{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.modal-content > .modal-footer:not(:has(.pm-btn-delete)):not(:has(> div)):not(:has(> span)){ justify-content:flex-end; }
+#wfEditorModal .modal-footer #wf_test_result{ display:none !important; }
+#wfEditorModal .wf-editor-modal{ display:flex; flex-direction:column; max-height:90vh; }
+#wfEditorModal #wf_editor{ flex:1 1 auto; min-height:0; overflow-y:auto; }
+
+/* ── 5 · Deaktivierte Knöpfe: einheitlich zurückgenommen ── */
+.modal-content button:disabled, .dropdown-content button:disabled{ opacity:.4 !important; cursor:not-allowed !important; filter:none; }
+
+/* ── 6 · Abschnittstitel: 15 px fett, optional mit Icon ── */
+.pm-sec,
+.modal-content :is(.modal-body, .modal-body-simple, .modal-tab-content, .settings-body) :is(h3, h4):not(.wk-c-title):not(.hw-prev-title){
+  display:flex !important; align-items:center; gap:8px;
+  font-family:var(--ff-ui) !important; font-size:15px !important; font-weight:700 !important; line-height:1.3;
+  letter-spacing:0 !important; text-transform:none !important; color:var(--text-main) !important;
+  margin:0 0 10px !important;
+}
+.pm-sec > i:first-child,
+.modal-content :is(.modal-body, .modal-body-simple, .modal-tab-content) :is(h3, h4) > i:first-child{ font-size:13px; color:var(--primary-color); width:16px; text-align:center; }
+.hw-cfg h4{ margin:0 0 10px !important; }
+/* Abschnittstitel mit Aktion rechts (z. B. „Bearbeiten") */
+div:has(> .pm-sec) > .pm-sec{ margin:0 !important; }
+
+/* ── 7 · Feldbeschriftungen: 11 px, Grossbuchstaben, ohne Doppelpunkt ── */
+.modal-content .form-label, .dropdown-content .form-label, .rt-cmt-lbl, .scm-start > span{
+  display:block; font-family:var(--ff-ui) !important; font-size:11px !important; font-weight:700 !important;
+  text-transform:uppercase !important; letter-spacing:.5px !important; color:var(--text-main) !important;
+  margin:0 0 6px !important;
+}
+.rt-cmt-lbl span{ font-weight:700 !important; color:var(--text-muted) !important; text-transform:uppercase; }
+.modal-content .rt-cmt-lbl{ margin-top:16px !important; }
+.modal-content button.rate-more.rate-more:not(#_){ display:flex !important; width:max-content; margin:12px auto 0 !important; }
+.scm-start{ display:block !important; }
+.scm-start input{ width:100% !important; }
+/* „ODER" im Verbinden-Dialog: Trenner statt Überschrift */
+#mergeModal [data-i18n="merge_or"]{
+  display:flex !important; align-items:center; gap:10px; margin:14px 0 !important;
+  font-size:11px !important; font-weight:700 !important; letter-spacing:.5px; color:var(--text-muted) !important; text-transform:uppercase;
+}
+#mergeModal [data-i18n="merge_or"]::before, #mergeModal [data-i18n="merge_or"]::after{ content:""; flex:1; height:1px; background:var(--border-color); }
+
+/* ── 8 · Tabellenköpfe: gleiche Schrift wie Feldbeschriftungen ── */
+.modal-content .data-table th{
+  font-family:var(--ff-ui) !important; font-size:11px !important; font-weight:700 !important;
+  letter-spacing:.5px !important; text-transform:uppercase !important; color:var(--text-muted) !important;
+}
+
+/* ── 9 · Knöpfe: normal 36 px · klein 28 px · ein Radius ── */
+.modal-content :is(button:not([class]), button[class=""], button[class="secondary"], button.pm-btn-delete, button.hw-save-btn, button.hw-del-btn):not(#_),
+.modal-content .modal-footer button:not(.icon-btn):not(#_){
+  height:36px !important; min-height:36px !important; padding:0 16px !important; box-sizing:border-box;
+  display:inline-flex !important; align-items:center; justify-content:center; gap:6px;
+  font-size:14px !important; font-weight:600 !important; line-height:1 !important; border-radius:10px !important;
+}
+.modal-content .btn-sm:not(#_), .btn-sm:not(#_),
+.modal-content button[class="secondary"]:is([style*="font-size:12px"], [style*="font-size: 12px"], [style*="font-size:11px"]):not(#_),
+.modal-content button.rate-more:not(#_), #settingsModal button[onclick="nvAddItem()"]:not(#_){
+  height:28px !important; min-height:28px !important; padding:0 10px !important; box-sizing:border-box;
+  display:inline-flex !important; align-items:center; gap:6px;
+  font-size:12.5px !important; font-weight:600 !important; line-height:1 !important; border-radius:10px !important;
+}
+.modal-content .tt-scope-btn.secondary{ height:32px !important; min-height:32px !important; padding:0 10px !important; }
+/* Kopf-Knopf „Abschliessen" bleibt bewusst eine Pille */
+
+/* ── 10 · Hinzufügen-Muster: Feld + „+ Hinzufügen" ── */
+.pm-addrow{ display:flex; gap:8px; align-items:flex-end; margin-top:10px; }
+.pm-addrow > input{ flex:1; min-width:0; margin:0 !important; height:36px !important; min-height:36px !important; padding:0 12px !important; }
+.pm-addrow > button{ flex:none; }
+.pm-addrow-multi{ flex-wrap:wrap; padding:12px; border-radius:var(--radius); background:var(--bg-color); }
+.pm-addrow-multi > div{ margin:0; }
+.pm-addrow-multi input{ margin:0 !important; height:36px !important; min-height:36px !important; padding:0 12px !important; }
+
+/* ── 11 · Felder: einheitliche Schrift, Farbwähler, Einheit im Feld ── */
+.modal-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]), select, textarea):not([class*="cl-"]):not(.nv-name):not(#t_project):not(#s_name):not(#globalSearchInput){
+  font-size:14px !important; font-family:var(--ff-ui);
+}
+.modal-content :is(input, textarea)::placeholder{ font-weight:400 !important; color:var(--text-muted); opacity:1; }
+.modal-content input[type="color"]{
+  -webkit-appearance:none; appearance:none; width:28px !important; height:28px !important; min-height:0 !important;
+  padding:2px !important; border:1px solid var(--border-color) !important; border-radius:8px !important;
+  background:var(--surface-color) !important; cursor:pointer;
+}
+.modal-content input[type="color"]::-webkit-color-swatch-wrapper{ padding:0; }
+.modal-content input[type="color"]::-webkit-color-swatch{ border:none; border-radius:6px; }
+.modal-content input[type="color"]::-moz-color-swatch{ border:none; border-radius:6px; }
+.pm-unit-field{ position:relative; display:flex; align-items:center; }
+.pm-unit-field > input{ flex:1; margin:0 !important; padding-right:52px !important; }
+.pm-unit{ position:absolute; right:14px; top:50%; transform:translateY(-50%); font-size:12px; font-weight:600; color:var(--text-muted); pointer-events:none; }
+/* Kompakte Tabellenfelder in den Einstellungen */
+#settingsModal .data-table input:not([type="color"]){ font-size:13px !important; height:30px !important; min-height:30px !important; padding:0 8px !important; }
+
+/* ── 12 · Icon-Knöpfe: rund, 28 px (24 px in Tabellen) ── */
+.modal-content .icon-btn:not(.modal-close-btn):not(.wk-act):not(.cl-assignee-btn):not(.nv-mini):not(.nv-icon):not(.rate-star):not(.btn-sm){
+  border-radius:50% !important;
+}
+.modal-content .data-table .icon-btn, .modal-content .draggable-item .icon-btn, #s_tasks_container .icon-btn, .pm-ib-sm{
+  width:26px !important; height:26px !important; min-width:26px !important; min-height:26px !important;
+  padding:0 !important; display:inline-grid !important; place-items:center; font-size:11px !important; border-radius:50% !important;
+}
+/* Editor-Werkzeugleiste: gleich grosse Felder */
+.modal-content .rte-toolbar .icon-btn, .modal-content [class*="rte-tool"] .icon-btn{
+  min-width:28px !important; height:28px !important; padding:0 6px !important; border-radius:8px !important;
+}
+
+/* ── 13 · Menüs: eine Menüzeile ── */
+#topMoreMenu .ms-btn, #mobileMoreMenu .ms-btn,
+.dropdown-content > a, .dropdown-content > div > a, #mobileExportContainer a{
+  display:flex !important; align-items:center; justify-content:flex-start !important; gap:12px;
+  width:100%; min-height:40px; box-sizing:border-box; padding:0 12px !important; margin:0 !important;
+  border:none !important; border-radius:8px; background:transparent !important;
+  font-family:var(--ff-ui); font-size:14px !important; font-weight:500 !important; color:var(--text-main) !important;
+  text-align:left !important; text-decoration:none; cursor:pointer;
+  transition:background-color var(--m-fast) var(--m-ease);
+}
+:is(#topMoreMenu .ms-btn, #mobileMoreMenu .ms-btn, .dropdown-content > a, .dropdown-content > div > a, #mobileExportContainer a):hover{
+  background:color-mix(in srgb, var(--text-main) 6%, transparent) !important;
+}
+:is(#topMoreMenu .ms-btn, #mobileMoreMenu .ms-btn, .dropdown-content > a, .dropdown-content > div > a, #mobileExportContainer a) > i:first-child{
+  width:18px !important; text-align:center; font-size:14px; color:var(--text-muted) !important; flex:none; margin:0 !important;
+}
+:is(#topMoreMenu .ms-btn, #mobileMoreMenu .ms-btn, .dropdown-content > a, .dropdown-content > div > a, #mobileExportContainer a) > span{ flex:1; text-align:left; }
+#topMoreMenu .pm-menu, #mobileMoreMenu .modal-body-simple{ display:flex; flex-direction:column; gap:2px; }
+.dropdown-content > a + a, .dropdown-content > div > a + a, #mobileExportContainer a + a{ border-top:none !important; }
+.dropdown-content hr, #mobileExportContainer hr{ border:none !important; border-top:1px solid var(--border-color) !important; margin:4px 0 !important; }
+.dropdown-content:has(> a), .dropdown-content:has(> div > a){ padding:6px !important; }
+/* Filtermenü: Häkchen-Zeilen normal statt fett */
+#filterMenu label{ font-size:14px !important; font-weight:500 !important; display:flex; align-items:center; gap:8px; }
+
+/* ── 14 · Handy ── */
+@media (max-width:1088px){
+  /* Menüzeilen fingerfreundlich */
+  #topMoreMenu .ms-btn, #mobileMoreMenu .ms-btn, #mobileExportContainer a{ min-height:46px; }
+  /* Einstellungs-Reiter scrollen seitlich wie in Aufgabe und Stack */
+  #settingsModal .modal-tabs{ flex-wrap:nowrap !important; overflow-x:auto; -webkit-overflow-scrolling:touch; border-bottom:1px solid var(--border-color); scrollbar-width:none; }
+  #settingsModal .modal-tabs::-webkit-scrollbar{ display:none; }
+  #settingsModal .modal-tab-btn{ flex:0 0 auto !important; white-space:nowrap; }
+  /* Tabellen in den Einstellungen: ohne Kopfzeile */
+  #settingsModal .data-table tr:has(> th){ display:none !important; }
+  /* Team: Karte – Avatar + Name, darunter beschriftete Felder */
+  #settingsModal #settings_users_table tr{ display:grid !important; grid-template-columns:auto 1fr auto; gap:8px 10px; align-items:center; }
+  #settingsModal #settings_users_table td{ display:flex !important; }
+  #settingsModal #settings_users_table tr:has(> th){ display:none !important; }
+  #settingsModal #settings_users_table td:nth-child(1){ grid-column:1; grid-row:1; }
+  #settingsModal #settings_users_table td:nth-child(2){ grid-column:2; grid-row:1; font-weight:600; justify-content:flex-start !important; text-align:left !important; }
+  #settingsModal #settings_users_table td:nth-child(5){ grid-column:3; grid-row:1; }
+  #settingsModal #settings_users_table td:nth-child(3), #settingsModal #settings_users_table td:nth-child(4){ grid-column:1 / -1; flex-direction:column !important; align-items:stretch !important; gap:4px; }
+  #settingsModal #settings_users_table td:nth-child(3)::before, #settingsModal #settings_users_table td:nth-child(4)::before{
+    display:block !important; content:attr(data-label); font-size:11px; font-weight:700; letter-spacing:.5px; text-transform:uppercase; color:var(--text-muted);
+  }
+  #settingsModal #settings_users_table input{ height:36px !important; min-height:36px !important; font-size:14px !important; }
+  .pm-addrow-multi > div{ flex:1 1 100% !important; }
+  /* Workflow-Editor: „Testen" eigene Zeile, darunter Abbrechen + Speichern */
+  #wfEditorModal .modal-footer > span{ display:none; }
+  #wfEditorModal .modal-footer > button:first-child{ flex:1 1 100%; }
+  #wfEditorModal .modal-footer{ justify-content:flex-end; }
+  .pm-addrow-multi > button{ width:100%; }
+}

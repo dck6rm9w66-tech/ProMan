@@ -526,11 +526,12 @@ function fcRiskOpen(cat) {
         ov.addEventListener('mousedown', (ev) => { if (ev.target === ov) fcRiskClose(); }); }
     const ctx = fcRiskCtx(); const groups = fcRiskGroups(ctx.cats);
     ov.innerHTML = `<div class="modal-content bottom-sheet-mobile rk-modal" role="dialog" aria-modal="true" aria-labelledby="rkTitle">
-        <div class="modal-header"><h2 id="rkTitle"><i class="fas fa-triangle-exclamation"></i> ${_t('hw_w_fc_risk')}</h2>
-            <button type="button" class="secondary icon-btn" onclick="fcRiskClose()" aria-label="${_t('close')}"><i class="fas fa-xmark"></i></button></div>
+        <div class="modal-header"><h3 id="rkTitle">${_t('hw_w_fc_risk')}</h3>
+            <button type="button" class="secondary icon-btn modal-close-btn" onclick="fcRiskClose()" title="${_t('close')}" aria-label="${_t('close')}"><i class="fas fa-xmark"></i></button></div>
         <div class="modal-body-simple rk-wrap"><div class="rk-tabs" role="tablist">${groups.map(g => `<button type="button" role="tab" aria-selected="${g.key === _rkActive}"  class="${g.key === _rkActive ? '' : 'secondary '}rk-tab r-${g.key}${g.key === _rkActive ? ' is-active' : ''}" onclick="fcRiskOpen('${g.key}')"><i class="fas ${g.icon}"></i> ${escapeHtml(g.label)} <span class="wk-count">${g.items.length}</span></button>`).join('')}</div>
         <p class="rk-hint">${_t('rk_hint_' + _rkActive)}</p>
         <div class="rk-body">${fcRiskListHtml(groups, _rkActive, false)}</div></div>
+        <div class="modal-footer"><button type="button" onclick="fcRiskClose()">${_t('ui_done_btn')}</button></div>
     </div>`;
     ov.classList.add('active');
 }

@@ -1,101 +1,250 @@
 /* ProMan · Suche, Filter, Mehrfachauswahl, Sortierung */
 
 // --- 3. FILTER & GLOBALE SUCHE ---
+/* Globale Suche: gruppierte Treffer je Aufgabe/Stack, Bereichsfilter,
+   Tastatursteuerung (↑ ↓ ↵), zuletzt gesuchte Begriffe, Sprung in den passenden Tab. */
+const SRCH = { q: '', scope: 'all', active: -1, items: [], more: {}, timer: 0, data: null };
+const SRCH_KINDS = {
+    name:  { icon: 'fa-font',         scope: null    },
+    cl:    { icon: 'fa-square-check', scope: 'cl'    },
+    ms:    { icon: 'fa-flag',         scope: 'cl'    },
+    note:  { icon: 'fa-note-sticky',  scope: 'notes' },
+    hist:  { icon: 'fa-clock-rotate-left', scope: 'hist' }
+};
+const SRCH_SCOPES = ['all', 'tasks', 'stacks', 'cl', 'notes', 'hist'];
+const SRCH_LIMIT = 6;
+
+function _srchRecent() { try { return JSON.parse(localStorage.getItem('pm_search_recent') || '[]').slice(0, 5); } catch (e) { return []; } }
+function _srchRemember(q) {
+    q = (q || '').trim(); if (q.length < 2) return;
+    try { const r = _srchRecent().filter(x => x.toLowerCase() !== q.toLowerCase()); r.unshift(q); localStorage.setItem('pm_search_recent', JSON.stringify(r.slice(0, 5))); } catch (e) {}
+}
+
 function openSearchModal() {
-    document.getElementById('searchModal').classList.add('active');
-    setTimeout(() => {
-        document.getElementById('globalSearchInput').focus();
-    }, 100);
+    const m = document.getElementById('searchModal');
+    m.classList.add('active');
+    const inp = document.getElementById('globalSearchInput');
+    if (!inp.value) pmSearchRender(); 
+    setTimeout(() => { inp.focus(); inp.select(); }, 60);
 }
 
 function closeSearchModal() {
     document.getElementById('searchModal').classList.remove('active');
-    document.getElementById('globalSearchInput').value = '';
-    document.getElementById('globalSearchResults').innerHTML = '<div style="padding:40px 20px; text-align:center; color:var(--text-muted); font-size:14px;"><i class="fas fa-search" style="font-size:32px; opacity:0.3; margin-bottom:15px; display:block;"></i> ' + _t('search_hint_html') + '</div>';
+    const inp = document.getElementById('globalSearchInput');
+    inp.value = ''; SRCH.q = ''; SRCH.data = null; SRCH.scope = 'all'; SRCH.more = {};
+    const clr = document.querySelector('#searchModal .srch-clear'); if (clr) clr.hidden = true;
+    clearTimeout(SRCH.timer);
+    setTimeout(() => { if (!document.getElementById('searchModal').classList.contains('active')) pmSearchRender(); }, 250);
 }
 
+function pmSearchInput(v) {
+    clearTimeout(SRCH.timer);
+    const clr = document.querySelector('#searchModal .srch-clear'); if (clr) clr.hidden = !v;
+    SRCH.timer = setTimeout(() => { SRCH.more = {}; performGlobalSearch(v); }, 110);
+}
+function pmSearchClear() {
+    const inp = document.getElementById('globalSearchInput');
+    inp.value = ''; pmSearchInput(''); clearTimeout(SRCH.timer); performGlobalSearch(''); inp.focus();
+}
+function pmSearchUse(q) { const inp = document.getElementById('globalSearchInput'); inp.value = q; pmSearchInput(q); clearTimeout(SRCH.timer); performGlobalSearch(q); inp.focus(); }
+function pmSearchScope(sc) { SRCH.scope = sc; SRCH.more = {}; pmSearchRender(); document.getElementById('globalSearchInput').focus(); }
+function pmSearchMore(grp) { SRCH.more[grp] = true; pmSearchRender(); }
+
+/* Rückwärtskompatibel: wird auch von alten Aufrufern verwendet */
 function performGlobalSearch(q) {
-    const container = document.getElementById('globalSearchResults');
-    if (!q || q.trim().length < 2) {
-        container.innerHTML = '<div style="padding:40px 20px; text-align:center; color:var(--text-muted); font-size:14px;"><i class="fas fa-search" style="font-size:32px; opacity:0.3; margin-bottom:15px; display:block;"></i> ' + _t('search_hint_html') + '</div>';
-        return;
-    }
-    
-    q = q.toLowerCase().trim();
-    let results = [];
-    
-    const highlight = (text, query) => {
-        if(!text) return '';
-        let plain = String(text).replace(/<[^>]*>?/gm, '');
-        const idx = plain.toLowerCase().indexOf(query);
-        if(idx === -1) return plain.substring(0, 80) + (plain.length > 80 ? '...' : '');
-        
-        const start = Math.max(0, idx - 30);
-        const end = Math.min(plain.length, idx + query.length + 30);
-        let excerpt = plain.substring(start, end);
-        if(start > 0) excerpt = '...' + excerpt;
-        if(end < plain.length) excerpt = excerpt + '...';
-        
-        const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-        return excerpt.replace(regex, '<mark style="background:var(--primary-color); color:white; padding:0 2px; border-radius:2px;">$1</mark>');
+    SRCH.q = (q || '').trim();
+    SRCH.data = SRCH.q.length >= 2 ? _srchCollect(SRCH.q) : null;
+    pmSearchRender();
+}
+
+function _srchCollect(raw) {
+    const terms = raw.toLowerCase().split(/\s+/).filter(Boolean);
+    const plain = v => String(v == null ? '' : v).replace(/<[^>]*>?/gm, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    const hit = txt => { const l = txt.toLowerCase(); return terms.some(t => l.includes(t)); };
+    const out = [];
+    const consider = (type, obj, title, fields) => {
+        const hay = (title + ' ' + fields.map(f => f.text).join(' ')).toLowerCase();
+        if (!terms.every(t => hay.includes(t))) return;
+        const matches = fields.filter(f => f.text && hit(f.text));
+        const tl = title.toLowerCase();
+        let score = 0;
+        if (tl.includes(raw.toLowerCase())) score += 60;
+        if (tl.startsWith(terms[0])) score += 30;
+        score += terms.filter(t => tl.includes(t)).length * 15;
+        score += Math.min(matches.length, 5) * 2;
+        out.push({ type, id: obj.id, obj, title, matches, nameHit: terms.some(t => tl.includes(t)), score });
     };
-
-    appData.tasks.forEach(t => {
-        if ((t.projectName || '').toLowerCase().includes(q)) {
-            results.push({ type: 'task', id: t.id, title: t.projectName, matchType: _t('sr_task_name'), excerpt: highlight(t.projectName, q), icon: 'fa-tasks' });
-        }
-        if ((t.description || '').toLowerCase().includes(q)) {
-            results.push({ type: 'task', id: t.id, title: t.projectName, matchType: _t('sr_note'), excerpt: highlight(t.description, q), icon: 'fa-sticky-note' });
-        }
-        if ((t.notes || '').toLowerCase().includes(q)) {
-            results.push({ type: 'task', id: t.id, title: t.projectName, matchType: _t('sr_history'), excerpt: highlight(t.notes, q), icon: 'fa-history' });
-        }
-        if (t.checklist) {
-            t.checklist.forEach(c => {
-                if ((c.title || '').toLowerCase().includes(q)) {
-                    results.push({ type: 'task', id: t.id, title: t.projectName, matchType: _t('sr_checklist'), excerpt: highlight(c.title, q), icon: 'fa-check-square' });
-                }
-            });
-        }
+    (appData.tasks || []).forEach(t => {
+        const f = [];
+        if (t.description) f.push({ kind: 'note', text: plain(t.description) });
+        if (t.notes) f.push({ kind: 'hist', text: plain(t.notes) });
+        (t.checklist || []).forEach(c => c && c.title && f.push({ kind: 'cl', text: plain(c.title), done: !!(c.done || c.completed || c.checked) }));
+        consider('task', t, plain(t.projectName) || '—', f);
     });
-
-    appData.projectStacks.forEach(s => {
-        if ((s.name || '').toLowerCase().includes(q)) {
-            results.push({ type: 'stack', id: s.id, title: s.name, matchType: _t('sr_stack_name'), excerpt: highlight(s.name, q), icon: 'fa-folder' });
-        }
-        if ((s.notes || '').toLowerCase().includes(q)) {
-            results.push({ type: 'stack', id: s.id, title: s.name, matchType: _t('sr_note'), excerpt: highlight(s.notes, q), icon: 'fa-sticky-note' });
-        }
-        if ((s.history || '').toLowerCase().includes(q)) {
-            results.push({ type: 'stack', id: s.id, title: s.name, matchType: _t('sr_history'), excerpt: highlight(s.history, q), icon: 'fa-history' });
-        }
-        if (s.checklist) {
-            s.checklist.forEach(c => {
-                if ((c.title || '').toLowerCase().includes(q)) {
-                    results.push({ type: 'stack', id: s.id, title: s.name, matchType: _t('sr_milestone'), excerpt: highlight(c.title, q), icon: 'fa-flag' });
-                }
-            });
-        }
+    (appData.projectStacks || []).forEach(s => {
+        const f = [];
+        if (s.notes) f.push({ kind: 'note', text: plain(s.notes) });
+        if (s.history) f.push({ kind: 'hist', text: plain(s.history) });
+        (s.checklist || []).forEach(c => c && c.title && f.push({ kind: 'ms', text: plain(c.title), done: !!(c.done || c.completed || c.checked) }));
+        consider('stack', s, plain(s.name) || '—', f);
     });
+    out.sort((a, b) => (b.score - a.score) || ((a.type === 'task' && isTaskDone(a.obj)) - (b.type === 'task' && isTaskDone(b.obj))) || a.title.localeCompare(b.title));
+    return { terms, results: out };
+}
 
-    if (results.length === 0) {
-        container.innerHTML = '<div style="padding:40px 20px; text-align:center; color:var(--text-muted); font-size:14px;">' + _t('sr_no_results') + '</div>';
+function _srchHl(text, terms, ctx) {
+    let s = String(text || '');
+    if (ctx) {
+        const l = s.toLowerCase(); let idx = -1;
+        terms.forEach(t => { const i = l.indexOf(t); if (i >= 0 && (idx < 0 || i < idx)) idx = i; });
+        if (idx > ctx) { const cut = s.lastIndexOf(' ', idx - ctx + 10); s = '…' + s.slice(cut > 0 && cut < idx ? cut + 1 : idx - ctx); }
+        if (s.length > ctx * 3.2) s = s.slice(0, Math.round(ctx * 3.2)).replace(/\s+\S*$/, '') + '…';
+    }
+    let h = escapeHtml(s);
+    const re = terms.map(t => escapeHtml(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length).join('|');
+    return re ? h.replace(new RegExp('(' + re + ')', 'gi'), '<mark class="srch-hl">$1</mark>') : h;
+}
+
+function _srchPasses(r, sc) {
+    if (sc === 'all') return true;
+    if (sc === 'tasks') return r.type === 'task';
+    if (sc === 'stacks') return r.type === 'stack';
+    return r.matches.some(m => SRCH_KINDS[m.kind].scope === sc);
+}
+
+function _srchMeta(r) {
+    const bits = [];
+    if (r.type === 'task') {
+        const t = r.obj;
+        const st = (appData.statuses || []).find(x => x.id === t.status);
+        const stack = t.projectStackId && (appData.projectStacks || []).find(x => x.id === t.projectStackId);
+        if (stack) bits.push(`<span class="srch-meta-i"><i class="fas fa-layer-group"></i>${escapeHtml(stack.name || '')}</span>`);
+        if (st) bits.push(`<span class="srch-st${isTaskDone(t) ? ' is-done' : ''}">${escapeHtml(statusTitle(st))}</span>`);
+        if (t.dueDate && typeof fmtDate === 'function') {
+            const over = !isTaskDone(t) && new Date(t.dueDate) < new Date(new Date().toDateString());
+            bits.push(`<span class="srch-meta-i${over ? ' is-over' : ''}"><i class="far fa-calendar"></i>${escapeHtml(fmtDate(t.dueDate))}</span>`);
+        }
+    } else {
+        const n = (appData.tasks || []).filter(x => x.projectStackId === r.id).length;
+        bits.push(`<span class="srch-meta-i"><i class="fas fa-list-check"></i>${n} ${escapeHtml(_t('tasks'))}</span>`);
+    }
+    return bits.join('');
+}
+
+function pmSearchRender() {
+    const box = document.getElementById('globalSearchResults');
+    const scopes = document.getElementById('srchScopes');
+    const cnt = document.getElementById('srchCount');
+    if (!box) return;
+    SRCH.items = []; SRCH.active = -1;
+
+    if (!SRCH.data) {
+        scopes.hidden = true; if (cnt) cnt.textContent = '';
+        const rec = _srchRecent();
+        let h = '';
+        if (SRCH.q.length === 1) { box.innerHTML = ''; return; }
+        if (rec.length) {
+            h += `<div class="srch-group"><div class="srch-gh"><span>${escapeHtml(_t('sr_recent'))}</span></div>`;
+            rec.forEach(q => { h += `<div class="srch-row srch-recent" role="option" onclick="pmSearchUse(this.dataset.q)" data-q="${escapeHtml(q)}"><span class="srch-ico"><i class="fas fa-clock-rotate-left"></i></span><span class="srch-main"><span class="srch-title">${escapeHtml(q)}</span></span><i class="fas fa-arrow-turn-up srch-go"></i></div>`; });
+            h += '</div>';
+        }
+        h += `<div class="srch-empty${rec.length ? ' is-compact' : ''}"><i class="fas fa-magnifying-glass"></i><p>${escapeHtml(_t('sr_hint'))}</p><small>${escapeHtml(_t('sr_tip'))}</small></div>`;
+        box.innerHTML = h;
+        SRCH.items = [...box.querySelectorAll('.srch-row')];
         return;
     }
 
-    let html = '<div style="display:flex; flex-direction:column;">';
-    results.forEach(r => {
-        const clickFn = r.type === 'task' ? `closeSearchModal(); openModal('${r.id}')` : `closeSearchModal(); openStackModal('${r.id}')`;
-        html += `<div style="padding: 12px 15px; border-bottom: 1px solid var(--border-color); cursor: pointer; transition: all var(--m-base) var(--m-ease);" onmouseover="this.style.backgroundColor='var(--primary-lightest)'" onmouseout="this.style.backgroundColor='transparent'" onclick="${clickFn}">
-            <div style="display:flex; justify-content:space-between; margin-bottom: 6px; align-items:center;">
-                <b style="font-size:14px; color:var(--text-main);"><i class="fas ${r.icon}" style="color:var(--primary-color); margin-right:6px;"></i> ${r.title}</b>
-                <span style="font-size:10px; background:var(--bg-color); border:1px solid var(--border-color); padding: 2px 6px; border-radius:10px; color:var(--text-muted);">${r.matchType}</span>
-            </div>
-            <div style="font-size:12px; color:var(--text-muted);">${r.excerpt}</div>
-        </div>`;
+    const { terms, results } = SRCH.data;
+    // Bereichs-Chips mit Anzahl
+    const counts = {}; SRCH_SCOPES.forEach(sc => counts[sc] = results.filter(r => _srchPasses(r, sc)).length);
+    if (SRCH.scope !== 'all' && !counts[SRCH.scope]) SRCH.scope = 'all';
+    scopes.hidden = !results.length;
+    scopes.innerHTML = SRCH_SCOPES.filter(sc => sc === 'all' || counts[sc]).map(sc =>
+        `<button type="button" role="tab" class="srch-chip${SRCH.scope === sc ? ' is-on' : ''}" aria-selected="${SRCH.scope === sc}" onclick="pmSearchScope('${sc}')">${escapeHtml(_t('sr_scope_' + sc))}<span>${counts[sc]}</span></button>`).join('');
+
+    const list = results.filter(r => _srchPasses(r, SRCH.scope));
+    if (cnt) cnt.textContent = list.length ? (list.length === 1 ? _t('sr_count_one') : _tf('sr_count', { n: list.length })) : '';
+
+    if (!list.length) {
+        box.innerHTML = `<div class="srch-empty is-none"><i class="fas fa-magnifying-glass-minus"></i><p>${escapeHtml(_tf('sr_none_title', { q: SRCH.q }))}</p><small>${escapeHtml(_t('sr_none_hint'))}</small></div>`;
+        return;
+    }
+
+    const groups = [['task', 'sr_scope_tasks'], ['stack', 'sr_scope_stacks']];
+    let h = '';
+    groups.forEach(([type, key]) => {
+        const g = list.filter(r => r.type === type);
+        if (!g.length) return;
+        const shown = SRCH.more[type] ? g : g.slice(0, SRCH_LIMIT);
+        h += `<div class="srch-group"><div class="srch-gh"><span>${escapeHtml(_t(key))}</span><b>${g.length}</b></div>`;
+        shown.forEach(r => {
+            const ms = r.matches.filter(m => SRCH.scope === 'all' || SRCH.scope === 'tasks' || SRCH.scope === 'stacks' || SRCH_KINDS[m.kind].scope === SRCH.scope);
+            const first = ms[0];
+            const tab = first && !r.nameHit ? first.kind : (SRCH.scope !== 'all' && first ? first.kind : '');
+            const done = r.type === 'task' && isTaskDone(r.obj);
+            h += `<div class="srch-row${done ? ' is-done' : ''}" role="option" data-type="${r.type}" data-id="${escapeHtml(r.id)}" data-tab="${tab}" onclick="pmSearchOpen(this)">
+                <span class="srch-ico ${r.type === 'stack' ? 'is-stack' : ''}"><i class="fas ${r.type === 'stack' ? 'fa-layer-group' : (done ? 'fa-circle-check' : 'fa-file-lines')}"></i></span>
+                <span class="srch-main">
+                    <span class="srch-top"><span class="srch-title">${_srchHl(r.title, terms)}</span></span>
+                    <span class="srch-meta">${_srchMeta(r)}</span>`;
+            ms.slice(0, 2).forEach(m => {
+                const lbl = { cl: 'sr_checklist', ms: 'sr_milestone', note: 'sr_note', hist: 'sr_history' }[m.kind];
+                h += `<span class="srch-hit"><i class="fas ${SRCH_KINDS[m.kind].icon}" title="${escapeHtml(_t(lbl))}"></i><em>${escapeHtml(_t(lbl))}</em><span class="srch-ex${m.done ? ' is-done' : ''}">${_srchHl(m.text, terms, 34)}</span></span>`;
+            });
+            if (ms.length > 2) h += `<span class="srch-hit srch-hit-more">+${ms.length - 2}</span>`;
+            h += `</span><i class="fas fa-arrow-right srch-go"></i></div>`;
+        });
+        if (shown.length < g.length) h += `<button type="button" class="srch-more" onclick="pmSearchMore('${type}')">${escapeHtml(_tf('sr_more', { n: g.length - shown.length }))}</button>`;
+        h += '</div>';
     });
-    html += '</div>';
-    container.innerHTML = html;
+    box.innerHTML = h;
+    box.scrollTop = 0;
+    SRCH.items = [...box.querySelectorAll('.srch-row')];
+    _srchSetActive(0, true);
+    if (typeof PM !== 'undefined' && PM.level && PM.level() && PM.run) {
+        SRCH.items.slice(0, 8).forEach((el, i) => PM.run(el, { opacity: [0, 1], transform: ['translateY(4px)', 'none'] }, { duration: 0.16, delay: i * 0.018, ease: PM.EASE_OUT }));
+    }
+}
+
+function _srchSetActive(i, noScroll) {
+    if (!SRCH.items.length) { SRCH.active = -1; return; }
+    i = (i + SRCH.items.length) % SRCH.items.length;
+    SRCH.items.forEach((el, k) => { el.classList.toggle('is-active', k === i); el.setAttribute('aria-selected', k === i); el.id = k === i ? 'srchActive' : ''; });
+    SRCH.active = i;
+    const inp = document.getElementById('globalSearchInput'); if (inp) inp.setAttribute('aria-activedescendant', 'srchActive');
+    if (!noScroll) SRCH.items[i].scrollIntoView({ block: 'nearest' });
+}
+
+function pmSearchKey(e) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!SRCH.items.length) return;
+        e.preventDefault();
+        _srchSetActive(SRCH.active < 0 ? (e.key === 'ArrowDown' ? 0 : -1) : SRCH.active + (e.key === 'ArrowDown' ? 1 : -1));
+    } else if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(SRCH.timer);
+        const v = e.target.value.trim();
+        if (v !== SRCH.q) { performGlobalSearch(v); return; }
+        const el = SRCH.items[SRCH.active];
+        if (el) el.click();
+    }
+}
+
+function pmSearchOpen(el) {
+    const { type, id, tab } = el.dataset;
+    _srchRemember(SRCH.q);
+    closeSearchModal();
+    if (type === 'task') openModal(id); else openStackModal(id);
+    const map = type === 'task'
+        ? { cl: 'tab-detail', note: 'tab-detail', hist: 'tab-detail' }
+        : { ms: 'stab-detail', note: 'stab-detail', hist: 'stab-tasks' };
+    const target = map[tab];
+    if (!target) return;
+    setTimeout(() => {
+        const fn = type === 'task' ? 'switchTaskTab' : 'switchStackTab';
+        const btn = document.querySelector(`button[onclick*="${fn}('${target}'"]`);
+        if (btn && btn.offsetParent !== null) btn.click();
+    }, 30);
 }
 
 function toggleFilterMenu(e) {
@@ -162,7 +311,7 @@ function initFilters() {
         <label data-ui-min="medium" style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:bold; cursor:pointer; padding-bottom:10px; border-bottom:1px solid var(--border-color);">
             <input type="checkbox" id="global_hide_paused_gen" ${appData.settings.globalHidePaused ? 'checked' : ''} onchange="updateGlobalHidePaused(this.checked)"> <span data-i18n="filter_hide_paused">${t('filter_hide_paused')}</span>
         </label>
-        <div style="font-size:12px; font-weight:bold; color:var(--text-muted); margin-top:5px; margin-bottom:5px;" data-i18n="filter_by">${t('filter_by')}</div>
+        <div class="form-label" style="margin-top:6px;" data-i18n="filter_by">${t('filter_by')}</div>
         <div class="ms-wrapper" data-ui-min="medium"><div class="ms-btn" id="btn_ms_users" onclick="toggleMS('ms_users', event)"><span data-i18n="btn_users">${t('btn_users')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_users">${buildMSHTML('users', appData.users, 'id', 'name')}</div></div>
         <div class="ms-wrapper"><div class="ms-btn" id="btn_ms_stack" onclick="toggleMS('ms_stack', event)"><span data-i18n="btn_stacks">${t('btn_stacks')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_stack">${buildMSHTML('stack', appData.projectStacks, 'id', 'name')}</div></div>
         <div class="ms-wrapper"><div class="ms-btn" id="btn_ms_sh" onclick="toggleMS('ms_sh', event)"><span data-i18n="btn_sh">${t('btn_sh')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_sh">${buildMSHTML('sh', appData.stakeholders, 'id', 'name')}</div></div>
