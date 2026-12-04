@@ -46,12 +46,14 @@ function openFileViewer(key, displayName, thumb) {
     body.innerHTML = '';
     modal.classList.add('active');
     if (!cached) {
+        const ab = document.getElementById('fvAiBtn'); if (ab) ab.hidden = true;
         body.style.display = 'flex';
         body.innerHTML = `<img src="${thumb}" alt="" class="att-big-thumb">`;
         return true;
     }
 
     body.style.display = 'flex';
+    setTimeout(() => { if (typeof aiFileBtnSync === 'function') aiFileBtnSync(); }, 0);
     const kind = guessFileKind(key, cached.file.type);
     if (kind === 'image') {
         body.innerHTML = `<img src="${cached.url}" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px;">`;
@@ -569,13 +571,9 @@ async function attOpenExt(i) {
         if (await attOpenFolder(f)) return;
         return showToast(_t('att_na_folder'), 'warning');
     }
-    /* Office-Datei mit vollem Pfad: direkt in Word/Excel/PowerPoint öffnen (Original, nicht Kopie) */
-    const app = ATT_OFFICE[attExt(f)];
-    if (app && attIsAbs(f.path)) {
-        window.location.href = `${app}:ofe|u|${attFileUrl(f.path)}`;
-        copyRawPath(f.path, _t('att_office_opening'));
-        return;
-    }
+    const abs = attIsAbs(f.path), office = ATT_OFFICE[attExt(f)];
+    /* Voller Pfad + Hilfsprogramm (oder App als Datei geöffnet): Original im passenden Programm */
+    if (abs && (attHelperState() === 'on' || location.protocol === 'file:')) return attOpenLocal(f.path, office);
     const file = await attGetFile(f);
     if (file) {
         const url = URL.createObjectURL(file);
@@ -590,14 +588,156 @@ async function attOpenExt(i) {
         setTimeout(() => URL.revokeObjectURL(url), 120000);
         return;
     }
-    if (attIsAbs(f.path)) return attOpenLocal(f.path);
+    if (abs) return attOpenLocal(f.path, office);
     showToast(_t('att_na_file'), 'warning');
 }
-/* Lokaler Pfad: nur eine als Datei geöffnete App darf file://-Links öffnen.
+/* ── Lokale Pfade öffnen ───────────────────────────────────
+   Browser dürfen von einer Webseite aus keine lokalen Pfade öffnen.
+   Lösung unter Windows: einmalig ein kleines Hilfsprogramm einrichten,
+   das den Link «proman:open?…» an Windows weitergibt (wie ein Doppelklick).
    Sonst: Pfad kopieren + Hinweis (Win+R bzw. Finder ⌘⇧G). */
-function attOpenLocal(path) {
+function attHelperState() { try { return localStorage.getItem('pm_open_helper') || ''; } catch (e) { return ''; } }
+function attHelperSet(v) { try { v ? localStorage.setItem('pm_open_helper', v) : localStorage.removeItem('pm_open_helper'); } catch (e) {} if (typeof renderOpenHelperSettings === 'function') renderOpenHelperSettings(); }
+function attIsWin() { return /Win/i.test(navigator.platform || navigator.userAgent || ''); }
+function attHelperUrl(path, action) { return 'proman:' + (action || 'open') + '?' + encodeURIComponent(path).replace(/'/g, '%27').replace(/[()]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()); }
+function attLaunch(url) { const a = document.createElement('a'); a.href = url; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); }
+
+function attOpenLocal(path, officeApp) {
+    const st = attHelperState();
+    if (st === 'on') { attLaunch(attHelperUrl(path)); return; }
     if (location.protocol === 'file:') { window.open(attFileUrl(path), '_blank'); return; }
+    if (attIsWin() && st !== 'off') return attHelperAsk(path, officeApp);
+    if (officeApp) { attLaunch(`${officeApp}:ofe|u|${attFileUrl(path)}`); copyRawPath(path, _t('att_office_opening')); return; }
     copyRawPath(path, attPathHint());
+}
+
+/* Einmaliger Dialog: Hilfsprogramm einrichten */
+let _attAskPath = null, _attAskOffice = null;
+function attHelperAsk(path, officeApp) {
+    _attAskPath = path; _attAskOffice = officeApp || null;
+    let m = document.getElementById('openHelperModal');
+    if (!m) {
+        m = document.createElement('div');
+        m.className = 'modal-overlay'; m.id = 'openHelperModal'; m.style.zIndex = '2300';
+        m.onclick = e => { if (e.target === m) attHelperClose(); };
+        document.body.appendChild(m);
+    }
+    m.innerHTML = `<div class="modal-content oh-modal" role="dialog" aria-modal="true">
+        <div class="modal-header">
+            <button class="secondary icon-btn modal-close-btn" onclick="attHelperClose()" title="${escapeHtml(t('close'))}" aria-label="${escapeHtml(t('close'))}"><i class="fas fa-arrow-left mc-back"></i><i class="fas fa-times mc-x"></i></button>
+            <h3>${escapeHtml(_t('oh_title'))}</h3>
+        </div>
+        <div class="modal-body-simple oh-body">
+            <p class="oh-lead">${escapeHtml(_t('oh_lead'))}</p>
+            <ol class="oh-steps">
+                <li><b>${escapeHtml(_t('oh_s1'))}</b><span>${escapeHtml(_t('oh_s1d'))}</span></li>
+                <li><b>${escapeHtml(_t('oh_s2'))}</b><span>${escapeHtml(_t('oh_s2d'))}</span></li>
+                <li><b>${escapeHtml(_t('oh_s3'))}</b><span>${escapeHtml(_t('oh_s3d'))}</span></li>
+            </ol>
+            <p class="oh-note"><i class="fas fa-shield-halved"></i> ${escapeHtml(_t('oh_safe'))}</p>
+        </div>
+        <div class="modal-footer oh-foot">
+            <button class="secondary oh-skip" onclick="attHelperDecline()">${escapeHtml(_t('oh_copy_only'))}</button>
+            <button class="secondary" onclick="attHelperDownload()"><i class="fas fa-download"></i> ${escapeHtml(_t('oh_download_short'))}</button>
+            <button onclick="attHelperDone()"><i class="fas fa-check"></i> ${escapeHtml(_t('oh_done'))}</button>
+        </div>
+    </div>`;
+    m.classList.add('active');
+}
+function attHelperClose() { const m = document.getElementById('openHelperModal'); if (m) m.classList.remove('active'); }
+function attHelperDone() { attHelperSet('on'); attHelperClose(); if (_attAskPath) attLaunch(attHelperUrl(_attAskPath)); _attAskPath = null; }
+function attHelperDecline() { attHelperSet('off'); attHelperClose(); if (_attAskPath) attOpenLocal(_attAskPath, _attAskOffice); _attAskPath = null; }
+
+/* Skript, das Windows beim Klick auf «proman:open?…» ausführt.
+   Öffnet nur vorhandene, vollständige Pfade; ausführbare Dateien werden
+   nie gestartet, sondern nur im Explorer markiert. */
+function attHelperPs1() {
+    return [
+        'param([string]$Url)',
+        '# ProMan – lokale Dateien und Ordner öffnen (proman:open?…)',
+        "$ErrorActionPreference = 'Stop'",
+        'function Show-Msg([string]$m) {',
+        "  try { Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.MessageBox]::Show($m, 'ProMan', 'OK', 'Warning') } catch {}",
+        '}',
+        'try {',
+        "  if ($Url -notmatch '^proman:(//)?(?<a>open|reveal)/?\\??(?<q>.+)$') { Show-Msg 'Ungültiger ProMan-Link.'; exit 1 }",
+        "  $a = $Matches['a']",
+        "  $p = [Uri]::UnescapeDataString($Matches['q']).Trim().Trim('\"')",
+        "  if ($p -notmatch '^(?:[A-Za-z]:\\\\|\\\\\\\\[^\\\\]+\\\\)') { Show-Msg ('Kein vollständiger Pfad:' + [Environment]::NewLine + $p); exit 1 }",
+        "  if (-not (Test-Path -LiteralPath $p)) { Show-Msg ('Nicht gefunden:' + [Environment]::NewLine + $p); exit 1 }",
+        '  $item = Get-Item -LiteralPath $p -Force',
+        "  if ($item.PSIsContainer) { Start-Process -FilePath 'explorer.exe' -ArgumentList ('\"' + $item.FullName + '\"'); exit 0 }",
+        "  $blocked = @('.exe','.com','.bat','.cmd','.ps1','.psm1','.psd1','.ps1xml','.psc1','.vbs','.vbe','.js','.jse','.wsf','.wsh','.ws','.msi','.msp','.mst','.scr','.hta','.cpl','.jar','.lnk','.reg','.url','.pif','.dll','.sys','.inf','.scf','.msc','.application','.appref-ms','.gadget','.chm','.vb','.settingcontent-ms','.library-ms','.iso','.img','.vhd','.vhdx','.appx','.msix','.appinstaller')",
+        "  if ($a -eq 'reveal' -or $blocked -contains $item.Extension.ToLowerInvariant()) { Start-Process -FilePath 'explorer.exe' -ArgumentList ('/select,\"' + $item.FullName + '\"'); exit 0 }",
+        '  Start-Process -FilePath $item.FullName',
+        '} catch { Show-Msg (\'Konnte nicht geöffnet werden:\' + [Environment]::NewLine + $_.Exception.Message); exit 1 }',
+        ''
+    ].join('\r\n');
+}
+function attHelperCmd() {
+    const b64 = btoa(unescape(encodeURIComponent(attHelperPs1())));
+    return [
+        '@echo off',
+        'setlocal',
+        'title ProMan - Lokales Oeffnen einrichten',
+        'set "DIR=%LOCALAPPDATA%\\ProMan"',
+        'if not exist "%DIR%" mkdir "%DIR%"',
+        `powershell -NoProfile -ExecutionPolicy Bypass -Command "$t=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64}')); [IO.File]::WriteAllText($env:LOCALAPPDATA + '\\ProMan\\proman-open.ps1', $t, (New-Object Text.UTF8Encoding $true))"`,
+        'if errorlevel 1 goto fail',
+        'reg add "HKCU\\Software\\Classes\\proman" /ve /d "URL:ProMan Datei oeffnen" /f >nul || goto fail',
+        'reg add "HKCU\\Software\\Classes\\proman" /v "URL Protocol" /d "" /f >nul || goto fail',
+        'reg add "HKCU\\Software\\Classes\\proman\\shell\\open\\command" /ve /d "\\"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\\" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File \\"%DIR%\\proman-open.ps1\\" \\"%%1\\"" /f >nul || goto fail',
+        'echo.',
+        'echo   ProMan: Lokales Oeffnen ist eingerichtet.',
+        'echo   Du kannst dieses Fenster schliessen und in ProMan auf "Datei oeffnen" klicken.',
+        'echo   (Keine Administratorrechte noetig - gilt nur fuer dein Windows-Konto.)',
+        'echo.',
+        'pause',
+        'exit /b 0',
+        ':fail',
+        'echo.',
+        'echo   Einrichtung fehlgeschlagen. Eventuell blockiert eine Firmenrichtlinie PowerShell oder die Registry.',
+        'echo.',
+        'pause',
+        'exit /b 1',
+        ''
+    ].join('\r\n');
+}
+function attHelperUninstallCmd() {
+    return [
+        '@echo off',
+        'title ProMan - Lokales Oeffnen entfernen',
+        'reg delete "HKCU\\Software\\Classes\\proman" /f >nul 2>&1',
+        'if exist "%LOCALAPPDATA%\\ProMan\\proman-open.ps1" del "%LOCALAPPDATA%\\ProMan\\proman-open.ps1"',
+        'echo.',
+        'echo   ProMan: Lokales Oeffnen wurde entfernt.',
+        'echo.',
+        'pause',
+        ''
+    ].join('\r\n');
+}
+function _attDownloadText(name, text) {
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/octet-stream' }));
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+function attHelperDownload() { _attDownloadText('ProMan-Oeffnen-einrichten.cmd', attHelperCmd()); showToast(_t('oh_downloaded'), 'info'); }
+function attHelperUninstall() { _attDownloadText('ProMan-Oeffnen-entfernen.cmd', attHelperUninstallCmd()); attHelperSet(''); }
+
+/* Einstellungen → Allgemein: Abschnitt «Lokale Dateien öffnen» */
+function renderOpenHelperSettings() {
+    const box = document.getElementById('set_open_helper'); if (!box) return;
+    const st = attHelperState();
+    box.innerHTML = `<h4><i class="fas fa-folder-open"></i> <span>${escapeHtml(_t('oh_set_title'))}</span></h4>
+        <p class="set-hint">${escapeHtml(_t(attIsWin() ? 'oh_set_desc' : 'oh_set_desc_other'))}</p>
+        ${attIsWin() ? `<div class="oh-set-row">
+            <span class="oh-state ${st === 'on' ? 'is-on' : ''}"><i class="fas ${st === 'on' ? 'fa-circle-check' : 'fa-circle-minus'}"></i> ${escapeHtml(_t(st === 'on' ? 'oh_state_on' : 'oh_state_off'))}</span>
+            <span style="flex:1"></span>
+            <button class="secondary btn-sm" onclick="attHelperDownload()"><i class="fas fa-download"></i> ${escapeHtml(_t('oh_download'))}</button>
+            ${st === 'on'
+                ? `<button class="secondary btn-sm" onclick="attHelperUninstall()">${escapeHtml(_t('oh_remove'))}</button>`
+                : `<button class="secondary btn-sm" onclick="attHelperSet('on')"><i class="fas fa-check"></i> ${escapeHtml(_t('oh_done_short'))}</button>`}
+        </div>` : ''}`;
 }
 
 function attViewer(title, html, f) {
@@ -605,6 +745,7 @@ function attViewer(title, html, f) {
     const modal = document.getElementById('fileViewerModal'), body = document.getElementById('fileViewerBody');
     document.getElementById('fileViewerTitle').innerText = title;
     body.style.display = 'flex'; body.innerHTML = html;
+    const ab = document.getElementById('fvAiBtn'); if (ab) ab.hidden = true;
     modal.classList.add('active');
 }
 

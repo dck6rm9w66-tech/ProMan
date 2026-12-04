@@ -86,7 +86,9 @@ function renderLogoPreview() {
     }
 }
 
-function openSettings() { 
+function openSettings() {
+    try { renderOpenHelperSettings(); } catch (e) {}
+    try { if (typeof renderAiPanel === 'function') renderAiPanel(); } catch (e) {} 
     document.getElementById('settingsModal').classList.add('active'); 
     try { pmUpdateInstallRow(); } catch (e) {}
     try { renderUiModeCards(); } catch (e) {}

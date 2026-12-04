@@ -29,6 +29,7 @@ function openSearchModal() {
 }
 
 function closeSearchModal() {
+    if (typeof aiAbort === 'function') aiAbort();
     document.getElementById('searchModal').classList.remove('active');
     const inp = document.getElementById('globalSearchInput');
     inp.value = ''; SRCH.q = ''; SRCH.data = null; SRCH.scope = 'all'; SRCH.more = {};
@@ -148,7 +149,11 @@ function pmSearchRender() {
             rec.forEach(q => { h += `<div class="srch-row srch-recent" role="option" onclick="pmSearchUse(this.dataset.q)" data-q="${escapeHtml(q)}"><span class="srch-ico"><i class="fas fa-clock-rotate-left"></i></span><span class="srch-main"><span class="srch-title">${escapeHtml(q)}</span></span><i class="fas fa-arrow-turn-up srch-go"></i></div>`; });
             h += '</div>';
         }
-        h += `<div class="srch-empty${rec.length ? ' is-compact' : ''}"><i class="fas fa-magnifying-glass"></i><p>${escapeHtml(_t('sr_hint'))}</p><small>${escapeHtml(_t('sr_tip'))}</small></div>`;
+        if (typeof aiOn === 'function' && aiOn()) {
+            const act = (ico, k, fn) => `<div class="srch-row srch-recent srch-ai-act" role="option" onclick="closeSearchModal(); ${fn}"><span class="srch-ico is-ai"><i class="fas ${ico}"></i></span><span class="srch-main"><span class="srch-title">${escapeHtml(_t(k))}</span></span><i class="fas fa-arrow-right srch-go"></i></div>`;
+            h += `<div class="srch-group"><div class="srch-gh"><span><i class="fas fa-wand-magic-sparkles"></i> ${escapeHtml(_t('ai_title'))}</span></div>${act('fa-comments', 'ai_a_ask', 'aiAskDialog()')}${act('fa-list-check', 'ai_a_tasks', 'aiTasksFromText()')}${act('fa-file-lines', 'ai_a_week', 'aiWeeklyReport()')}</div>`;
+        }
+        h += `<div class="srch-empty${(rec.length || (typeof aiOn === 'function' && aiOn())) ? ' is-compact' : ''}"><i class="fas fa-magnifying-glass"></i><p>${escapeHtml(_t('sr_hint'))}</p><small>${escapeHtml(_t('sr_tip'))}</small></div>`;
         box.innerHTML = h;
         SRCH.items = [...box.querySelectorAll('.srch-row')];
         return;
@@ -163,10 +168,17 @@ function pmSearchRender() {
         `<button type="button" role="tab" class="srch-chip${SRCH.scope === sc ? ' is-on' : ''}" aria-selected="${SRCH.scope === sc}" onclick="pmSearchScope('${sc}')">${escapeHtml(_t('sr_scope_' + sc))}<span>${counts[sc]}</span></button>`).join('');
 
     const list = results.filter(r => _srchPasses(r, SRCH.scope));
+    const aiRow = (typeof aiOn === 'function' && aiOn() && SRCH.q.length >= 3)
+        ? `<div class="srch-group srch-ai-group"><div class="srch-row srch-ai-row" role="option" onclick="pmSearchAsk(SRCH.q)">
+            <span class="srch-ico is-ai"><i class="fas fa-wand-magic-sparkles"></i></span>
+            <span class="srch-main"><span class="srch-title">${escapeHtml(_tf('ai_srch_ask', { q: SRCH.q }))}</span><span class="srch-meta">${escapeHtml(_t('ai_srch_ask_d'))}</span></span>
+            <i class="fas fa-arrow-right srch-go"></i></div></div>` : '';
+    const aiFirst = aiRow && typeof aiLooksLikeQuestion === 'function' && aiLooksLikeQuestion(SRCH.q);
     if (cnt) cnt.textContent = list.length ? (list.length === 1 ? _t('sr_count_one') : _tf('sr_count', { n: list.length })) : '';
 
     if (!list.length) {
-        box.innerHTML = `<div class="srch-empty is-none"><i class="fas fa-magnifying-glass-minus"></i><p>${escapeHtml(_tf('sr_none_title', { q: SRCH.q }))}</p><small>${escapeHtml(_t('sr_none_hint'))}</small></div>`;
+        box.innerHTML = aiRow + `<div class="srch-empty is-none${aiRow ? ' is-compact' : ''}"><i class="fas fa-magnifying-glass-minus"></i><p>${escapeHtml(_tf('sr_none_title', { q: SRCH.q }))}</p><small>${escapeHtml(_t('sr_none_hint'))}</small></div>`;
+        SRCH.items = [...box.querySelectorAll('.srch-row')]; if (SRCH.items.length) _srchSetActive(0, true);
         return;
     }
 
@@ -197,7 +209,7 @@ function pmSearchRender() {
         if (shown.length < g.length) h += `<button type="button" class="srch-more" onclick="pmSearchMore('${type}')">${escapeHtml(_tf('sr_more', { n: g.length - shown.length }))}</button>`;
         h += '</div>';
     });
-    box.innerHTML = h;
+    box.innerHTML = aiFirst ? aiRow + h : h + aiRow;
     box.scrollTop = 0;
     SRCH.items = [...box.querySelectorAll('.srch-row')];
     _srchSetActive(0, true);
