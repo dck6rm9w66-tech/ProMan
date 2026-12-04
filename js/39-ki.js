@@ -432,7 +432,7 @@ async function aiEntRun() {
     if (txt.trim().length < 3) { document.getElementById('aiTxt')?.focus(); return; }
     const force = _aiEntForce;
     aiRun(signal => aiGenerate({ system: aiEntSystem(force), user: 'Text:\n"""\n' + aiClip(txt, aiBudget()) + '\n"""', schema: AI_ENT_SCHEMA, signal }),
-        res => { _aiEnt = aiEntNorm(res || {}, txt, force); aiEntPreview(); }, _t('ai_tasks_busy'));
+        res => { _aiEnt = aiEntEnrich(aiEntNorm(res || {}, txt, force)); aiEntPreview(); }, _t('ai_tasks_busy'));
 }
 function aiEntNorm(x, src, force) {
     const canStack = typeof uiAtLeast !== 'function' || uiAtLeast('medium');
@@ -465,7 +465,7 @@ function aiEntNorm(x, src, force) {
         inferred: new Set((Array.isArray(x.inferred) ? x.inferred : []).map(f => String(f).toLowerCase()))
     };
 }
-function aiEntSetType(tp) { if (!_aiEnt) return; if (tp === 'stack' && !['active', 'paused', 'completed'].includes(_aiEnt.status)) _aiEnt.status = 'active'; if (tp === 'task' && ['active', 'paused', 'completed'].includes(_aiEnt.status)) _aiEnt.status = typeof firstWorkStatus === 'function' ? firstWorkStatus() : ''; _aiEnt.type = tp; aiEntPreview(); }
+function aiEntSetType(tp) { if (!_aiEnt) return; if (tp === 'stack' && !['active', 'paused', 'completed'].includes(_aiEnt.status)) _aiEnt.status = 'active'; if (tp === 'task' && ['active', 'paused', 'completed'].includes(_aiEnt.status)) _aiEnt.status = typeof firstWorkStatus === 'function' ? firstWorkStatus() : ''; _aiEnt.type = tp; _aiEnt.items = _aiEnt.items.filter(it => !it.past || it.fromText); aiEntEnrich(_aiEnt); aiEntPreview(); }
 function aiEntPreview() {
     const e = _aiEnt; if (!e) return;
     const isTask = e.type === 'task';
@@ -500,7 +500,7 @@ function aiEntPreview() {
         <input type="checkbox" class="ai-check" ${c.on ? 'checked' : ''} onchange="_aiEnt.items[${i}].on=this.checked">
         <input type="text" class="ai-cl-title" value="${escapeHtml(c.title)}" oninput="_aiEnt.items[${i}].title=this.value">
         ${c.date ? `<span class="ai-chip is-due"><i class="fas fa-calendar"></i>${escapeHtml(aiFmt(c.date))}</span>` : ''}${c.hours ? `<span class="ai-chip"><i class="fas fa-clock"></i>${c.hours} h</span>` : ''}
-        ${c.fromText ? '' : `<span class="ai-chip is-sug" title="${escapeHtml(_t('ai_suggested'))}"><i class="fas fa-wand-magic-sparkles"></i>${escapeHtml(_t('ai_sug_short'))}</span>`}</label>`).join('');
+        ${c.k ? `<span class="ai-chip is-past" title="${escapeHtml(_t('ai_from_past_t'))}"><i class="fas fa-clock-rotate-left"></i>${escapeHtml(_tf('ai_n_times', { n: c.k.count }))}</span>` : (c.fromText ? '' : `<span class="ai-chip is-sug" title="${escapeHtml(_t('ai_suggested'))}"><i class="fas fa-wand-magic-sparkles"></i>${escapeHtml(_t('ai_sug_short'))}</span>`)}</label>`).join('');
     const links = e.links.map((l, i) => { const th = attThumbHtml(l.entry); return `<label class="ai-cl-row ai-link-row"><input type="checkbox" class="ai-check" ${l.on ? 'checked' : ''} onchange="_aiEnt.links[${i}].on=this.checked">
         <span class="att-thumb sm ${th.cls.replace('has-img', '')}">${l.entry.kind === 'link' ? '<i class="fas fa-globe"></i>' : th.html.includes('<img') ? '<i class="fas fa-file"></i>' : th.html}</span>
         <span class="ai-link-t"><b>${escapeHtml(l.entry.name)}</b><small>${escapeHtml(l.entry.path)}</small></span></label>`; }).join('');
@@ -511,7 +511,7 @@ function aiEntPreview() {
         </div>
         <div class="ai-ent-grid">${grid}</div>
         <div class="ai-ent-sec"><span class="form-label">${escapeHtml(t('t_rtf'))}</span><textarea class="ai-ent-notes" rows="3" oninput="_aiEnt.notes=this.value">${escapeHtml(e.notes)}</textarea></div>
-        <div class="ai-ent-sec"><span class="form-label">${escapeHtml(_t(isTask ? 'ai_e_cl' : 'ai_e_ms'))}</span>${items ? `<div class="ai-cl-list">${items}</div>` : `<p class="ai-sub">${escapeHtml(_t('ai_e_none'))}</p>`}</div>
+        <div class="ai-ent-sec"><span class="form-label">${escapeHtml(_t(isTask ? 'ai_e_cl' : 'ai_e_ms'))}</span>${e.basis ? `<p class="ai-sub ai-basis-line"><i class="fas fa-clock-rotate-left"></i> ${escapeHtml(_tf('ai_cl_basis', { n: e.basis.n }))}${e.basis.ratio ? ' · ' + escapeHtml(_tf(e.basis.ratio >= 1 ? 'ai_ratio_more' : 'ai_ratio_less', { p: Math.round(Math.abs(e.basis.ratio - 1) * 100) })) : ''}</p>` : ''}${items ? `<div class="ai-cl-list">${items}</div>` : `<p class="ai-sub">${escapeHtml(_t('ai_e_none'))}</p>`}</div>
         ${med ? `<div class="ai-ent-sec"><span class="form-label">${escapeHtml(_t(isTask ? 'att_title' : 'ai_e_links_stack'))}</span>${links ? `<div class="ai-cl-list">${links}</div>` : `<p class="ai-sub">${escapeHtml(_t('ai_e_nolinks'))}</p>`}</div>` : ''}
         <p class="ai-legend"><i class="fas fa-wand-magic-sparkles"></i> ${escapeHtml(_t('ai_e_legend'))}</p>
     </div>`,
@@ -666,64 +666,159 @@ function aiTaskOpenInModal() {
     }
 }
 
-/* ═══ 2 · Checkliste vorschlagen (Aufgaben-Dialog) ══════ */
-const AI_CL_SCHEMA = { type: 'object', required: ['items'], properties: { items: { type: 'array', maxItems: 8, items: { type: 'object', required: ['title'], properties: { title: { type: 'string' }, hours: { type: 'number' } } } } } };
-let _aiCl = [];
-function aiSimilarTasks(title, excludeId, n) {
-    const words = String(title || '').toLowerCase().split(/[^a-zäöüéèàç0-9]+/i).filter(w => w.length > 3);
-    if (!words.length) return [];
-    return (appData.tasks || []).filter(t => t.id !== excludeId && (t.checklist || []).length)
-        .map(t => { const h = String(t.projectName || '').toLowerCase(); return { t, s: words.reduce((a, w) => a + (h.includes(w) ? 1 : 0), 0) + (isTaskDone(t) ? 0.3 : 0) }; })
-        .filter(x => x.s >= 1).sort((a, b) => b.s - a.s).slice(0, n || 3).map(x => x.t);
+/* ═══ 2 · Checkliste vorschlagen (Aufgaben-Dialog) ══════
+   Vergleicht mit vergangenen, vergleichbaren Aufgaben bzw. Stacks
+   (ähnlicher Titel, gleicher Stakeholder, gleicher Bucket):
+   • häufige Punkte, die hier fehlen, werden ergänzt
+   • frühere Zeitschätzungen (Ø) und tatsächlicher Aufwand fliessen ein
+   • bestehende Schätzungen werden mit dem Ø verglichen */
+const AI_CL_SCHEMA = { type: 'object', required: ['items'], properties: { items: { type: 'array', maxItems: 10, items: { type: 'object', required: ['title'], properties: { title: { type: 'string' }, hours: { type: 'number' }, source: { type: 'string', enum: ['past', 'new'] } } } } } };
+const AI_STOP = new Set(['und', 'oder', 'der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'für', 'fuer', 'mit', 'von', 'zum', 'zur', 'auf', 'aus', 'bei', 'nach', 'the', 'and', 'for', 'with', 'les', 'des', 'pour', 'avec']);
+let _aiCl = [], _aiClEst = [], _aiClInfo = null;
+function aiWords(s) { return String(s || '').toLowerCase().replace(/[^a-zäöüéèàç0-9 ]+/g, ' ').split(/\s+/).filter(w => w.length > 2 && !AI_STOP.has(w)).map(w => w.slice(0, 6)); }
+function aiTitleSim(a, b) { const A = new Set(aiWords(a)), B = new Set(aiWords(b)); if (!A.size || !B.size) return 0; let n = 0; A.forEach(w => { if (B.has(w)) n++; }); return 2 * n / (A.size + B.size); }
+function aiEntDone(e, type) { return type === 'stack' ? e.status === 'completed' : isTaskDone(e); }
+/* Vergleichbare Aufgaben/Stacks mit Checkliste finden */
+function aiComparables(ctx, max) {
+    const type = ctx.type || 'task';
+    const pool = type === 'stack' ? (appData.projectStacks || []) : (appData.tasks || []);
+    const tw = new Set(aiWords(ctx.title));
+    return pool.filter(e => e.id !== ctx.id && (e.checklist || []).some(c => c && c.title)).map(e => {
+        const st = type === 'task' ? aiStackOf(e) : {};
+        const sh = e.stakeholderId || st.stakeholderId || '', bk = e.bucket || st.bucket || '';
+        const ov = aiWords(type === 'stack' ? e.name : e.projectName).filter(w => tw.has(w)).length;
+        const shM = !!(ctx.stakeholderId && sh === ctx.stakeholderId), bkM = !!(ctx.bucket && bk === ctx.bucket);
+        const score = ov * 2 + (shM ? 2 : 0) + (bkM ? 1.5 : 0) + (type === 'task' && ctx.stackId && e.projectStackId === ctx.stackId ? 0.5 : 0) + (aiEntDone(e, type) ? 0.5 : 0);
+        const why = [ov ? 'title' : '', shM ? 'sh' : '', bkM ? 'bk' : ''].filter(Boolean);
+        return { e, score, why, done: aiEntDone(e, type), name: type === 'stack' ? e.name : e.projectName };
+    }).filter(x => x.score >= 2 && x.why.length).sort((a, b) => b.score - a.score).slice(0, max || 6);
 }
+/* Punkte der Vergleichs-Einträge zusammenfassen: Titel, wie oft, Ø Schätzung */
+function aiClusterItems(comps) {
+    const cl = [];
+    comps.forEach((c, ci) => (c.e.checklist || []).forEach(it => {
+        if (!it || !it.title) return;
+        let k = cl.find(x => aiTitleSim(x.title, it.title) >= 0.5);
+        if (!k) { k = { title: it.title, src: new Set(), hs: [] }; cl.push(k); }
+        k.src.add(ci);
+        const h = (parseInt(it.duration, 10) || 0) / 60; if (h > 0) k.hs.push(h);
+    }));
+    cl.forEach(k => { k.count = k.src.size; k.avg = k.hs.length ? Math.round(k.hs.reduce((a, b) => a + b, 0) / k.hs.length * 4) / 4 : 0; });
+    return cl.sort((a, b) => b.count - a.count);
+}
+/* Tatsächlicher Aufwand vs. Schätzung bei erledigten Vergleichsaufgaben */
+function aiEffortRatio(comps) {
+    const r = comps.filter(c => c.done).map(c => {
+        const est = parseFloat(c.e.estimatedTime) || 0;
+        const logs = (appData.timeLogs || []).filter(l => l.taskId === c.e.id).reduce((a, l) => a + (parseFloat(l.hours) || 0), 0);
+        const act = logs || parseFloat(c.e.spentTime) || 0;
+        return est > 0 && act > 0 ? Math.max(0.3, Math.min(3, act / est)) : 0;
+    }).filter(Boolean);
+    return r.length >= 2 ? Math.round(r.reduce((a, b) => a + b, 0) / r.length * 100) / 100 : 0;
+}
+function aiClMatch(clusters, title) { let best = null, bs = 0; clusters.forEach(k => { const s = aiTitleSim(k.title, title); if (s > bs) { bs = s; best = k; } }); return bs >= 0.5 ? best : null; }
+function aiFmtH(h) { return (Math.round(h * 100) / 100).toString().replace('.', aiLang() === 'en' ? '.' : ','); }
+
 async function aiSuggestChecklist() {
     const title = document.getElementById('t_project').value.trim();
     if (!title) { showToast(_t('ai_need_title'), 'warning'); return; }
     if (!(await aiReady())) return;
     aiOpen(_t('ai_cl_title'), '', '');
-    const existing = readChecklistFromModal('#t_checklist_container').map(c => c.title).filter(Boolean);
-    const desc = aiClip(aiPlain(document.getElementById('t_desc_rte').innerHTML), 1200);
-    const stack = aiStackName(document.getElementById('t_projectStack').value);
-    const sim = aiSimilarTasks(title, document.getElementById('taskId').value, 3);
-    const user = `Aufgabe: ${title}${stack ? '\nStack/Projekt: ' + stack : ''}${desc ? '\nBeschreibung: ' + desc : ''}
+    const rows = readChecklistFromModal('#t_checklist_container');
+    const existing = rows.map(c => c.title).filter(Boolean);
+    const desc = aiClip(aiPlain(document.getElementById('t_desc_rte').innerHTML), 1000);
+    const stackId = document.getElementById('t_projectStack').value;
+    const stObj = (appData.projectStacks || []).find(x => x.id === stackId) || {};
+    const ctx = { type: 'task', id: document.getElementById('taskId').value, title, stackId,
+        stakeholderId: document.getElementById('t_stakeholder').value || stObj.stakeholderId || '', bucket: document.getElementById('t_bucket').value || stObj.bucket || '' };
+    const comps = aiComparables(ctx, 6);
+    const clusters = aiClusterItems(comps);
+    const minCount = comps.length >= 3 ? 2 : 1;
+    const missing = clusters.filter(k => k.count >= minCount && !existing.some(t => aiTitleSim(t, k.title) >= 0.5)).slice(0, 10);
+    const ratio = aiEffortRatio(comps);
+    /* Bestehende Schätzungen mit Ø vergleichen */
+    _aiClEst = rows.map(r => { const k = aiClMatch(clusters, r.title); const cur = (parseInt(r.duration, 10) || 0) / 60;
+        return k && k.avg > 0 && (!cur || Math.abs(cur - k.avg) / k.avg > 0.3) ? { on: true, id: r.id, title: r.title, cur, avg: k.avg, n: k.hs.length } : null; }).filter(Boolean);
+    _aiClInfo = { comps, ratio, sh: aiShName(ctx.stakeholderId), bk: ctx.bucket };
+    const why = c => c.why.map(w => ({ title: 'ähnlicher Titel', sh: 'gleicher Stakeholder', bk: 'gleicher Bucket' }[w])).join(', ');
+    const user = `Aufgabe: ${title}${aiStackName(stackId) ? '\nStack: ' + aiStackName(stackId) : ''}${ctx.stakeholderId ? '\nStakeholder: ' + aiShName(ctx.stakeholderId) : ''}${ctx.bucket ? '\nBucket: ' + ctx.bucket : ''}${desc ? '\nBeschreibung: ' + desc : ''}
 Bereits vorhandene Punkte: ${existing.length ? existing.map(x => '«' + x + '»').join(', ') : '(keine)'}
-${sim.length ? 'Checklisten ähnlicher Aufgaben als Orientierung:\n' + sim.map(t => '- ' + aiClip(t.projectName, 60) + ': ' + t.checklist.slice(0, 10).map(c => c.title).join('; ')).join('\n') : ''}`;
-    const system = `Du schlägst für eine Aufgabe in der Projektmanagement-App ProMan konkrete, umsetzbare Checklistenpunkte vor.
-- 3 bis 8 Punkte in sinnvoller Reihenfolge, je max. 8 Wörter, mit Verb (z. B. «Entwurf an Kunde senden»).
-- Keine Punkte, die schon vorhanden sind. Orientiere dich an ähnlichen Aufgaben, wenn sie passen.
-- hours: realistische Schätzung in Stunden (0.25 bis 8), 0 wenn unklar.
+${comps.length ? `Vergleichbare frühere Aufgaben (${comps.length}):\n` + comps.map(c => `- ${aiClip(c.name, 60)} (${why(c)}${c.done ? ', erledigt' : ''}): ` + c.e.checklist.slice(0, 12).map(it => it.title + (it.duration ? ' [' + aiFmtH(it.duration / 60) + ' h]' : '')).join('; ')).join('\n') : 'Keine vergleichbaren früheren Aufgaben.'}
+${missing.length ? 'Häufige Punkte aus vergleichbaren Aufgaben, die hier fehlen:\n' + missing.map(k => `- ${k.title} (${k.count}× vorhanden${k.avg ? ', Ø geschätzt ' + aiFmtH(k.avg) + ' h' : ''})`).join('\n') : ''}
+${ratio ? `Erfahrung: Vergleichbare erledigte Aufgaben brauchten im Schnitt das ${aiFmtH(ratio)}-Fache der Schätzung.` : ''}`;
+    const system = `Du schlägst für eine Aufgabe in der Projektmanagement-App ProMan Checklistenpunkte vor und stützt dich dabei auf vergleichbare frühere Aufgaben (gleicher Stakeholder, gleicher Bucket, ähnlicher Titel).
+- Übernimm passende fehlende Punkte aus vergleichbaren Aufgaben (source «past») und formuliere sie passend zu dieser Aufgabe.
+- Ergänze nur dann neue Punkte (source «new»), wenn wichtige Schritte fehlen. Insgesamt 3 bis 10 Punkte in sinnvoller Reihenfolge, je max. 8 Wörter mit Verb.
+- Keine Punkte, die schon vorhanden sind.
+- hours: Aufwand in Stunden (0.25 bis 16). Orientiere dich an den früheren Ø-Schätzungen${ratio ? ' und korrigiere mit dem Erfahrungsfaktor' : ''}; 0 wenn unklar.
 Schreibe auf ${aiLangName()}.`;
     aiRun(signal => aiGenerate({ system, user, schema: AI_CL_SCHEMA, signal }), res => {
         const ex = existing.map(x => x.toLowerCase());
-        _aiCl = ((res && res.items) || []).map(x => ({ on: true, title: aiClip(String(x.title || '').trim(), 120), hours: (parseFloat(x.hours) > 0 && parseFloat(x.hours) <= 40) ? Math.round(parseFloat(x.hours) * 4) / 4 : 0 }))
-            .filter(x => x.title && !ex.includes(x.title.toLowerCase())).slice(0, 8);
+        const num = v => { const n = parseFloat(v); return n > 0 && n <= 40 ? Math.round(n * 4) / 4 : 0; };
+        _aiCl = ((res && res.items) || []).map(x => { const tt = aiClip(String(x.title || '').trim(), 120); const k = aiClMatch(clusters, tt);
+            return { on: true, title: tt, hours: num(x.hours) || (k ? k.avg : 0), past: !!k || x.source === 'past', k }; })
+            .filter(x => x.title && !ex.includes(x.title.toLowerCase()) && !existing.some(t => aiTitleSim(t, x.title) >= 0.6));
+        /* Häufige fehlende Punkte sicher mitnehmen, auch wenn das Modell sie ausgelassen hat */
+        missing.filter(k => k.count >= Math.max(2, minCount) && !_aiCl.some(x => aiTitleSim(x.title, k.title) >= 0.5))
+            .forEach(k => _aiCl.push({ on: true, title: k.title, hours: k.avg ? Math.round(k.avg * (ratio || 1) * 4) / 4 : 0, past: true, k }));
+        _aiCl = _aiCl.slice(0, 12);
         aiClPreview();
     }, _t('ai_cl_busy'));
 }
 function aiClPreview() {
-    if (!_aiCl.length) { aiSet(`<div class="ai-empty"><i class="fas fa-list-check"></i><p>${escapeHtml(_t('ai_cl_none'))}</p></div>`, `<button class="secondary" onclick="aiClose()">${escapeHtml(t('close'))}</button><button onclick="aiSuggestChecklist()"><i class="fas fa-rotate"></i> ${escapeHtml(_t('ai_again'))}</button>`); return; }
-    aiSet(`<p class="ai-sub">${escapeHtml(_t('ai_cl_sub'))}</p><div class="ai-cl-list">${_aiCl.map((x, i) => `<label class="ai-cl-row">
-        <input type="checkbox" class="ai-check" checked onchange="_aiCl[${i}].on=this.checked; aiClFoot()">
+    const info = _aiClInfo || { comps: [] };
+    const basis = info.comps.length
+        ? `<details class="ai-basis"><summary><i class="fas fa-clock-rotate-left"></i> ${escapeHtml(_tf('ai_cl_basis', { n: info.comps.length }))}${info.sh ? ` · ${escapeHtml(info.sh)}` : ''}${info.bk ? ` · ${escapeHtml(info.bk)}` : ''}</summary>
+            <ul>${info.comps.map(c => `<li>${escapeHtml(c.name || '')} <small>${c.why.map(w => escapeHtml(_t('ai_why_' + w))).join(' · ')}${c.done ? ' · ' + escapeHtml(_t('ai_why_done')) : ''}</small></li>`).join('')}</ul>
+            ${info.ratio ? `<p class="ai-ratio"><i class="fas fa-scale-balanced"></i> ${escapeHtml(_tf(info.ratio >= 1 ? 'ai_ratio_more' : 'ai_ratio_less', { p: Math.round(Math.abs(info.ratio - 1) * 100) }))}</p>` : ''}</details>`
+        : `<p class="ai-sub"><i class="fas fa-circle-info"></i> ${escapeHtml(_t('ai_cl_nobasis'))}</p>`;
+    const items = _aiCl.map((x, i) => `<label class="ai-cl-row ${x.past ? '' : 'is-sug'}">
+        <input type="checkbox" class="ai-check" ${x.on ? 'checked' : ''} onchange="_aiCl[${i}].on=this.checked; aiClFoot()">
         <input type="text" class="ai-cl-title" value="${escapeHtml(x.title)}" oninput="_aiCl[${i}].title=this.value">
-        ${x.hours ? `<span class="ai-chip"><i class="fas fa-clock"></i>${x.hours} h</span>` : ''}</label>`).join('')}</div>`);
+        ${x.k ? `<span class="ai-chip is-past" title="${escapeHtml(_t('ai_from_past_t'))}"><i class="fas fa-clock-rotate-left"></i>${escapeHtml(_tf('ai_n_times', { n: x.k.count }))}</span>` : (x.past ? '' : `<span class="ai-chip is-sug"><i class="fas fa-wand-magic-sparkles"></i>${escapeHtml(_t('ai_new'))}</span>`)}
+        <span class="ai-hrs"><input type="number" min="0" step="0.25" value="${x.hours || ''}" placeholder="h" onchange="_aiCl[${i}].hours=parseFloat(this.value)||0" title="${escapeHtml(_t('cl_dur_title'))}"><small>h</small></span></label>`).join('');
+    const est = _aiClEst.length ? `<h4 class="ai-h">${escapeHtml(_t('ai_est_h'))}</h4><p class="ai-sub">${escapeHtml(_t('ai_est_sub'))}</p><div class="ai-cl-list">${_aiClEst.map((x, i) => `<label class="ai-cl-row ai-est-row">
+        <input type="checkbox" class="ai-check" checked onchange="_aiClEst[${i}].on=this.checked; aiClFoot()">
+        <span class="ai-est-t">${escapeHtml(x.title)}</span>
+        <span class="ai-est-v"><s>${x.cur ? aiFmtH(x.cur) + ' h' : '–'}</s><i class="fas fa-arrow-right"></i><b>${aiFmtH(x.avg)} h</b><small>${escapeHtml(_tf('ai_est_n', { n: x.n }))}</small></span></label>`).join('')}</div>` : '';
+    if (!_aiCl.length && !_aiClEst.length) { aiSet(basis + `<div class="ai-empty"><i class="fas fa-list-check"></i><p>${escapeHtml(_t('ai_cl_none'))}</p></div>`, `<button class="secondary" onclick="aiClose()">${escapeHtml(t('close'))}</button><button onclick="aiSuggestChecklist()"><i class="fas fa-rotate"></i> ${escapeHtml(_t('ai_again'))}</button>`); return; }
+    aiSet(basis + (_aiCl.length ? `<h4 class="ai-h">${escapeHtml(_t('ai_cl_new_h'))}</h4><p class="ai-sub">${escapeHtml(_t('ai_cl_sub'))}</p><div class="ai-cl-list">${items}</div>` : '') + est);
     aiClFoot();
 }
 function aiClFoot() {
-    const n = _aiCl.filter(x => x.on).length;
+    const n = _aiCl.filter(x => x.on).length + _aiClEst.filter(x => x.on).length;
     aiSet(undefined, `<button class="secondary" onclick="aiSuggestChecklist()"><i class="fas fa-rotate"></i> ${escapeHtml(_t('ai_again'))}</button><span style="flex:1"></span>
         <button class="secondary" onclick="aiClose()">${escapeHtml(t('cancel'))}</button>
-        <button ${n ? '' : 'disabled'} onclick="aiClApply()"><i class="fas fa-plus"></i> ${escapeHtml(_tf('ai_cl_apply', { n }))}</button>`);
+        <button ${n ? '' : 'disabled'} onclick="aiClApply()"><i class="fas fa-check"></i> ${escapeHtml(_tf('ai_cl_apply', { n }))}</button>`);
 }
 function aiClApply() {
     const c = document.getElementById('t_checklist_container');
     const items = _aiCl.filter(x => x.on && x.title.trim());
     items.forEach(x => renderTaskChecklistItem(c, x.title.trim(), false, '', '', generateId(), '', x.hours ? Math.round(x.hours * 60) : null));
+    let adj = 0;
+    _aiClEst.filter(x => x.on).forEach(x => {
+        const row = c.querySelector(`.checklist-item[data-id="${x.id}"]`); const inp = row && row.querySelector('.cl-dur-hours');
+        if (inp) { inp.value = x.avg; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); inp.closest('.clr-dur')?.classList.add('has-val'); adj++; }
+    });
     try { clSumDuration(); } catch (e) {}
     aiClose();
-    const added = [...c.children].slice(-items.length);
+    const added = items.length ? [...c.children].slice(-items.length) : [];
     if (typeof PM !== 'undefined' && PM.level && PM.level()) added.forEach((el, i) => PM.run(el, { opacity: [0, 1], y: [6, 0] }, { duration: 0.2, delay: i * 0.03, ease: PM.EASE_OUT }));
     if (added[0]) added[0].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    showToast(_tf('ai_cl_added', { n: items.length }));
+    showToast(adj ? _tf('ai_cl_added_adj', { n: items.length, m: adj }) : _tf('ai_cl_added', { n: items.length }));
+}
+/* Für «Aufgabe/Stack aus Text»: fehlende Punkte aus vergleichbaren Einträgen ergänzen, Aufwand an Ø anpassen */
+function aiEntEnrich(e) {
+    const comps = aiComparables({ type: e.type, id: '', title: e.name, stackId: e.stackId, stakeholderId: e.stakeholderId, bucket: e.bucket }, 6);
+    if (!comps.length) { e.basis = null; return e; }
+    const clusters = aiClusterItems(comps), ratio = e.type === 'task' ? aiEffortRatio(comps) : 0;
+    e.items.forEach(it => { const k = aiClMatch(clusters, it.title); if (k) { it.k = k; if (!it.hours && k.avg) it.hours = Math.round(k.avg * (ratio || 1) * 4) / 4; } });
+    const minCount = comps.length >= 3 ? 2 : 1;
+    clusters.filter(k => k.count >= minCount && !e.items.some(it => aiTitleSim(it.title, k.title) >= 0.5)).slice(0, 6)
+        .forEach(k => e.items.push({ on: true, title: k.title, date: '', hours: k.avg ? Math.round(k.avg * (ratio || 1) * 4) / 4 : 0, fromText: false, k, past: true }));
+    e.items = e.items.slice(0, 16);
+    e.basis = { n: comps.length, ratio, names: comps.map(c => c.name) };
+    return e;
 }
 
 /* ═══ 3 · Berichte ═══════════════════════════════════════

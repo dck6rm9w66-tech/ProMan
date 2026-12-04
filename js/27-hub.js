@@ -118,7 +118,14 @@ function renderToday(c) {
     const _inBreak = _hasBrk && _nowMins >= _brk.s && _nowMins < _brk.e;
     const _brkTitle = _hasBrk ? _tf('wt_break_mark', { a: wtMinToHM(_brk.s), b: wtMinToHM(_brk.e) }) : '';
     const _breakSpan = _hasBrk ? `<b class="wk-break-span${_inBreak ? ' is-now' : ''}" style="left:${_pct(_brk.s - _ws)}%; width:${_pct(_brk.e - _brk.s)}%" title="${_brkTitle}"></b>` : '';
-    const _trackScale = _spanOk ? `<div class="wk-track-scale"><span>${wtMinToHM(_ws)}</span>${_hasBrk ? `<span class="wk-track-scale-brk${_inBreak ? ' is-now' : ''}" style="left:${Math.max(22, Math.min(78, _pct((_brk.s + _brk.e) / 2 - _ws)))}%"><i class="fas fa-mug-hot"></i> ${wtMinToHM(_brk.s)}–${wtMinToHM(_brk.e)}</span>` : ''}<span>${wtMinToHM(_we)} · ${ttNum(_span / 60)} h</span></div>` : '';
+    /* Markierung «Soll bis jetzt»: wie weit die heutige Soll-Arbeitszeit fortgeschritten ist */
+    const _showNow = info.target > 0 && _spanOk && _nowMins > _ws && _nowMins < _we;
+    const _ahead = _booked + 0.01 >= _elapsed;
+    const _nowTitle = _tf('hub_now_mark', { h: ttNum(_elapsed), t: wtMinToHM(_nowMins) });
+    const _brkMidPct = _hasBrk ? Math.max(22, Math.min(78, _pct((_brk.s + _brk.e) / 2 - _ws))) : -100;
+    const _nowLbl = _showNow && _elapsedPct >= 8 && _elapsedPct <= 92;   /* Überlappung wird nach dem Rendern geprüft */
+    const _nowMark = _showNow ? `<b class="wk-now-mark${_ahead ? ' is-ahead' : ''}" style="left:${_elapsedPct}%" title="${_nowTitle}" aria-label="${_nowTitle}"></b>` : '';
+    const _trackScale = _spanOk ? `<div class="wk-track-scale"><span>${wtMinToHM(_ws)}</span>${_hasBrk ? `<span class="wk-track-scale-brk${_inBreak ? ' is-now' : ''}" style="left:${Math.max(22, Math.min(78, _pct((_brk.s + _brk.e) / 2 - _ws)))}%"><i class="fas fa-mug-hot"></i> ${wtMinToHM(_brk.s)}–${wtMinToHM(_brk.e)}</span>` : ''}${_nowLbl ? `<span class="wk-track-scale-now${_ahead ? ' is-ahead' : ''}" style="left:${_elapsedPct}%">${_tf('hub_now_short', { h: ttNum(_elapsed) })}</span>` : ''}<span>${wtMinToHM(_we)} · ${ttNum(_span / 60)} h</span></div>` : '';
 
     let html = `<div class="wk-today">`;
 
@@ -137,6 +144,7 @@ function renderToday(c) {
                 ${_breakSpan}
                 <span class="wk-track-label">${_tf('hub_open_of', { a: ttNum(_openToTarget), b: ttNum(_target) })}</span>
             </div>
+            ${_nowMark}
             ${_trackScale}
             </div>
             <p class="wk-hero-note">${info.missing > 0.01
@@ -231,6 +239,7 @@ function renderToday(c) {
 
     html += `</div>`;
     c.innerHTML = html;
+    hubNowLabelFit(c);
 
     /* Karten mit der bestehenden createTaskCard() füllen */
     const fill = (id, list) => {
@@ -381,3 +390,13 @@ function ttHeuteBook(iso){
         if (box) box.scrollIntoView({ behavior:'smooth', block:'center' });
     }, 120);
 }
+
+/* «Soll»-Beschriftung unter der Schiene ausblenden, wenn sie andere Beschriftungen überdeckt */
+function hubNowLabelFit(root) {
+    requestAnimationFrame(() => (root || document).querySelectorAll('.wk-track-scale-now').forEach(l => {
+        const r = l.getBoundingClientRect();
+        const hit = [...l.parentElement.children].some(o => { if (o === l) return false; const q = o.getBoundingClientRect(); return q.width && r.left < q.right + 6 && r.right > q.left - 6; });
+        l.hidden = hit;
+    }));
+}
+window.addEventListener('resize', () => hubNowLabelFit());
