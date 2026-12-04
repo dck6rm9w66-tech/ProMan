@@ -16,7 +16,6 @@ body:not(.pm-ai-on) .ai-only, body:not(.pm-ai-on) .ai-only:not(#_):not(#_){ disp
 .ai-inline-btn:not(#_):hover{ border-color:color-mix(in srgb, var(--ai) 45%, var(--border-color)) !important; color:var(--ai-ink) !important; }
 .pm-sec-row{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; }
 .pm-sec-row > .pm-sec{ margin:0 !important; }
-#stackAiBtn:not(#_){ margin-left:auto; margin-right:6px; }
 #fileViewerModal .modal-header{ gap:10px; }
 #fvAiBtn:not(#_){ margin-left:auto; }
 .ai-ms-ico{ background:var(--ai-soft); color:var(--ai); width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:17px; flex:none; }
@@ -36,7 +35,7 @@ body:not(.pm-ai-on) .ai-only, body:not(.pm-ai-on) .ai-only:not(#_):not(#_){ disp
 #aiModal .ai-foot > span[style*="flex:1"]{ min-width:0; }
 
 /* Start-Karten */
-.ai-cards{ display:grid; gap:10px; }
+.ai-cards{ display:grid; gap:10px; grid-template-columns:minmax(0, 1fr); }
 .ai-card:not(#_){
   display:flex !important; align-items:center; gap:14px; width:100% !important; height:auto !important; min-height:64px !important;
   padding:12px 14px !important; margin:0 !important; text-align:left; justify-content:flex-start !important;
@@ -50,6 +49,24 @@ body:not(.pm-ai-on) .ai-only, body:not(.pm-ai-on) .ai-only:not(#_):not(#_){ disp
 .ai-card small{ display:block; font-size:12.5px; color:var(--text-muted); font-weight:400; margin-top:2px; line-height:1.4; }
 .ai-stack-list{ display:flex; flex-direction:column; gap:4px; max-height:52vh; overflow-y:auto; }
 .ai-stack-list .ai-ref-d{ white-space:nowrap; }
+.ai-home-h{ font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--text-muted); margin:18px 0 8px; }
+.ai-cards.is-grid{ grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+.ai-card:not(#_){ min-width:0 !important; white-space:normal !important; }
+.ai-card > span:last-child{ min-width:0; }
+.ai-card.is-small:not(#_){ min-height:56px !important; padding:10px 12px !important; gap:12px; }
+.ai-card.is-small .ai-card-ico{ width:34px; height:34px; border-radius:10px; font-size:14px; }
+.ai-card.is-small b{ font-size:13.5px; }
+.ai-card.is-small small{ font-size:12px; }
+.ai-filters{ display:grid; grid-template-columns:1.3fr 1fr 1fr; gap:10px; margin:0 0 16px; padding:12px; border-radius:12px; background:var(--bg-color); }
+.ai-filters label{ display:flex; flex-direction:column; gap:4px; min-width:0; }
+.ai-filters select:not(#_){ height:36px !important; min-height:0 !important; margin:0 !important; font-size:13.5px !important; padding:0 10px !important; background-color:var(--surface-color) !important; }
+.ai-pick-filter{ display:flex; align-items:center; gap:10px; padding:0 12px; height:40px; border:1px solid var(--border-color); border-radius:10px; margin-bottom:10px; color:var(--text-muted); }
+.ai-pick-filter:focus-within{ border-color:var(--ai); }
+#aiModal .ai-pick-filter input:not(#_){ flex:1; min-width:0; height:38px !important; min-height:0 !important; border:none !important; background:transparent !important; box-shadow:none !important; padding:0 !important; margin:0 !important; font-size:14px !important; outline:none; }
+.ai-ref[hidden], .ai-ref[hidden]:not(#_):not(#_){ display:none !important; }
+.ai-ref-t small{ color:var(--text-muted); font-weight:400; font-size:12px; }
+.dropdown-content > .dd-sep{ height:1px; background:var(--border-color); margin:4px 6px; }
+.dropdown-content > a.ai-dd > i:first-child{ color:var(--ai) !important; }
 .ai-privacy{ margin:16px 0 0; font-size:12px; color:var(--text-muted); display:flex; gap:8px; align-items:flex-start; line-height:1.45; }
 .ai-privacy i{ margin-top:2px; }
 
@@ -235,7 +252,7 @@ body:not(.pm-ai-on) .ai-only, body:not(.pm-ai-on) .ai-only:not(#_):not(#_){ disp
   #aiModal .ai-body{ padding:16px; }
   #aiModal .ai-foot{ padding:12px 16px calc(12px + env(safe-area-inset-bottom)); flex-wrap:wrap; }
   .ai-model-chip{ display:none; }
-  .ai-provs, .ai-fields{ grid-template-columns:1fr; }
-  #stackAiBtn, #stackAiBtn:not(#_){ display:none !important; }
+  .ai-provs, .ai-fields, .ai-filters{ grid-template-columns:1fr; }
+  .ai-cards.is-grid{ grid-template-columns:minmax(0, 1fr); }
   .ai-set-head{ flex-direction:column; }
 }
