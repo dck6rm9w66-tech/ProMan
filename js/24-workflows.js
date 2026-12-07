@@ -71,6 +71,7 @@ function wfConditionSentence(c, scope) {
     if (type === 'boolean') return tf(`wfs_b_${f}_${op === 'is_true' ? 1 : 0}`);
     if (type === 'risk') return tf({ equals: 'wfs_o_risk_eq', not_equals: 'wfs_o_risk_neq', risk_min: 'wfs_o_risk_min', not_empty: 'wfs_o_risk_any', is_empty: 'wfs_o_risk_none' }[op] || 'wfs_o_risk_eq');
     if (type === 'since' || type === 'until') return tf('wfs_o_' + op);
+    if (type === 'clock') return wfClockSentence(c);
     const map = {
         equals: type === 'text' ? 'wfs_o_eq_text' : type === 'number' ? 'wfs_o_eq_num' : 'wfs_o_eq',
         not_equals: type === 'text' ? 'wfs_o_neq_text' : type === 'number' ? 'wfs_o_neq_num' : 'wfs_o_neq',
@@ -135,6 +136,7 @@ function wfActionsText(wf) { return (wf.actions || []).map(a => { try { return w
    z. B. „Aufgabe wird abgeschlossen" alle Aufgaben betroffen. */
 function wfAffected(wf) {
     const out = { tasks: [], stacks: [] }; const tr = wf.trigger || '';
+    if (wfIsClockOnly(wf)) return out;   /* zeitgesteuert: läuft einmal, betrifft kein Element */
     const scope = tr.startsWith('task_') ? 'task' : tr.startsWith('stack_') ? 'stack' : 'both';
     const pass = (e) => { try { return evaluateConditions(e, wf.conditions, wf.conditionLogic); } catch (err) { return false; } };
     if (scope !== 'stack') (appData.tasks || []).forEach(x => {
@@ -257,12 +259,15 @@ function renderWorkflowsView(c) {
                     if (acts) r += row(t('wf_then'), ' style="background:var(--success); color:white;"', acts);
                     return r;
                 })()}
-                <div class="wfv-aff">
+                ${wfIsClockOnly(wf) ? `<div class="wfv-aff wfv-clock">
+                    <div class="wfv-aff-head"><b><i class="fas fa-clock"></i> ${_t('wfv_clock')}</b><span>${wf.active ? _tf('wfv_clock_next', { v: wfClockFmt(wfClockNext(wf)) }) : _t('wfv_inactive')}</span></div>
+                    <p class="wfv-none">${_t('wfv_clock_d')}</p>
+                </div>` : `<div class="wfv-aff">
                     <div class="wfv-aff-head"><b>${_t('wfv_affected')}</b><span>${_tf('wfv_counts', { t: aff.tasks.length, s: aff.stacks.length })}</span></div>
                     ${list.length ? `<div class="wfv-chips">${shown.map(x => x.html).join('')}
                         ${list.length > LIMIT ? `<button type="button" class="secondary wfv-more" onclick="wfvToggleMore('${wf.id}', event)">${open ? _t('wfv_less') : _tf('wfv_more', { n: list.length - LIMIT })}</button>` : ''}</div>`
                       : `<p class="wfv-none">${_t('wfv_none')}</p>`}
-                </div>
+                </div>`}
             </div>`;
         } catch (err) {
             console.error('Workflow konnte nicht dargestellt werden', wf, err);
@@ -320,6 +325,98 @@ function wfRefreshStatusActionRows() {
     });
 }
 
+/* ── Zeitbedingung «Es ist [Wochentag], [Uhrzeit]» ─────────────────────────
+   Wert: "tag|HH:MM" bzw. "tag|HH:MM|HH:MM" (zwischen). Wie alle Bedingungen löst sie pro Element
+   einmal aus, sobald sie zutrifft, und wird wieder scharf, wenn sie nicht mehr zutrifft:
+   «um 08:00» gilt bis Tagesende → genau eine Ausführung pro passendem Tag, auch wenn ProMan erst
+   um 10 Uhr geöffnet wird. Besteht ein Workflow NUR aus Zeitbedingungen, läuft er einmal
+   (nicht für jede Aufgabe) – für Benachrichtigungen, E-Mails, neue Aufgaben und KI-Berichte. */
+const WF_CLOCK_DAYS = ['daily', 'workdays', 'weekdays', 'weekend', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const WF_DOW = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+const WF_GLOBAL_ACTS = ['notif_bell', 'notif_toast', 'notif_modal', 'notif_push', 'send_email', 'create_task', 'create_stack', 'ai_period'];
+function wfClockParse(v) {
+    const [d, a, b] = String(v || '').split('|'); const ok = s => /^\d{1,2}:\d{2}$/.test(s || '');
+    return { d: WF_CLOCK_DAYS.includes(d) ? d : 'daily', a: ok(a) ? a.padStart(5, '0') : '08:00', b: ok(b) ? b.padStart(5, '0') : '17:00' };
+}
+function wfClockDayOk(d, date) {
+    const wd = date.getDay();
+    if (d === 'daily') return true;
+    if (d === 'weekdays') return wd >= 1 && wd <= 5;
+    if (d === 'weekend') return wd === 0 || wd === 6;
+    if (d === 'workdays') return ((appData.settings && appData.settings.workDays) || [1, 2, 3, 4, 5]).includes(wd);
+    return WF_DOW[d] === wd;
+}
+const wfHm = s => { const [h, m] = String(s).split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+function wfClockMatch(cond, now = new Date()) {
+    const c = wfClockParse(cond.value), m = now.getHours() * 60 + now.getMinutes();
+    if (cond.operator === 'clock_between') {
+        const A = wfHm(c.a), B = wfHm(c.b);
+        if (A <= B) return wfClockDayOk(c.d, now) && m >= A && m < B;
+        /* über Mitternacht (z. B. 22:00–06:00): Abend am gewählten Tag, Morgen am Folgetag */
+        const y = new Date(now); y.setDate(y.getDate() - 1);
+        return (m >= A && wfClockDayOk(c.d, now)) || (m < B && wfClockDayOk(c.d, y));
+    }
+    if (!wfClockDayOk(c.d, now)) return false;
+    if (cond.operator === 'clock_before') return m < wfHm(c.a);
+    return m >= wfHm(c.a);   /* clock_at: ab der Uhrzeit bis Tagesende */
+}
+/* Nächster Beginn eines Zeitfensters nach «from» (für Anzeige und genaue Planung der Prüfung) */
+function wfClockNextStart(cond, from = new Date()) {
+    const c = wfClockParse(cond.value);
+    for (let i = 0; i <= 8; i++) {
+        const d = new Date(from); d.setDate(d.getDate() + i);
+        if (!wfClockDayOk(c.d, d)) continue;
+        const hm = cond.operator === 'clock_before' ? 0 : wfHm(c.a);
+        d.setHours(Math.floor(hm / 60), hm % 60, 0, 0);
+        if (d > from) return d;
+    }
+    return null;
+}
+function wfIsClockOnly(wf) {
+    const cs = (wf && wf.conditions || []).filter(c => c && c.field);
+    return !!(wf && wf.trigger === 'entity_exists' && cs.length && cs.every(c => c.field === 'nowClock'));
+}
+function wfClockNext(wf, from = new Date()) {
+    let best = null;
+    (wf.conditions || []).filter(c => c && c.field === 'nowClock').forEach(c => { const n = wfClockNextStart(c, from); if (n && (!best || n < best)) best = n; });
+    return best;
+}
+function wfClockFmt(d) { return d ? d.toLocaleString(ttLocale(), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–'; }
+/* Millisekunden bis zum nächsten Zeitfenster eines aktiven Workflows – damit «um 08:00» nicht
+   erst beim nächsten 5-Minuten-Takt läuft */
+function wfClockSoonMs() {
+    let best = null; const now = new Date();
+    try { wfAll().filter(w => w.active && w.trigger === 'entity_exists').forEach(w => { const n = wfClockNext(w, now); if (n && (best === null || n - now < best)) best = n - now; }); } catch (e) { return null; }
+    return best === null ? null : Math.max(1000, best + 1500);
+}
+function wfDayName(dow, opt = 'long') { return new Date(2026, 0, 4 + dow).toLocaleDateString(ttLocale(), { weekday: opt }); }   /* 4.1.2026 = Sonntag */
+function wfClockDayOpts() {
+    return [['daily', _t('wf_clk_daily')], ['workdays', _t('wf_clk_workdays')], ['weekdays', _t('wf_clk_weekdays')], ['weekend', _t('wf_clk_weekend')]]
+        .concat(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map(k => [k, wfDayName(WF_DOW[k])]));
+}
+function wfClockSentence(c) {
+    const p = wfClockParse(c.value);
+    const time = _tf({ clock_before: 'wfs_clk_before', clock_between: 'wfs_clk_between' }[c.operator] || 'wfs_clk_at', { v: p.a, w: p.b });
+    if (p.d === 'daily') return _tf('wfs_clk_daily', { t: time });
+    const day = WF_DOW[p.d] !== undefined ? wfDayName(WF_DOW[p.d]) : _t('wfs_clk_' + p.d);
+    return _tf('wfs_clk', { d: day, t: time });
+}
+/* Editor: Wochentag + Uhrzeit(en) → .wf-cond-val */
+function wfClockSync(el) {
+    const box = el.closest('.wf-cond-val-container'), row = el.closest('.wf-rule-row');
+    const parts = [...box.querySelectorAll('.wf-clk-part')].map(x => x.value || '');
+    const v = parts.join('|'); box.querySelector('.wf-cond-val').value = v; if (row) row.dataset.val = v;
+}
+function wfClockInputHtml(op, preselect) {
+    const p = wfClockParse(preselect);
+    return `<div class="wf-clk">
+        <select class="wf-clk-part" onchange="wfClockSync(this)">${wfClockDayOpts().map(([v, l]) => `<option value="${v}" ${v === p.d ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>
+        <input type="time" class="wf-clk-part" value="${p.a}" onchange="wfClockSync(this)" oninput="wfClockSync(this)">
+        ${op === 'clock_between' ? `<span>–</span><input type="time" class="wf-clk-part" value="${p.b}" onchange="wfClockSync(this)" oninput="wfClockSync(this)">` : ''}
+        <input type="hidden" class="wf-cond-val" value="${escapeHtml([p.d, p.a].concat(op === 'clock_between' ? [p.b] : []).join('|'))}">
+    </div>`;
+}
+
 function getWfFieldOptionsHtml(selected = '', prefix = '') {
     const fields = [
         { v: 'projectName',    l: t('wf_f_name'),        grp: 'wf_grp_text' },
@@ -336,6 +433,7 @@ function getWfFieldOptionsHtml(selected = '', prefix = '') {
         { v: 'hasAttachment',  l: t('wf_f_has_att'),       grp: 'wf_grp_status' },
         { v: 'isOverdue',      l: t('wf_f_overdue'),       grp: 'wf_grp_status' },
         { v: 'deadlineRisk',   l: _t('hw_w_fc_risk'),      grp: 'wf_grp_status' },
+        { v: 'nowClock',       l: _t('wf_f_now_clock'),   grp: 'wf_grp_date' },
         { v: 'dueDate',        l: t('wf_f_due'),          grp: 'wf_grp_date' },
         { v: 'startDate',      l: t('wf_f_start'),        grp: 'wf_grp_date' },
         { v: 'lastBooking',    l: _t('wf_f_last_booking'), grp: 'wf_grp_date' },
@@ -373,6 +471,7 @@ function getWfFieldType(field) {
     if(field === 'lastBooking') return 'since';
     if(field === 'nextBooking') return 'until';
     if(field === 'deadlineRisk') return 'risk';
+    if(field === 'nowClock') return 'clock';
     if(['dueDate','startDate'].includes(field)) return 'date';
     if(['estimatedTime','spentTime','spentTime_thisWeek','duration_days','effort_remaining','checklistDone','taskCount','checklistOpenCount','checklistDoneCount','budgetRemainingPct','budgetConsumedPct','budgetRemainingAmount','budgetConsumedAmount'].includes(field)) return 'number';
     if(['isPaused','hasChecklist','hasAttachment','isOverdue'].includes(field)) return 'boolean';
@@ -389,6 +488,7 @@ function getWfOpOptionsHtml(selected = '', fieldType = 'text') {
         number:  [['equals',t('wfo_eq')],['not_equals',t('wfo_neq')],['greater_than',t('wfo_gt')],['less_than',t('wfo_lt')],['is_empty',t('wfo_empty_zero')]],
         until:   [['until_less_h',_t('wfo_until_less_h')],['until_less_d',_t('wfo_until_less_d')],['until_more_h',_t('wfo_until_more_h')],['until_more_d',_t('wfo_until_more_d')],['until_none',_t('wfo_until_none')]],
         risk:    [['equals',t('wfo_is')],['not_equals',t('wfo_is_not')],['risk_min',_t('wfo_risk_min')],['not_empty',_t('wfo_risk_any')],['is_empty',_t('wfo_risk_none')]],
+        clock:   [['clock_at',_t('wfo_clock_at')],['clock_before',_t('wfo_clock_before')],['clock_between',_t('wfo_clock_between')]],
         since:   [['since_more_h',_t('wfo_since_more_h')],['since_more_d',_t('wfo_since_more_d')],['since_less_h',_t('wfo_since_less_h')],['since_less_d',_t('wfo_since_less_d')],['since_never',_t('wfo_since_never')]],
     };
     return (ops[fieldType] || ops.text).map(([v,l]) => `<option value="${v}" ${selected===v?'selected':''}>${l}</option>`).join('');
@@ -402,6 +502,10 @@ function renderWfConditionValueInput(rowEl) {
     const fieldType = getWfFieldType(field);
     let html = '';
 
+    if(field === 'nowClock') {
+        container.innerHTML = wfClockInputHtml(op, preselect) + (rowEl.id === 'wf_when_row' ? `<small class="wf-act-hint wf-clk-hint"><i class="fas fa-clock"></i> ${escapeHtml(_t('wf_clk_hint'))}</small>` : '');
+        const v = container.querySelector('.wf-cond-val'); rowEl.dataset.val = v.value; return;
+    }
     if(['date_past','date_future','is_empty','not_empty','is_true','is_false'].includes(op)) {
         html = `<input type="hidden" class="wf-cond-val" value="1"><span style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; height:100%; padding:0 8px;">${t('wfo_no_value')}</span>`;
         container.innerHTML = html; return;
@@ -690,6 +794,9 @@ function wfTemplates() {
           actions: [{ type: 'create_cl', value: _t('wft_new_cl') }, { type: 'set_start_tdy', value: '0' }] },
         { k: 'done', i: 'fa-flag-checkered', name: _t('wft_done'), trigger: 'task_completed', conditionLogic: 'AND', conditions: [],
           actions: [{ type: 'add_note', value: _t('wft_done_note') }, { type: 'notif_bell', value: _t('wft_done_msg') }] },
+        { k: 'week', i: 'fa-calendar-week', name: _t('wft_week'), trigger: 'entity_exists', conditionLogic: 'AND',
+          conditions: [{ field: 'nowClock', operator: 'clock_at', value: 'mon|08:00' }],
+          actions: [{ type: 'notif_bell', value: _t('wft_week_msg') }].concat(typeof aiOn === 'function' && aiOn() ? [{ type: 'ai_period', value: 'week:-1|||all|||bell|||' }] : []) },
         { k: 'timer', i: 'fa-stopwatch', name: _t('wft_timer'), trigger: 'task_completed', conditionLogic: 'AND', conditions: [],
           actions: [{ type: 'stop_timer', value: '0' }] },
     ].concat(typeof aiOn === 'function' && aiOn() ? [
@@ -747,6 +854,12 @@ function testCurrentWorkflow() {
     catch (err) { show(_t('wf_test_fail_read'), 'bad'); return; }
 
     if (!wfData.trigger) { show(_t('wf_test_no_trigger'), 'bad'); return; }
+    if (wfIsClockOnly(wfData)) {   /* zeitgesteuert: einmaliger Lauf, keine betroffenen Elemente */
+        let on = false; try { on = evaluateConditions({}, wfData.conditions, wfData.conditionLogic); } catch (e) {}
+        const skip = wfData.actions.filter(a => !WF_GLOBAL_ACTS.includes(a.type)).map(a => escapeHtml(t(((WF_ACT_GROUPS.flatMap(g => g[1]).find(x => x[0] === a.type)) || [, a.type])[1]).replace(/…$/, '')).replace(/^(.*)$/, '«$1»'));
+        show(`${_t(on ? 'wf_test_clock_on' : 'wf_test_clock_off')}<br>${_tf('wfv_clock_next', { v: wfClockFmt(wfClockNext(wfData)) })}<br>${wfData.actions.length - skip.length} ${t('wf_actions_n')} ${t('wf_would_run')}${skip.length ? `<br><span style="color:var(--warning);">${_tf('wf_test_clock_skip', { v: skip.join(', ') })}</span>` : ''}`, on ? 'good' : 'info');
+        return;
+    }
 
     let hitTasks = [], hitStacks = [];
     try {
@@ -861,6 +974,7 @@ function evaluateConditions(entity, conditions, logic = 'AND') {
     if(!conditions || conditions.length === 0) return true;
 
     const results = conditions.map(cond => {
+        if(cond.field === 'nowClock') return wfClockMatch(cond);
         let eVal = entity[cond.field];
 
         if(cond.field === 'duration_days') {
@@ -1005,7 +1119,8 @@ function executeWorkflowActions(actions, entity, typeStr, triggerNameStr, wfName
        protokoll gebraucht, damit der User sieht, WEN eine Automatisierung betrifft - bisher stand
        dort nur die DANN-Aktion selbst ("Status gesetzt" o.ae.) ohne jeden Bezug zum Element. */
     const wfEntityName = entity.projectName || entity.name || entity.title || t('unnamed');
-    const wfEntityKind = typeStr === 'stack' ? t('wf_entity_stack') : t('task');
+    const wfIsClock = String(entity.id || '').indexOf('__clock_') === 0;   /* zeitgesteuerter Lauf ohne Element */
+    const wfEntityKind = wfIsClock ? _t('wf_entity_clock') : typeStr === 'stack' ? t('wf_entity_stack') : t('task');
 
     actions.forEach(action => {
         if(action.type === 'set_status') {
@@ -1043,12 +1158,12 @@ function executeWorkflowActions(actions, entity, typeStr, triggerNameStr, wfName
         
         if(action.type === 'notif_bell') {
             if(!appData.customBellNotifs) appData.customBellNotifs = [];
-            appData.customBellNotifs.push({ id: generateId(), title: `${wfEntityKind}: ${wfEntityName}`, desc: action.value, date: Date.now(), entityId: entity.id, entityType: typeStr });
+            appData.customBellNotifs.push({ id: generateId(), title: `${wfEntityKind}: ${wfEntityName}`, desc: action.value, date: Date.now(), entityId: wfIsClock ? '' : entity.id, entityType: wfIsClock ? 'custom' : typeStr });
             viewNeedsUpdate = true; 
         }
         if(action.type === 'notif_toast') { _rawToast(`🤖 ${wfEntityKind}: ${wfEntityName} — ${action.value}`, 'info'); }
         if(action.type === 'notif_modal') { showNotifModal(`${wfEntityKind}: ${wfEntityName}`, action.value, 'info'); }
-        if(action.type === 'notif_push') { sendPushNotification(`${wfEntityKind}: ${wfEntityName}`, { body: action.value, data: { entity: typeStr === 'stack' ? 'stack' : 'task', id: entity.id } }); }
+        if(action.type === 'notif_push') { sendPushNotification(`${wfEntityKind}: ${wfEntityName}`, { body: action.value, data: wfIsClock ? {} : { entity: typeStr === 'stack' ? 'stack' : 'task', id: entity.id } }); }
 
         if(action.type === 'create_task') {
             const newTask = {
@@ -1162,6 +1277,10 @@ function executeWorkflowActions(actions, entity, typeStr, triggerNameStr, wfName
             /* Auslöser: Name des Workflows (statt des internen Codes wie „task_updated") */
             const eTrigger = (wfName && String(wfName).trim()) || triggerNameStr;
 
+            if (wfIsClock) {   /* zeitgesteuert: nur die Nachricht, keine Element-Details */
+                triggerEmailNotif(eName, _tf('mail_wf_clock_body', { msg: customMsg, sender: eSender }), targetEmail, true);
+                return;
+            }
             const subject = _tf('mail_wf_subject', { n: eName });
             const body = _tf('mail_wf_body', { trigger: eTrigger, msg: customMsg, type: typeStr, name: eName, sh: eSh, status: eStatus, prio: ePrio, due: eDue, user: eUser, sender: eSender });
             
@@ -1236,10 +1355,20 @@ function wfBgUserIsBusy() {
     return !!(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)));
 }
 function wfBgSchedule(ms) {
+    const c = wfClockSoonMs(); if (c !== null && c < ms) ms = c;
     clearTimeout(_wfBgTimer);
     _wfBgTimer = setTimeout(runWorkflowBackgroundCheck, ms);
 }
 
+/* Zeitgesteuerter Workflow ohne Element: einmal ausführen, nur passende Aktionen */
+function wfRunClock(wf) {
+    const pseudo = { id: '__clock_' + wf.id, projectName: wf.name || 'Workflow', name: wf.name || 'Workflow', checklist: [], files: [], notes: '', description: '' };
+    const acts = (wf.actions || []).filter(a => WF_GLOBAL_ACTS.includes(a.type));
+    const prevLock = _wfExecutionLock; _wfExecutionLock = true;
+    try { return executeWorkflowActions(acts, pseudo, 'task', _t('wf_entity_clock'), wf.name) || {}; }
+    catch (err) { console.error('Zeit-Workflow fehlerhaft', wf.name, err); return {}; }
+    finally { _wfExecutionLock = prevLock; }
+}
 function runWorkflowBackgroundCheck() {
     if (_wfBgRunning) return;
     let wfs;
@@ -1266,6 +1395,15 @@ function runWorkflowBackgroundCheck() {
             const mailCatchUp = !appData.settings.wfMailOutboxV1;
             wfs.forEach(wf => {
                 const entry = wfBgEntry(wf);
+                if (wfIsClockOnly(wf)) {
+                    let on = false;
+                    try { on = evaluateConditions({}, wf.conditions, wf.conditionLogic); } catch (err) { console.error(err); }
+                    if (on && !entry.ids.includes('__clock__')) {
+                        const r = wfRunClock(wf); if (r.viewNeedsUpdate) viewNeedsUpdate = true; if (r.structureChanged) structureChanged = true; executed++;
+                    }
+                    entry.ids = on ? ['__clock__'] : [];
+                    return;
+                }
                 const prev = new Set(entry.ids.filter(id => liveIds.has(id)));
                 const now = [];
                 entities.forEach(({ e, type }) => {
@@ -1350,6 +1488,7 @@ function triggerWorkflows(eventName, context) {
     let globalStructureChanged = false;
 
     activeWfs.forEach(wf => {
+        if(wfIsClockOnly(wf)) return;   /* rein zeitgesteuert: nur die Hintergrundprüfung */
         if(eventName === 'task_status_changed' && wf.triggerValue && wf.triggerValue !== context.newStatus) return;
         let entity = context.task || context.stack || null; if(!entity) return;
         let typeStr = context.task ? 'task' : 'stack';

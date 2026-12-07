@@ -393,3 +393,12 @@ body:not(.pm-ai-on) .ai-only, body:not(.pm-ai-on) .ai-only:not(#_):not(#_){ disp
 }
 .wf-act-row.is-multi > .wf-act-type{ flex:1 1 calc(100% - 48px) !important; }
 .wf-act-row.is-multi .wf-act-val-container{ flex:1 1 100%; order:3; }
+/* Zeitbedingung «Es ist …» */
+.wf-clk{ display:flex; align-items:center; gap:6px; width:100%; flex-wrap:wrap; }
+.wf-clk > select{ flex:1 1 150px; min-width:0; }
+.wf-clk > input[type=time]{ flex:0 0 128px; width:128px; min-width:0; }
+.wf-clk > span{ color:var(--text-muted); }
+#wf_when_row:has(.wf-clk){ flex-wrap:wrap; }
+#wf_when_row .wf-clk-hint{ flex:1 1 100%; }
+#wf_when_row .wf-cond-val-container:has(.wf-clk){ flex:2 1 300px; flex-wrap:wrap; }
+.wfv-clock .wfv-aff-head i{ color:var(--primary); margin-right:4px; }

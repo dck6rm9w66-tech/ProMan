@@ -1873,10 +1873,11 @@ function aiWfQueue(action, entity, typeStr, wfName) {
     if (last && Date.now() - last < AI_WF.COOL) return;
     AI_WF.recent.set(key, Date.now());
     if (AI_WF.q.length >= 30) return;                      /* Notbremse bei Massen-Auslösung */
-    AI_WF.q.push({ type: action.type, P: String(action.value == null ? '' : action.value).split('|||'), id: entity.id, typeStr, wfName: wfName || 'Workflow' });
+    AI_WF.q.push({ type: action.type, P: String(action.value == null ? '' : action.value).split('|||'), id: entity.id, typeStr, wfName: wfName || 'Workflow',
+        pseudo: String(entity.id).indexOf('__clock_') === 0 ? entity : null });   /* zeitgesteuert, ohne Element */
     setTimeout(aiWfPump, 30);
 }
-function aiWfEntity(job) { return (job.typeStr === 'stack' ? appData.projectStacks : appData.tasks || []).find(x => x.id === job.id) || null; }
+function aiWfEntity(job) { if (job.pseudo) return job.pseudo; return (job.typeStr === 'stack' ? appData.projectStacks : appData.tasks || []).find(x => x.id === job.id) || null; }
 function aiWfName(e, typeStr) { return (typeStr === 'stack' ? e.name : e.projectName) || t('unnamed'); }
 function aiWfEditing(id) {
     const tm = document.getElementById('taskModal'), sm = document.getElementById('stackModal');
@@ -1888,7 +1889,7 @@ async function aiWfPump() {
     AI_WF.busy = true;
     const job = AI_WF.q.shift();
     try {
-        for (let i = 0; i < 120 && aiWfEditing(job.id); i++) await new Promise(r => setTimeout(r, 5000));   /* max. 10 Min. warten */
+        for (let i = 0; i < 120 && !job.pseudo && aiWfEditing(job.id); i++) await new Promise(r => setTimeout(r, 5000));   /* max. 10 Min. warten */
         const e = aiWfEntity(job);
         if (e) {
             if (typeof wfBgSetIndicator === 'function') wfBgSetIndicator(true);
@@ -1916,6 +1917,7 @@ function aiWfShId(e, typeStr) { return e.stakeholderId || (typeStr === 'task' ? 
 /* Ergebnis zustellen: Notizen · Glocke · E-Mail an Adresse · E-Mail an Stakeholder */
 function aiWfDeliver(job, e, dest, mail, title, text, noName) {
     text = String(text || '').trim(); if (!text) return;
+    if (job.pseudo && dest === 'note') dest = 'bell';   /* ohne Element gibt es keine Notizen */
     const name = aiWfName(e, job.typeStr), kind = job.typeStr === 'stack' ? 's' : 't';
     if (dest === 'mail' || dest === 'mail_sh') {
         let to = dest === 'mail' ? String(mail || '').trim() : ((appData.stakeholders || []).find(x => x.id === aiWfShId(e, job.typeStr)) || {}).email || '';
