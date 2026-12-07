@@ -13,7 +13,7 @@
      • Einstellungen gelten pro Gerät/Browser (localStorage).
    ═══════════════════════════════════════════════════════════ */
 
-const AI_DEF = { enabled: false, address: 'du', provider: 'browser', ollamaUrl: 'http://localhost:11434', ollamaModel: '', oaUrl: 'http://localhost:1234/v1', oaModel: '', otToken: '' };
+const AI_DEF = { enabled: false, address: 'du', provider: 'browser', wlModel: '', ollamaUrl: 'http://localhost:11434', ollamaModel: '', oaUrl: 'http://localhost:1234/v1', oaModel: '', otToken: '' };
 const AI = { cfg: null, ctl: null, lmLang: null, status: null };
 
 function aiCfg() {
@@ -112,6 +112,79 @@ async function aiLmPick() {
     return { lang: null, avail: 'unavailable' };
 }
 
+/* ── WebLLM: KI direkt im Browser über WebGPU ────────────────
+   Für Geräte ohne eingebaute Browser-KI, z. B. iPhone 15 Pro (iOS 26),
+   iPad, Mac/Safari, Firefox. Das Modell wird einmalig geladen und im
+   Browser-Speicher behalten; Eingaben verlassen das Gerät nicht. */
+const AI_WL_VER = '0.2.89';
+const AI_WL_URL = `https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@${AI_WL_VER}/+esm`;
+const AI_WL_MODELS = [
+    { base: 'Qwen2.5-1.5B-Instruct', gb: 1.6, key: 'ai_wl_m_small' },
+    { base: 'Qwen3-1.7B', gb: 2.0, key: 'ai_wl_m_q3', think: true },
+    { base: 'Qwen2.5-0.5B-Instruct', gb: 0.9, key: 'ai_wl_m_tiny' },
+    { base: 'Qwen2.5-3B-Instruct', gb: 2.5, key: 'ai_wl_m_mid', big: true },
+    { base: 'Qwen3-4B', gb: 3.4, key: 'ai_wl_m_large', think: true, big: true }
+];
+AI.wl = { mod: null, engine: null, engineId: '', loading: null, loadingId: '' };
+function aiIsIOS() { const ua = navigator.userAgent || ''; return /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+function aiIsMobile() { return aiIsIOS() || /Android|Mobi/i.test(navigator.userAgent || ''); }
+async function aiGpuInfo() {
+    if (AI.gpu) return AI.gpu;
+    if (!navigator.gpu) return (AI.gpu = { ok: false });
+    try { const a = await navigator.gpu.requestAdapter(); return (AI.gpu = a ? { ok: true, f16: !!(a.features && a.features.has('shader-f16')) } : { ok: false }); }
+    catch (e) { return (AI.gpu = { ok: false }); }
+}
+function aiWlModelDef() { const c = aiCfg(); return AI_WL_MODELS.find(m => m.base === c.wlModel) || AI_WL_MODELS[aiIsMobile() ? 0 : 3]; }
+function aiWlModelId(def, f16) { return `${def.base}-${f16 ? 'q4f16_1' : 'q4f32_1'}-MLC`; }
+async function aiWlLib() { if (!AI.wl.mod) AI.wl.mod = await (AI.wlImport ? AI.wlImport() : import(AI_WL_URL)); return AI.wl.mod; }
+async function aiWlEngine(onProgress) {
+    const g = await aiGpuInfo(); if (!g.ok) throw new Error(_t(aiIsIOS() ? 'ai_st_ios_old' : 'ai_st_nogpu'));
+    const id = aiWlModelId(aiWlModelDef(), g.f16);
+    if (AI.wl.engine && AI.wl.engineId === id) return AI.wl.engine;
+    if (AI.wl.loading && AI.wl.loadingId === id) return AI.wl.loading;
+    const lib = await aiWlLib();
+    if (AI.wl.engine) { try { await AI.wl.engine.unload(); } catch (e) {} AI.wl.engine = null; AI.wl.engineId = ''; }
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}   /* Modell nicht automatisch löschen lassen */
+    AI.wl.loadingId = id;
+    AI.wl.loading = lib.CreateMLCEngine(id, { initProgressCallback: r => onProgress && onProgress(r.progress || 0, r.text || '') }, { context_window_size: 8192 })
+        .then(eng => { AI.wl.engine = eng; AI.wl.engineId = id; return eng; });
+    try { return await AI.wl.loading; } finally { AI.wl.loading = null; AI.wl.loadingId = ''; }
+}
+/* XGrammar versteht nicht jedes Schema-Schlüsselwort → vereinfachen */
+function aiWlSchema(sc) { return JSON.parse(JSON.stringify(sc, (k, v) => (k === 'default' || k === 'maxItems' || k === 'minItems') ? undefined : v)); }
+function aiWlClean(t) { return String(t || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^\s*<think>[\s\S]*$/, '').trim(); }
+async function aiWlGenerate({ system, user, schema, onChunk, signal }) {
+    const eng = await aiWlEngine();
+    const def = aiWlModelDef();
+    const req = { messages: [{ role: 'system', content: system }, { role: 'user', content: user }], temperature: 0.3, max_tokens: schema ? 1600 : 1400 };
+    if (def.think) req.extra_body = { enable_thinking: false };
+    if (schema) req.response_format = { type: 'json_object', schema: JSON.stringify(aiWlSchema(schema)) };
+    const stop = () => { try { eng.interruptGenerate(); } catch (e) {} };
+    if (signal) signal.addEventListener('abort', stop);
+    try {
+        if (onChunk && !schema) {
+            req.stream = true;
+            let full = '';
+            for await (const ch of await eng.chat.completions.create(req)) {
+                const d = ch && ch.choices && ch.choices[0] && ch.choices[0].delta && ch.choices[0].delta.content;
+                if (d) { full += d; onChunk(aiWlClean(full)); }
+                if (signal && signal.aborted) break;
+            }
+            return aiWlClean(full);
+        }
+        const r = await eng.chat.completions.create(req);
+        const txt = aiWlClean(r && r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content);
+        return schema ? aiJson(txt) : txt;
+    } finally { if (signal) signal.removeEventListener('abort', stop); }
+}
+/* Beste Wahl für dieses Gerät (beim Einschalten) */
+function aiBestProvider() { const gpu = AI.gpu ? AI.gpu.ok : !!navigator.gpu; return ('LanguageModel' in self) ? 'browser' : (gpu ? 'webllm' : (aiIsIOS() ? 'ollama' : 'browser')); }
+function aiToggle(on) {
+    const patch = { enabled: on };
+    if (on && aiCfg().provider === 'browser' && !('LanguageModel' in self)) patch.provider = aiBestProvider();
+    aiSaveCfg(patch); renderAiPanel();
+}
+
 /* Status: { state: ready|download|downloading|missing|error, title, detail, models? } */
 async function aiStatus(force) {
     if (AI.status && !force) return AI.status;
@@ -120,11 +193,26 @@ async function aiStatus(force) {
     try {
         if (c.provider === 'browser') {
             const p = await aiLmPick();
-            if (!p) st = { state: 'missing', title: _t('ai_st_nobrowser'), detail: _t(aiIsEdge() ? 'ai_hint_edge' : 'ai_hint_chrome') };
+            if (!p) st = { state: 'missing', title: _t('ai_st_nobrowser'), detail: _t(aiIsIOS() ? 'ai_hint_ios_browser' : aiIsEdge() ? 'ai_hint_edge' : 'ai_hint_chrome') };
             else if (p.avail === 'available') { AI.lmLang = p.lang; st = { state: 'ready', title: _tf('ai_st_ready', { m: aiBrowserModel() }), detail: p.lang && p.lang !== aiLang() ? _t('ai_st_lang_fallback') : '' }; }
             else if (p.avail === 'downloadable') { AI.lmLang = p.lang; st = { state: 'download', title: _t('ai_st_download'), detail: _t('ai_st_download_d') }; }
             else if (p.avail === 'downloading') { AI.lmLang = p.lang; st = { state: 'downloading', title: _t('ai_st_downloading'), detail: '' }; }
             else st = { state: 'missing', title: _t('ai_st_unavail'), detail: _t(aiIsEdge() ? 'ai_hint_edge' : 'ai_hint_hw') };
+        } else if (c.provider === 'webllm') {
+            const g = await aiGpuInfo();
+            const def = aiWlModelDef();
+            if (!g.ok) st = { state: 'missing', title: _t(aiIsIOS() ? 'ai_st_ios_old' : 'ai_st_nogpu'), detail: _t(aiIsIOS() ? 'ai_hint_ios_old' : 'ai_hint_nogpu') };
+            else {
+                const id = aiWlModelId(def, g.f16);
+                if (AI.wl.engine && AI.wl.engineId === id) st = { state: 'ready', title: _tf('ai_st_ready', { m: def.base }), detail: '' };
+                else {
+                    let cached = false;
+                    try { const lib = await aiWlLib(); cached = await lib.hasModelInCache(id); }
+                    catch (e) { st = { state: 'error', title: _t('ai_st_wl_lib'), detail: _t('ai_hint_wl_lib') }; }
+                    if (!st) st = cached ? { state: 'ready', title: _tf('ai_st_ready', { m: def.base }), detail: _t('ai_wl_cached') }
+                        : { state: 'download', title: _tf('ai_wl_dl', { gb: def.gb.toString().replace('.', aiLang() === 'en' ? '.' : ',') }), detail: _t(aiIsIOS() ? 'ai_wl_dl_ios' : 'ai_wl_dl_d') };
+                }
+            }
         } else if (c.provider === 'ollama') {
             const r = await aiFetch(c.ollamaUrl.replace(/\/+$/, '') + '/api/tags');
             if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -146,6 +234,7 @@ async function aiStatus(force) {
 
 /* Browser-Modell herunterladen (braucht einen Klick des Nutzers) */
 async function aiDownloadModel(onProgress) {
+    if (aiCfg().provider === 'webllm') { await aiWlEngine(onProgress); AI.status = null; return; }
     const p = await aiLmPick(); if (!p) throw new Error(_t('ai_st_nobrowser'));
     const s = await LanguageModel.create(Object.assign({}, p.lang ? _lmOpts(p.lang) : {}, {
         monitor(m) { m.addEventListener('downloadprogress', e => onProgress && onProgress(e.loaded)); }
@@ -154,8 +243,10 @@ async function aiDownloadModel(onProgress) {
 }
 
 /* Kernaufruf: Text (oder JSON bei schema) erzeugen */
-async function aiGenerate({ system, user, schema, onChunk, signal }) {
+async function aiGenerate(args) {
+    const { system, user, schema, onChunk, signal } = args;
     const c = aiCfg();
+    if (c.provider === 'webllm') return aiWlGenerate(args);
     if (c.provider === 'browser') {
         const p = await aiLmPick();
         if (!p || p.avail === 'unavailable') throw new Error(_t('ai_st_unavail'));
@@ -202,7 +293,7 @@ async function aiGenerate({ system, user, schema, onChunk, signal }) {
     }
     return full;
 }
-function aiBudget(kind) { const b = aiCfg().provider === 'browser'; return kind === 'report' ? (b ? 9000 : 26000) : (b ? 5500 : 18000); }
+function aiBudget(kind) { const p = aiCfg().provider; if (p === 'webllm') return kind === 'report' ? 7000 : 4500; const b = p === 'browser'; return kind === 'report' ? (b ? 9000 : 26000) : (b ? 5500 : 18000); }
 
 /* ── Daten → kompakter Kontext ──────────────────────────── */
 function aiUserName(id) { const u = (appData.users || []).find(x => x.id === id); return u ? u.name : ''; }
@@ -278,7 +369,7 @@ function aiModal() {
     }
     return m;
 }
-function aiModelLabel() { const c = aiCfg(); return c.provider === 'browser' ? aiBrowserModel() : (c.provider === 'ollama' ? c.ollamaModel : c.oaModel) || ''; }
+function aiModelLabel() { const c = aiCfg(); if (c.provider === 'webllm') return aiWlModelDef().base; return c.provider === 'browser' ? aiBrowserModel() : (c.provider === 'ollama' ? c.ollamaModel : c.oaModel) || ''; }
 function aiOpen(title, body, foot) {
     const m = aiModal();
     document.getElementById('aiTitle').innerHTML = `<i class="fas fa-wand-magic-sparkles"></i> ${escapeHtml(title)}`;
@@ -288,7 +379,7 @@ function aiOpen(title, body, foot) {
 }
 function aiSet(body, foot) {
     if (body !== undefined) document.getElementById('aiBody').innerHTML = body;
-    if (foot !== undefined) { const f = document.getElementById('aiFoot'); f.innerHTML = foot || ''; f.hidden = !foot; }
+    if (foot !== undefined) { const f = document.getElementById('aiFoot'); f.innerHTML = foot || ''; f.hidden = !foot; f.classList.remove('is-compact'); }
 }
 function aiClose() { aiAbort(); AI.back = null; const m = document.getElementById('aiModal'); if (m) m.classList.remove('active'); }
 function aiAbort() { if (AI.ctl) { try { AI.ctl.abort(); } catch (e) {} AI.ctl = null; } }
@@ -381,27 +472,33 @@ function aiWeeklyReport(back) { return aiPeriodReport('week', back); }
 let _aiTasks = [];
 let _aiEnt = null;
 let _aiEntForce = 'auto';
+const AI_ITEM_SCHEMA = { type: 'array', maxItems: 12, items: { type: 'object', required: ['title'], properties: { title: { type: 'string' }, date: { type: 'string' }, hours: { type: 'number' }, fromText: { type: 'boolean' } } } };
 const AI_ENT_SCHEMA = {
     type: 'object', required: ['type', 'name'],
     properties: {
-        type: { type: 'string', enum: ['task', 'stack'] }, name: { type: 'string' },
+        type: { type: 'string', enum: ['task', 'stack', 'combo'] }, name: { type: 'string' },
         stack: { type: 'string' }, assignee: { type: 'string' }, status: { type: 'string' }, priority: { type: 'string', enum: ['low', 'medium', 'high'] },
         stakeholder: { type: 'string' }, bucket: { type: 'string' },
         startDate: { type: 'string' }, startTime: { type: 'string' }, dueDate: { type: 'string' }, dueTime: { type: 'string' },
         budget: { type: 'number' },
         recurrence: { type: 'string', enum: ['none', 'daily', 'weekly', 'monthly', 'yearly', 'custom'], default: 'none' }, recurrenceEvery: { type: 'number' }, recurrenceUnit: { type: 'string', enum: ['days', 'weeks', 'months'] },
         notes: { type: 'string' },
-        checklist: { type: 'array', maxItems: 12, items: { type: 'object', required: ['title'], properties: { title: { type: 'string' }, date: { type: 'string' }, hours: { type: 'number' }, fromText: { type: 'boolean' } } } },
+        checklist: AI_ITEM_SCHEMA,
         links: { type: 'array', maxItems: 10, items: { type: 'string' } },
+        tasks: { type: 'array', maxItems: 12, items: { type: 'object', required: ['name'], properties: {
+            name: { type: 'string' }, assignee: { type: 'string' }, status: { type: 'string' }, priority: { type: 'string', enum: ['low', 'medium', 'high'] },
+            startDate: { type: 'string' }, dueDate: { type: 'string' }, notes: { type: 'string' }, checklist: AI_ITEM_SCHEMA, links: { type: 'array', maxItems: 5, items: { type: 'string' } }, fromText: { type: 'boolean' }
+        } } },
         inferred: { type: 'array', items: { type: 'string' } }
     }
 };
+const AI_ENT_TYPES = ['auto', 'task', 'stack', 'combo'];
 async function aiTasksFromText(prefill, back) {
     if (!(await aiReady())) return;
     aiSetBack(back);
     const canStack = typeof uiAtLeast !== 'function' || uiAtLeast('medium');
     if (!canStack) _aiEntForce = 'task';
-    const seg = canStack ? `<div class="ai-seg" role="tablist">${['auto', 'task', 'stack'].map(k => `<button type="button" class="ai-seg-btn ${_aiEntForce === k ? 'is-on' : ''}" onclick="_aiEntForce='${k}'; this.parentElement.querySelectorAll('.ai-seg-btn').forEach(b=>b.classList.toggle('is-on', b===this))">${escapeHtml(_t('ai_e_' + k))}</button>`).join('')}</div>` : '';
+    const seg = canStack ? `<div class="ai-seg" role="tablist">${AI_ENT_TYPES.map(k => `<button type="button" class="ai-seg-btn ${_aiEntForce === k ? 'is-on' : ''}" onclick="_aiEntForce='${k}'; this.parentElement.querySelectorAll('.ai-seg-btn').forEach(b=>b.classList.toggle('is-on', b===this))">${escapeHtml(_t('ai_e_' + k))}</button>`).join('')}</div>` : '';
     aiOpen(_t('ai_a_tasks'), `${seg}<label class="ai-label" for="aiTxt">${escapeHtml(_t('ai_tasks_label'))}</label>
         <textarea id="aiTxt" class="ai-textarea" rows="8" placeholder="${escapeHtml(_t('ai_tasks_ph'))}">${escapeHtml(prefill || '')}</textarea>
         <p class="ai-tip"><i class="fas fa-lightbulb"></i> ${escapeHtml(_t('ai_tasks_tip'))}</p>`,
@@ -411,23 +508,25 @@ async function aiTasksFromText(prefill, back) {
 function aiEntSystem(force) {
     const L = arr => arr.length ? arr.map(x => '«' + x + '»').join(', ') : '(keine)';
     const statuses = (appData.statuses || []).map(s => statusTitle(s));
-    const typeRule = force === 'task' ? 'type ist immer «task».' : force === 'stack' ? 'type ist immer «stack».'
-        : 'type: «stack», wenn der Text ein Projekt mit mehreren Arbeitsschritten, Phasen oder längerer Laufzeit beschreibt (z. B. Kampagne, Messeauftritt, Relaunch); sonst «task» (eine einzelne Tätigkeit).';
-    return `Du bist der Assistent der Projektmanagement-App ProMan. Du liest aus einem Text GENAU EINE Aufgabe oder GENAU EINEN Stack (Projekt) mit allen erkennbaren Angaben aus und machst proaktive Vorschläge.
+    const typeRule = force === 'task' ? 'type ist immer «task».' : force === 'stack' ? 'type ist immer «stack».' : force === 'combo' ? 'type ist immer «combo».'
+        : 'type: «combo», wenn der Text ein Projekt mit mehreren eigenständigen Arbeitspaketen beschreibt (verschiedene Ergebnisse, Zuständige oder Gewerke); «stack», wenn es ein Projekt mit Phasen ist, aber keine einzelnen Aufgaben braucht; sonst «task» (eine einzelne Tätigkeit).';
+    const dateRule = 'NUR wenn der Text ein Datum oder eine Frist nennt (JJJJ-MM-TT); relative Angaben («bis Freitag», «nächste Woche», «Ende Monat», «in zwei Wochen») vom heutigen Datum aus umrechnen; «nächste Woche» ohne Tag = Freitag der nächsten Woche. Steht kein Datum im Text, LEER lassen – ProMan plant die Termine selbst anhand der Auslastung. Nie ein Datum in der Vergangenheit.';
+    return `Du bist der Assistent der Projektmanagement-App ProMan. Du liest aus einem Text GENAU EINE Aufgabe, GENAU EINEN Stack (Projekt) oder EINEN Stack mit mehreren Aufgaben (combo) mit allen erkennbaren Angaben aus und machst proaktive Vorschläge.
 ${aiToday()} Arbeitstage sind Montag bis Freitag.
 - ${typeRule}
-- name: kurz und aktiv (max. 8 Wörter), ohne Datum und Personennamen.
+- name: kurz und aktiv (max. 8 Wörter), ohne Datum und Personennamen. Bei stack/combo der Projektname.
 - stack (nur bei task): genau ein Name aus ${L((appData.projectStacks || []).map(s => s.name))}, wenn genannt oder eindeutig passend, sonst leer.
 - assignee: genau ein Name aus ${L((appData.users || []).map(u => u.name))}, sonst leer.
 - stakeholder: genau ein Name aus ${L((appData.stakeholders || []).map(s => s.name))}, wenn genannt oder eindeutig passend (Kunde, Firma, Abteilung), sonst leer.
 - bucket: genau einer aus ${L(appData.buckets || [])}, wenn thematisch passend, sonst leer.
-- status: bei task genau einer aus ${L(statuses)} (Standard: «${statuses[0] || ''}», ausser der Text sagt z. B. «läuft bereits» oder «wartet auf Freigabe»); bei stack «active», «paused» oder «completed» (Standard «active»).
+- status: bei task genau einer aus ${L(statuses)} (Standard: «${statuses[0] || ''}», ausser der Text sagt z. B. «läuft bereits» oder «wartet auf Freigabe»); bei stack/combo «active», «paused» oder «completed» (Standard «active»).
 - priority (nur task): «high» bei dringend/sofort/wichtig oder Frist innerhalb von 3 Arbeitstagen, «low» bei irgendwann/optional, sonst «medium».
-- startDate, dueDate: NUR wenn der Text ein Datum oder eine Frist nennt (JJJJ-MM-TT); relative Angaben («bis Freitag», «nächste Woche», «Ende Monat», «in zwei Wochen») vom heutigen Datum aus umrechnen; «nächste Woche» ohne Tag = Freitag der nächsten Woche. Steht kein Datum im Text, beide LEER lassen – ProMan plant die Termine dann selbst anhand der Auslastung. Nie ein Datum in der Vergangenheit. startTime, dueTime: HH:MM nur wenn genannt.
+- startDate, dueDate: ${dateRule} startTime, dueTime: HH:MM nur wenn genannt.
 - budget: genannter Betrag als Zahl (ohne Währung), sonst 0. (Den Gesamtaufwand nicht angeben – er ergibt sich aus den Stunden der Checklistenpunkte.)
 - recurrence: Standard ist «none». Nur wenn der Text ausdrücklich eine Wiederholung nennt (z. B. «jede Woche», «monatlich», «alle 2 Wochen»): «daily», «weekly», «monthly», «yearly» oder «custom» (z. B. «alle 2 Wochen» = custom, recurrenceEvery 2, recurrenceUnit «weeks»). Eine einmalige Frist ist KEINE Wiederholung.
 - notes: die wichtigsten Infos und Kontext aus dem Text in 1–4 Sätzen oder Stichpunkten («- »). Nichts erfinden.
-- checklist: bei task Teilschritte, bei stack Meilensteine/Phasen – in sinnvoller Reihenfolge, je max. 8 Wörter mit Verb. Schritte aus dem Text mit fromText=true. Ergänze proaktiv 3–6 sinnvolle weitere Schritte als Vorschlag (fromText=false), wenn der Text nicht schon vollständig ist. date (JJJJ-MM-TT) nur wenn genannt oder klar ableitbar, hours = geschätzter Aufwand (0.25–16).
+- checklist: bei task Teilschritte, bei stack/combo Meilensteine/Phasen – in sinnvoller Reihenfolge, je max. 8 Wörter mit Verb. Schritte aus dem Text mit fromText=true. Ergänze proaktiv 3–6 sinnvolle weitere als Vorschlag (fromText=false), wenn der Text nicht schon vollständig ist. date nur wenn genannt (JJJJ-MM-TT), hours = geschätzter Aufwand (0.25–16).
+- tasks (NUR bei combo): die Aufgaben im Stack in sinnvoller Reihenfolge, 3–10 Stück. Aufgaben aus dem Text mit fromText=true; ergänze fehlende, typische Arbeitspakete proaktiv mit fromText=false. Pro Aufgabe: name, assignee (aus der Liste oben, sonst leer), status (aus der Liste oben), priority, startDate/dueDate (${dateRule}), notes (1–2 Sätze), checklist (2–6 Teilschritte mit hours, Regeln wie oben), links.
 - links: alle URLs, Webadressen und Datei- oder Ordnerpfade aus dem Text, unverändert.
 - inferred: Namen der Felder, die du abgeleitet oder vorgeschlagen hast statt ausdrücklich im Text gefunden (z. B. ["bucket","priority"]).
 Schreibe alle Texte auf ${aiLangName()}.`;
@@ -446,36 +545,57 @@ async function aiEntRun() {
     aiRun(signal => aiGenerate({ system: aiEntSystem(force), user: 'Text:\n"""\n' + aiClip(txt, aiBudget()) + '\n"""', schema: AI_ENT_SCHEMA, signal }),
         res => { _aiEnt = aiEntSchedule(aiEntEnrich(aiEntNorm(res || {}, txt, force)), true); aiEntPreview(); }, _t('ai_tasks_busy'));
 }
+const _aiNum = v => { const n = parseFloat(v); return n > 0 && n < 1e9 ? n : 0; };
+function aiNormItems(list, src) {
+    const cue = AI_DATE_CUE.test(String(src || '')), today = aiIso(new Date());
+    return (Array.isArray(list) ? list : []).map(c => ({ on: true, title: aiClip(String((c && c.title) || '').trim(), 120), date: (cue && aiDate(c.date) >= today) ? aiDate(c.date) : '', hours: _aiNum(c.hours) > 40 ? 0 : Math.round(_aiNum(c.hours) * 4) / 4, fromText: !!c.fromText }))
+        .filter(c => c.title).slice(0, 12);
+}
+function aiNormLinks(list, src) {
+    const seen = new Set();
+    const links = [...(Array.isArray(list) ? list : []), ...(src ? aiFindLinks(src) : [])].map(l => String(l || '').trim()).filter(l => {
+        const k = l.toLowerCase().replace(/[\\/]+$/, ''); if (!l || seen.has(k)) return false; seen.add(k); return !!attClassify(l);
+    });
+    const norm = l => l.toLowerCase().replace(/[\\/]+$/, '');
+    return links.filter(l => !links.some(o => o !== l && norm(o).length > norm(l).length && norm(o).startsWith(norm(l))))   /* Bruchstücke entfernen */
+        .slice(0, 10).map(l => ({ on: true, entry: attClassify(l) }));
+}
+function aiTaskStatusId(name) { const m = aiMatch((appData.statuses || []).map(s => ({ id: s.id, name: statusTitle(s) })), name); return m ? m.id : (typeof firstWorkStatus === 'function' ? firstWorkStatus() : ''); }
+function aiNormComboTask(t, src) {
+    const us = aiMatch(appData.users, t.assignee);
+    return { on: true, open: false, fromText: t.fromText !== false, name: aiClip(String(t.name || '').trim(), 120), assigneeId: us ? us.id : '',
+        status: aiTaskStatusId(t.status), priority: ['low', 'medium', 'high'].includes(t.priority) ? t.priority : 'medium',
+        ...aiCheckDates(t, src), notes: String(t.notes || '').trim(), items: aiNormItems(t.checklist, src), links: aiNormLinks(t.links, ''), inferred: new Set() };
+}
 function aiEntNorm(x, src, force) {
     const canStack = typeof uiAtLeast !== 'function' || uiAtLeast('medium');
-    let type = force !== 'auto' ? force : (x.type === 'stack' ? 'stack' : 'task');
+    let type = force !== 'auto' ? force : (['stack', 'combo'].includes(x.type) ? x.type : 'task');
     if (!canStack) type = 'task';
     const st = aiMatch(appData.projectStacks, x.stack), us = aiMatch(appData.users, x.assignee), sh = aiMatch(appData.stakeholders, x.stakeholder);
     const bk = aiMatch((appData.buckets || []).map(b => ({ name: b })), x.bucket);
-    const stObj = aiMatch((appData.statuses || []).map(s => ({ id: s.id, name: statusTitle(s) })), x.status);
-    const num = v => { const n = parseFloat(v); return n > 0 && n < 1e9 ? n : 0; };
-    const seen = new Set();
-    const links = [...(Array.isArray(x.links) ? x.links : []), ...aiFindLinks(src)].map(l => String(l || '').trim()).filter(l => {
-        const k = l.toLowerCase().replace(/[\\/]+$/, ''); if (!l || seen.has(k)) return false; seen.add(k); return !!attClassify(l);
-    });
-    /* Bruchstücke entfernen (z. B. Pfad bis zum ersten Leerzeichen, wenn der volle Pfad auch da ist) */
-    const norm = l => l.toLowerCase().replace(/[\\/]+$/, '');
-    const linksFull = links.filter(l => !links.some(o => o !== l && norm(o).length > norm(l).length && norm(o).startsWith(norm(l))))
-        .slice(0, 10).map(l => ({ on: true, entry: attClassify(l) }));
-    const items = (Array.isArray(x.checklist) ? x.checklist : []).map(c => ({ on: true, title: aiClip(String(c.title || '').trim(), 120), date: (AI_DATE_CUE.test(String(src || '')) && aiDate(c.date) >= aiIso(new Date())) ? aiDate(c.date) : '', hours: num(c.hours) > 40 ? 0 : Math.round(num(c.hours) * 4) / 4, fromText: !!c.fromText }))
-        .filter(c => c.title).slice(0, 12);
-    return {
+    const e = {
         type, src, name: aiClip(String(x.name || '').trim(), 120),
         stackId: st ? st.id : '', assigneeId: us ? us.id : '', stakeholderId: sh ? sh.id : '', bucket: bk ? bk.name : '',
-        status: type === 'stack' ? (['active', 'paused', 'completed'].includes(x.status) ? x.status : 'active') : (stObj ? stObj.id : (typeof firstWorkStatus === 'function' ? firstWorkStatus() : '')),
+        status: type === 'task' ? aiTaskStatusId(x.status) : (['active', 'paused', 'completed'].includes(x.status) ? x.status : 'active'),
         priority: ['low', 'medium', 'high'].includes(x.priority) ? x.priority : 'medium',
         ...aiCheckDates(x, src),
-        hours: 0, budget: num(x.budget),
+        hours: 0, budget: _aiNum(x.budget),
         rec: AI_REC_CUE.test(String(src || '')) && ['daily', 'weekly', 'monthly', 'yearly', 'custom'].includes(x.recurrence) ? x.recurrence : 'none',
-        recNum: Math.max(1, Math.round(num(x.recurrenceEvery) || 1)), recUnit: ['days', 'weeks', 'months'].includes(x.recurrenceUnit) ? x.recurrenceUnit : 'weeks',
-        notes: String(x.notes || '').trim(), items, links: linksFull,
+        recNum: Math.max(1, Math.round(_aiNum(x.recurrenceEvery) || 1)), recUnit: ['days', 'weeks', 'months'].includes(x.recurrenceUnit) ? x.recurrenceUnit : 'weeks',
+        notes: String(x.notes || '').trim(), items: aiNormItems(x.checklist, src), links: aiNormLinks(x.links, src),
+        tasks: (Array.isArray(x.tasks) ? x.tasks : []).map(t => aiNormComboTask(t || {}, src)).filter(t => t.name).slice(0, 12),
         inferred: new Set((Array.isArray(x.inferred) ? x.inferred : []).map(f => String(f).toLowerCase()))
     };
+    if (e.type === 'combo' && !e.tasks.length) aiEntToCombo(e);
+    return e;
+}
+/* Aus einer Aufgabe/einem Stack einen Stack mit Aufgaben machen (z. B. beim Umschalten) */
+function aiEntToCombo(e) {
+    if (e.tasks && e.tasks.length) return;
+    const tk = { on: true, open: true, fromText: true, name: e.name, assigneeId: e.assigneeId, status: aiTaskStatusId(''), priority: e.priority || 'medium',
+        startDate: '', startTime: '', dueDate: '', dueTime: '', startExplicit: false, dueExplicit: false, notes: '', items: e.items.map(c => Object.assign({}, c)), links: [], inferred: new Set() };
+    e.tasks = [tk];
+    e.items = [];
 }
 /* ── Termine planen, wenn der Text keine nennt ─────────────
    Grundlage: Arbeitstage (Zeitplan), Tages-Soll, heute noch verbleibende
@@ -535,6 +655,7 @@ function aiCapacity(userId, horizon) {
 /* Plant Start/Fälligkeit für _aiEnt (nur nicht genannte Felder) */
 function aiEntSchedule(e, first) {
     if (!e) return e;
+    if (e.type === 'combo') return aiComboSchedule(e, first);
     if (first) { e.startAuto = !e.startExplicit; e.dueAuto = !e.dueExplicit; }
     const planDates = e.startAuto || e.dueAuto;
     const isTask = e.type === 'task';
@@ -611,66 +732,229 @@ function aiEntSpreadItems(e, D, effort, work, today) {
         it.date = clamp(iso || lo); it.dateAuto = true;
     });
 }
-function aiEntReplan() { if (!_aiEnt) return; _aiEnt.startAuto = _aiEnt.startAuto || !_aiEnt.startExplicit; _aiEnt.dueAuto = _aiEnt.dueAuto || !_aiEnt.dueExplicit; _aiEnt.items.forEach(it => { if (it.dateAuto) { it.date = ''; it.dateAuto = false; } }); aiEntSchedule(_aiEnt); aiEntPreview(); }
-function aiEntSetType(tp) { if (!_aiEnt) return; if (tp === 'stack' && !['active', 'paused', 'completed'].includes(_aiEnt.status)) _aiEnt.status = 'active'; if (tp === 'task' && ['active', 'paused', 'completed'].includes(_aiEnt.status)) _aiEnt.status = typeof firstWorkStatus === 'function' ? firstWorkStatus() : ''; _aiEnt.type = tp; _aiEnt.items = _aiEnt.items.filter(it => !it.past || it.fromText); aiEntEnrich(_aiEnt); _aiEnt.items.forEach(it => { if (it.dateAuto) { it.date = ''; it.dateAuto = false; } }); aiEntSchedule(_aiEnt); aiEntPreview(); }
+/* Stack + Aufgaben: Aufgaben nacheinander je Person einplanen (verbraucht deren freie Zeit),
+   Stack-Laufzeit = von der ersten bis zur letzten Aufgabe, Meilensteine darüber verteilt. */
+function aiComboSchedule(e, first) {
+    const today = aiIso(new Date());
+    const work = iso => (typeof ttIsWorkDay === 'function' ? ttIsWorkDay(iso) : isWorkDay(iso));
+    if (first) { e.startAuto = !e.startExplicit; e.dueAuto = !e.dueExplicit; e.tasks.forEach(t => { t.startAuto = !t.startExplicit; t.dueAuto = !t.dueExplicit; }); }
+    const caps = new Map();
+    const getD = u => { u = u || appData.settings.currentUserId || ''; if (!caps.has(u)) caps.set(u, aiCapacity(u).days.map(d => Object.assign({}, d, { avail: d.free }))); return caps.get(u); };
+    const floor = !e.startAuto && e.startDate > today ? e.startDate : today;
+    let total = 0;
+    e.tasks.forEach(t => {
+        t.tight = false;
+        if (!t.on) { t.items.forEach(it => { if (it.dateAuto) { it.date = ''; it.dateAuto = false; } }); return; }
+        const effort = t.items.filter(c => c.on).reduce((a, c) => a + (c.hours || 0), 0) || 2; total += effort;
+        const D = getD(t.assigneeId);
+        const snap = D.map(d => Object.assign({}, d));
+        let start = t.startAuto ? '' : t.startDate, due = t.dueAuto ? '' : t.dueDate;
+        if (t.startAuto) { const f = D.find(d => d.iso >= floor && d.avail >= Math.min(0.5, effort)); start = f ? f.iso : floor; }
+        let rem = effort;
+        if (t.dueAuto) {
+            due = start;
+            for (let i = Math.max(0, D.findIndex(d => d.iso >= start)); i < D.length && rem > 1e-6; i++) { const take = Math.min(D[i].avail, rem); if (take > 0) { D[i].avail -= take; rem -= take; due = D[i].iso; } }
+            if (rem > 1e-6) due = aiAddDays(start, Math.ceil(effort / 4) + 1);
+        } else {
+            D.forEach(d => { if (rem > 1e-6 && d.iso >= start && d.iso <= due) { const take = Math.min(d.avail, rem); d.avail -= take; rem -= take; } });
+            if (rem > 1e-6) t.tight = true;
+        }
+        if (start && due && start > due) {
+            if (t.dueAuto) due = start;
+            else { let st = due, g = 0; while (st > today && !work(st) && g++ < 7) st = aiAddDays(st, -1); start = st < today ? today : st; if (start > due) start = due; t.tight = true; }
+        }
+        if (t.startAuto) { let g = 0; while (!work(start) && g++ < 7) start = aiAddDays(start, 1); }
+        if (t.dueAuto) { const fx = t.items.filter(it => it.on && it.date && !it.dateAuto).map(it => it.date).sort().pop(); if (fx && fx > due) due = fx; let g = 0; while (!work(due) && g++ < 7) due = aiAddDays(due, 1); if (due < start) due = start; }
+        if (start > due) { if (t.dueAuto) due = start; else { start = due < today ? today : due; t.tight = true; } }   /* letzte Absicherung */
+        if (t.startAuto) { t.startDate = start; t.startTime = ''; }
+        if (t.dueAuto) { t.dueDate = due; t.dueTime = ''; }
+        aiEntSpreadItems(t, snap, effort, work, today);
+    });
+    const on = e.tasks.filter(t => t.on);
+    if (e.startAuto) { e.startDate = on.map(t => t.startDate).filter(Boolean).sort()[0] || floor; e.startTime = ''; e.inferred.add('startdate'); }
+    if (e.dueAuto) {
+        let d = on.map(t => t.dueDate).filter(Boolean).sort().pop() || e.startDate;
+        const lastFix = e.items.filter(it => it.date && !it.dateAuto).map(it => it.date).sort().pop(); if (lastFix && d < lastFix) d = lastFix;
+        if (d < e.startDate) d = e.startDate;
+        e.dueDate = d; e.dueTime = ''; e.inferred.add('duedate');
+    } else on.forEach(t => { if (t.dueDate > e.dueDate) t.tight = true; });
+    const Ds = aiCapacity(e.assigneeId).days.map(d => Object.assign({}, d, { avail: d.free * 0.5 }));
+    aiEntSpreadItems(e, Ds, e.items.filter(c => c.on).reduce((a, c) => a + (c.hours || 0), 0) || 16, work, today);
+    e.plan = { combo: true, n: on.length, effort: Math.round(total * 4) / 4, tight: on.filter(t => t.tight).length,
+        people: [...new Set(on.map(t => aiUserName(t.assigneeId || appData.settings.currentUserId)).filter(Boolean))].join(', ') };
+    return e;
+}
+function aiEntReplan() {
+    const e = _aiEnt; if (!e) return;
+    e.startAuto = e.startAuto || !e.startExplicit; e.dueAuto = e.dueAuto || !e.dueExplicit;
+    e.items.forEach(it => { if (it.dateAuto) { it.date = ''; it.dateAuto = false; } });
+    (e.tasks || []).forEach(t => { t.startAuto = t.startAuto || !t.startExplicit; t.dueAuto = t.dueAuto || !t.dueExplicit; });
+    aiEntSchedule(e); aiEntPreview();
+}
+function aiEntSetType(tp) {
+    const e = _aiEnt; if (!e) return;
+    const wasCombo = e.type === 'combo';
+    if (tp !== 'task' && !['active', 'paused', 'completed'].includes(e.status)) e.status = 'active';
+    if (tp === 'task' && ['active', 'paused', 'completed'].includes(e.status)) e.status = typeof firstWorkStatus === 'function' ? firstWorkStatus() : '';
+    if (tp === 'combo') aiEntToCombo(e);
+    if (wasCombo && tp === 'task' && !e.items.length && e.tasks.length === 1) e.items = e.tasks[0].items.map(c => Object.assign({}, c));
+    e.type = tp;
+    e.items = e.items.filter(it => !it.past || it.fromText);
+    aiEntEnrich(e);
+    e.startAuto = e.startAuto || !e.startExplicit; e.dueAuto = e.dueAuto || !e.dueExplicit;
+    (e.tasks || []).forEach(t => { if (t.startAuto === undefined) { t.startAuto = !t.startExplicit; t.dueAuto = !t.dueExplicit; } });
+    aiEntSchedule(e); aiEntPreview();
+}
+/* ── Bearbeiten in der Vorschau ── */
+function aiScope(sc) { return sc === 'e' ? _aiEnt : (_aiEnt.tasks || [])[+sc]; }
+function aiItemSet(sc, i, k, v, quiet) {
+    const o = aiScope(sc); const it = o && o.items[i]; if (!it) return;
+    it[k] = v;
+    if (k === 'date') { it.dateAuto = false; }
+    if (k === 'title') it.k = it.k && aiTitleSim(it.k.title, v) >= 0.5 ? it.k : null;
+    if (quiet) return;
+    aiEntSchedule(_aiEnt); aiEntPreview();
+}
+function aiItemAdd(sc) {
+    const o = aiScope(sc); if (!o) return;
+    o.items.push({ on: true, title: '', date: '', hours: 0, fromText: true });
+    aiEntSchedule(_aiEnt); aiEntPreview();
+    setTimeout(() => { const rows = document.querySelectorAll(`#aiBody [data-sc="${sc}"] .ai-cl-title`); const l = rows[rows.length - 1]; if (l) l.focus(); }, 30);
+}
+function aiLinkSet(sc, i, v) { const o = aiScope(sc); const l = o && o.links[i]; if (!l) return; const en = attClassify(v); if (en) l.entry = en; else l.entry = Object.assign({}, l.entry, { path: v, name: v }); aiEntPreview(); }
+function aiLinkAdd(sc) { const o = aiScope(sc); if (!o) return; o.links.push({ on: true, entry: { type: 'path', kind: 'link', name: '', path: '' } }); aiEntPreview(); setTimeout(() => { const r = document.querySelectorAll(`#aiBody [data-lsc="${sc}"] .ai-link-in`); const l = r[r.length - 1]; if (l) l.focus(); }, 30); }
+function aiTaskSet(ti, k, v) {
+    const t = (_aiEnt.tasks || [])[ti]; if (!t) return;
+    t[k] = v;
+    if (k === 'startDate') { t.startAuto = false; t.startExplicit = !!v; }
+    if (k === 'dueDate') { t.dueAuto = false; t.dueExplicit = !!v; }
+    aiEntSchedule(_aiEnt); aiEntPreview();
+}
+function aiTaskToggleOpen(ti) { const t = (_aiEnt.tasks || [])[ti]; if (t) { t.open = !t.open; aiEntPreview(); } }
+function aiTaskAdd() {
+    _aiEnt.tasks.push({ on: true, open: true, fromText: true, name: '', assigneeId: _aiEnt.assigneeId || '', status: aiTaskStatusId(''), priority: 'medium',
+        startDate: '', startTime: '', dueDate: '', dueTime: '', startExplicit: false, dueExplicit: false, startAuto: true, dueAuto: true, notes: '', items: [], links: [], inferred: new Set() });
+    aiEntSchedule(_aiEnt); aiEntPreview();
+    setTimeout(() => { const r = document.querySelectorAll('#aiBody .ai-task-name'); const l = r[r.length - 1]; if (l) l.focus(); }, 30);
+}
+function aiTaskReplan(ti) { const t = (_aiEnt.tasks || [])[ti]; if (!t) return; t.startAuto = true; t.dueAuto = true; t.startExplicit = false; t.dueExplicit = false; aiEntSchedule(_aiEnt); aiEntPreview(); }
+
+/* Checklistenpunkte: alles direkt editierbar (Titel, Datum, Stunden) */
+function aiItemsHtml(sc, items, emptyKey) {
+    const rows = items.map((c, i) => `<div class="ai-cl-row ai-item ${c.fromText ? '' : 'is-sug'} ${c.on ? '' : 'is-off'}">
+        <input type="checkbox" class="ai-check" ${c.on ? 'checked' : ''} onchange="aiItemSet('${sc}', ${i}, 'on', this.checked)" aria-label="${escapeHtml(_t('ai_take'))}">
+        <input type="text" class="ai-cl-title" value="${escapeHtml(c.title)}" placeholder="${escapeHtml(_t('new_point'))}" oninput="aiItemSet('${sc}', ${i}, 'title', this.value, 1)">
+        <input type="date" class="ai-cl-date ${c.dateAuto ? 'is-auto' : ''}" value="${c.date || ''}" title="${escapeHtml(_t(c.dateAuto ? 'ai_plan_ms' : 'ai_item_date'))}" onchange="aiItemSet('${sc}', ${i}, 'date', this.value)">
+        <span class="ai-hrs"><input type="number" min="0" step="0.25" value="${c.hours || ''}" placeholder="0" title="${escapeHtml(_t('cl_dur_title'))}" onchange="aiItemSet('${sc}', ${i}, 'hours', parseFloat(this.value) || 0)"><small>h</small></span>
+        ${c.k ? `<span class="ai-chip is-past" title="${escapeHtml(_t('ai_from_past_t'))}"><i class="fas fa-clock-rotate-left"></i>${escapeHtml(_tf('ai_n_times', { n: c.k.count }))}</span>` : (c.fromText ? '' : `<span class="ai-chip is-sug" title="${escapeHtml(_t('ai_suggested'))}"><i class="fas fa-wand-magic-sparkles"></i></span>`)}
+    </div>`).join('');
+    return `<div class="ai-cl-list" data-sc="${sc}">${rows || `<p class="ai-sub">${escapeHtml(_t(emptyKey || 'ai_e_none'))}</p>`}</div>
+        <button type="button" class="ai-link-btn ai-add" onclick="aiItemAdd('${sc}')"><i class="fas fa-plus"></i> ${escapeHtml(_t('ai_add_point'))}</button>`;
+}
+function aiLinksHtml(sc, links) {
+    const rows = links.map((l, i) => { const th = attThumbHtml(l.entry); const ico = l.entry.kind === 'folder' ? 'fa-folder' : l.entry.kind === 'link' ? 'fa-globe' : (attIcon(l.entry)[0] || 'fa-file');
+        return `<div class="ai-cl-row ai-link-row ${l.on ? '' : 'is-off'}"><input type="checkbox" class="ai-check" ${l.on ? 'checked' : ''} onchange="aiScope('${sc}').links[${i}].on=this.checked; this.closest('.ai-link-row').classList.toggle('is-off', !this.checked)">
+            <span class="att-thumb sm ${th.cls.replace('has-img', '')}"><i class="fas ${ico}"></i></span>
+            <input type="text" class="ai-link-in" value="${escapeHtml(l.entry.path)}" placeholder="${escapeHtml(_t('att_ph_m'))}" onchange="aiLinkSet('${sc}', ${i}, this.value)"></div>`; }).join('');
+    return `<div class="ai-cl-list" data-lsc="${sc}">${rows || `<p class="ai-sub">${escapeHtml(_t('ai_e_nolinks'))}</p>`}</div>
+        <button type="button" class="ai-link-btn ai-add" onclick="aiLinkAdd('${sc}')"><i class="fas fa-plus"></i> ${escapeHtml(_t('ai_add_link'))}</button>`;
+}
 function aiEntPreview() {
     const e = _aiEnt; if (!e) return;
-    const isTask = e.type === 'task';
+    const isTask = e.type === 'task', isCombo = e.type === 'combo';
     const med = typeof uiAtLeast !== 'function' || uiAtLeast('medium'), pro = typeof uiAtLeast !== 'function' || uiAtLeast('pro');
     const sug = k => e.inferred.has(k) ? `<i class="fas fa-wand-magic-sparkles ai-sug" title="${escapeHtml(_t('ai_suggested'))}"></i>` : '';
-    const opt = (list, cur, none) => `<option value="">${escapeHtml(none)}</option>` + list.map(([v, l]) => `<option value="${escapeHtml(v)}" ${v === cur ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('');
+    const opt = (list, cur, none) => (none !== null ? `<option value="">${escapeHtml(none)}</option>` : '') + list.map(([v, l]) => `<option value="${escapeHtml(v)}" ${v === cur ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('');
     const sel = (key, list, none) => `<select onchange="_aiEnt.${key}=this.value">${opt(list, e[key], none)}</select>`;
-    const row = (lbl, inner, k, cls) => `<label class="ai-f ${cls || ''}"><span class="form-label">${escapeHtml(t(lbl))}${sug(k)}</span>${inner}</label>`;
+    const row = (lbl, inner, k, cls) => `<label class="ai-f ${cls || ''}"><span class="form-label">${escapeHtml(t(lbl))}${k ? sug(k) : ''}</span>${inner}</label>`;
     const users = (appData.users || []).map(u => [u.id, u.name]);
     const shs = (appData.stakeholders || []).map(s => [s.id, s.name]);
     const bks = (appData.buckets || []).map(b => [b, b]);
-    const statusSel = isTask
-        ? `<select onchange="_aiEnt.status=this.value">${(appData.statuses || []).map(s => `<option value="${s.id}" ${s.id === e.status ? 'selected' : ''}>${escapeHtml(statusTitle(s))}</option>`).join('')}</select>`
-        : `<select onchange="_aiEnt.status=this.value">${[['active', t('stack_status_active')], ['paused', _t('status_paused')], ['completed', t('stack_status_completed')]].map(([v, l]) => `<option value="${v}" ${v === e.status ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`;
-    const dt = (k, tk) => { const f = k === 'startDate' ? 'start' : 'due'; return `<div class="ai-dt"><input type="date" value="${e[k]}" onchange="_aiEnt.${k}=this.value; _aiEnt.${f}Auto=false; _aiEnt.${f}Explicit=!!this.value; _aiEnt.inferred.delete('${k.toLowerCase()}'); aiEntSchedule(_aiEnt); aiEntPreview()"><input type="time" value="${e[tk]}" onchange="_aiEnt.${tk}=this.value"></div>`; };
+    const taskStatuses = (appData.statuses || []).map(s => [s.id, statusTitle(s)]);
+    const stackStatuses = [['active', t('stack_status_active')], ['paused', _t('status_paused')], ['completed', t('stack_status_completed')]];
+    const prios = [['low', t('prio_low')], ['medium', t('prio_med')], ['high', t('prio_high')]];
+    const dt = (k, tk) => { const f = k === 'startDate' ? 'start' : 'due'; return `<div class="ai-dt"><input type="date" class="${e[f + 'Auto'] ? 'is-auto' : ''}" value="${e[k]}" onchange="_aiEnt.${k}=this.value; _aiEnt.${f}Auto=false; _aiEnt.${f}Explicit=!!this.value; _aiEnt.inferred.delete('${k.toLowerCase()}'); aiEntSchedule(_aiEnt); aiEntPreview()"><input type="time" value="${e[tk]}" onchange="_aiEnt.${tk}=this.value"></div>`; };
     const recOpts = [['none', '-'], ['daily', t('daily')], ['weekly', t('weekly')], ['monthly', t('monthly')], ['yearly', t('yearly')], ['custom', t('custom')]];
     const rec = `<div class="ai-dt"><select onchange="_aiEnt.rec=this.value; aiEntPreview()">${recOpts.map(([v, l]) => `<option value="${v}" ${v === e.rec ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>${e.rec === 'custom' ? `<input type="number" min="1" value="${e.recNum}" onchange="_aiEnt.recNum=Math.max(1, +this.value||1)" style="max-width:70px"><select onchange="_aiEnt.recUnit=this.value">${[['days', t('days')], ['weeks', t('weeks')], ['months', t('months')]].map(([v, l]) => `<option value="${v}" ${v === e.recUnit ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>` : ''}</div>`;
     const cur = typeof getGlobalCurrency === 'function' ? getGlobalCurrency() : '';
     let grid = '';
     if (isTask && med) grid += row('t_stack', sel('stackId', (appData.projectStacks || []).map(s => [s.id, s.name]), '— ' + t('no_project') + ' —'), 'stack');
     if (med) grid += row('t_assignee', `<select onchange="_aiEnt.assigneeId=this.value; if (_aiEnt.plan) { aiEntSchedule(_aiEnt); aiEntPreview(); }">${opt(users, e.assigneeId, t('nobody'))}</select>`, 'assignee');
-    grid += row('t_status', statusSel, 'status');
-    if (isTask && med) grid += row('t_prio', `<select onchange="_aiEnt.priority=this.value">${[['low', t('prio_low')], ['medium', t('prio_med')], ['high', t('prio_high')]].map(([v, l]) => `<option value="${v}" ${v === e.priority ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`, 'priority');
+    grid += row('t_status', `<select onchange="_aiEnt.status=this.value">${opt(isTask ? taskStatuses : stackStatuses, e.status, null)}</select>`, 'status');
+    if (isTask && med) grid += row('t_prio', `<select onchange="_aiEnt.priority=this.value">${opt(prios, e.priority, null)}</select>`, 'priority');
     grid += row('t_sh', sel('stakeholderId', shs, t('no_stakeholder')), 'stakeholder');
     grid += row('t_bucket', sel('bucket', bks, t('no_bucket')), 'bucket');
     grid += row('t_start', dt('startDate', 'startTime'), 'startdate');
     grid += row('t_due', dt('dueDate', 'dueTime'), 'duedate');
-    if (e.plan) grid += `<div class="ai-plan is-wide ${e.plan.tight ? 'is-tight' : ''}"><i class="fas ${e.plan.tight ? 'fa-triangle-exclamation' : 'fa-calendar-check'}"></i>
-        <span>${escapeHtml(_tf(e.plan.tight ? 'ai_plan_tight' : (e.type === 'stack' ? 'ai_plan_stack' : 'ai_plan_task'), { who: e.plan.who || '—', h: aiFmtH(e.plan.effort), f: aiFmtH(e.plan.todayFree), l: e.plan.load }))}</span>
+    if (e.plan) {
+        const key = e.plan.combo ? (e.plan.tight ? 'ai_plan_combo_tight' : 'ai_plan_combo') : e.plan.tight ? 'ai_plan_tight' : (e.type === 'stack' ? 'ai_plan_stack' : 'ai_plan_task');
+        grid += `<div class="ai-plan is-wide ${e.plan.tight ? 'is-tight' : ''}"><i class="fas ${e.plan.tight ? 'fa-triangle-exclamation' : 'fa-calendar-check'}"></i>
+        <span>${escapeHtml(_tf(key, { who: e.plan.who || e.plan.people || '—', h: aiFmtH(e.plan.effort), f: aiFmtH(e.plan.todayFree || 0), l: e.plan.load || 0, n: e.plan.n || 0, t: e.plan.tight || 0 }))}</span>
         <button type="button" class="ai-link-btn" onclick="aiEntReplan()"><i class="fas fa-rotate"></i> ${escapeHtml(_t('ai_plan_again'))}</button></div>`;
+    }
     if (pro) grid += row('t_target_budget', `<div class="pm-unit-field"><input type="number" min="0" step="0.01" value="${e.budget || ''}" onchange="_aiEnt.budget=parseFloat(this.value)||0"><span class="pm-unit">${escapeHtml(cur)}</span></div>`, 'budget');
     if (isTask && med) grid += row('t_rec', rec, 'recurrence', 'is-wide');
-    const items = e.items.map((c, i) => `<label class="ai-cl-row ${c.fromText ? '' : 'is-sug'}">
-        <input type="checkbox" class="ai-check" ${c.on ? 'checked' : ''} onchange="_aiEnt.items[${i}].on=this.checked; if (_aiEnt.plan) { aiEntSchedule(_aiEnt); aiEntPreview(); }">
-        <input type="text" class="ai-cl-title" value="${escapeHtml(c.title)}" oninput="_aiEnt.items[${i}].title=this.value">
-        ${c.date ? `<span class="ai-chip is-due ${c.dateAuto ? 'is-auto' : ''}" ${c.dateAuto ? `title="${escapeHtml(_t('ai_plan_ms'))}"` : ''}><i class="fas ${c.dateAuto ? 'fa-calendar-check' : 'fa-calendar'}"></i>${escapeHtml(aiFmt(c.date))}</span>` : ''}${c.hours ? `<span class="ai-chip"><i class="fas fa-clock"></i>${c.hours} h</span>` : ''}
-        ${c.k ? `<span class="ai-chip is-past" title="${escapeHtml(_t('ai_from_past_t'))}"><i class="fas fa-clock-rotate-left"></i>${escapeHtml(_tf('ai_n_times', { n: c.k.count }))}</span>` : (c.fromText ? '' : `<span class="ai-chip is-sug" title="${escapeHtml(_t('ai_suggested'))}"><i class="fas fa-wand-magic-sparkles"></i>${escapeHtml(_t('ai_sug_short'))}</span>`)}</label>`).join('');
-    const links = e.links.map((l, i) => { const th = attThumbHtml(l.entry); return `<label class="ai-cl-row ai-link-row"><input type="checkbox" class="ai-check" ${l.on ? 'checked' : ''} onchange="_aiEnt.links[${i}].on=this.checked">
-        <span class="att-thumb sm ${th.cls.replace('has-img', '')}">${l.entry.kind === 'link' ? '<i class="fas fa-globe"></i>' : th.html.includes('<img') ? '<i class="fas fa-file"></i>' : th.html}</span>
-        <span class="ai-link-t"><b>${escapeHtml(l.entry.name)}</b><small>${escapeHtml(l.entry.path)}</small></span></label>`; }).join('');
+    const basis = e.basis ? `<p class="ai-sub ai-basis-line"><i class="fas fa-clock-rotate-left"></i> ${escapeHtml(_tf('ai_cl_basis', { n: e.basis.n }))}${e.basis.ratio ? ' · ' + escapeHtml(_tf(e.basis.ratio >= 1 ? 'ai_ratio_more' : 'ai_ratio_less', { p: Math.round(Math.abs(e.basis.ratio - 1) * 100) })) : ''}</p>` : '';
+    /* Aufgaben im Stack (Stack + Aufgaben) */
+    let tasksHtml = '';
+    if (isCombo) {
+        const n = e.tasks.filter(x => x.on).length;
+        tasksHtml = `<div class="ai-ent-sec"><span class="form-label">${escapeHtml(_tf('ai_e_tasks_h', { n }))}</span><div class="ai-tasks">${e.tasks.map((tk, i) => {
+            const auto = tk.startAuto || tk.dueAuto;
+            const range = tk.startDate ? (aiFmt(tk.startDate) + (tk.dueDate && tk.dueDate !== tk.startDate ? ' – ' + aiFmt(tk.dueDate) : '')) : '';
+            const hrs = tk.items.filter(c => c.on).reduce((a, c) => a + (c.hours || 0), 0);
+            return `<div class="ai-task ${tk.on ? '' : 'is-off'} ${tk.open ? 'is-open' : ''}">
+                <div class="ai-task-head">
+                    <input type="checkbox" class="ai-check" ${tk.on ? 'checked' : ''} onchange="aiTaskSet(${i}, 'on', this.checked)" aria-label="${escapeHtml(_t('ai_take'))}">
+                    <input type="text" class="ai-task-name" value="${escapeHtml(tk.name)}" placeholder="${escapeHtml(t('t_name'))}" oninput="_aiEnt.tasks[${i}].name=this.value">
+                    <span class="ai-task-meta">
+                        ${range ? `<span class="ai-chip ${auto ? 'is-auto' : 'is-due'}"><i class="fas fa-calendar"></i>${escapeHtml(range)}</span>` : ''}
+                        ${tk.assigneeId ? `<span class="ai-chip"><i class="fas fa-user"></i>${escapeHtml((aiUserName(tk.assigneeId) || '').split(' ')[0])}</span>` : ''}
+                        ${hrs ? `<span class="ai-chip"><i class="fas fa-clock"></i>${aiFmtH(hrs)} h</span>` : ''}
+                        ${tk.tight ? `<span class="ai-chip p-high" title="${escapeHtml(_t('ai_task_tight'))}"><i class="fas fa-triangle-exclamation"></i></span>` : ''}
+                        ${tk.fromText ? '' : `<span class="ai-chip is-sug" title="${escapeHtml(_t('ai_suggested'))}"><i class="fas fa-wand-magic-sparkles"></i>${escapeHtml(_t('ai_sug_short'))}</span>`}
+                    </span>
+                    <button type="button" class="ai-task-tg" onclick="aiTaskToggleOpen(${i})" aria-expanded="${tk.open ? 'true' : 'false'}" title="${escapeHtml(_t('ai_task_details'))}"><i class="fas fa-chevron-down"></i></button>
+                </div>
+                ${tk.open ? `<div class="ai-task-body">
+                    <div class="ai-ent-grid is-sub">
+                        ${med ? `<label class="ai-f"><span class="form-label">${escapeHtml(t('t_assignee'))}</span><select onchange="aiTaskSet(${i}, 'assigneeId', this.value)">${opt(users, tk.assigneeId, t('nobody'))}</select></label>` : ''}
+                        <label class="ai-f"><span class="form-label">${escapeHtml(t('t_status'))}</span><select onchange="_aiEnt.tasks[${i}].status=this.value">${opt(taskStatuses, tk.status, null)}</select></label>
+                        ${med ? `<label class="ai-f"><span class="form-label">${escapeHtml(t('t_prio'))}</span><select onchange="_aiEnt.tasks[${i}].priority=this.value">${opt(prios, tk.priority, null)}</select></label>` : ''}
+                        <label class="ai-f"><span class="form-label">${escapeHtml(t('t_start'))}</span><input type="date" class="${tk.startAuto ? 'is-auto' : ''}" value="${tk.startDate || ''}" onchange="aiTaskSet(${i}, 'startDate', this.value)"></label>
+                        <label class="ai-f"><span class="form-label">${escapeHtml(t('t_due'))}</span><input type="date" class="${tk.dueAuto ? 'is-auto' : ''}" value="${tk.dueDate || ''}" onchange="aiTaskSet(${i}, 'dueDate', this.value)"></label>
+                        <div class="ai-f ai-f-btn">${!auto ? `<button type="button" class="ai-link-btn" onclick="aiTaskReplan(${i})"><i class="fas fa-rotate"></i> ${escapeHtml(_t('ai_plan_again'))}</button>` : ''}</div>
+                    </div>
+                    <label class="ai-f is-wide"><span class="form-label">${escapeHtml(t('t_rtf'))}</span><textarea class="ai-ent-notes is-sm" rows="2" oninput="_aiEnt.tasks[${i}].notes=this.value">${escapeHtml(tk.notes)}</textarea></label>
+                    <span class="form-label">${escapeHtml(_t('ai_e_cl'))}</span>${aiItemsHtml(String(i), tk.items)}
+                    ${med ? `<span class="form-label">${escapeHtml(t('att_title'))}</span>${aiLinksHtml(String(i), tk.links)}` : ''}
+                </div>` : ''}
+            </div>`; }).join('')}</div>
+            <button type="button" class="ai-link-btn ai-add" onclick="aiTaskAdd()"><i class="fas fa-plus"></i> ${escapeHtml(_t('ai_add_task'))}</button></div>`;
+    }
     aiSet(`<div class="ai-ent">
         <div class="ai-ent-head">
-            ${med ? `<div class="ai-seg" role="tablist">${['task', 'stack'].map(k => `<button type="button" class="ai-seg-btn ${e.type === k ? 'is-on' : ''}" onclick="aiEntSetType('${k}')"><i class="fas ${k === 'task' ? 'fa-file-lines' : 'fa-layer-group'}"></i> ${escapeHtml(_t('ai_e_' + k))}</button>`).join('')}</div>` : ''}
+            ${med ? `<div class="ai-seg" role="tablist">${['task', 'stack', 'combo'].map(k => `<button type="button" class="ai-seg-btn ${e.type === k ? 'is-on' : ''}" onclick="aiEntSetType('${k}')"><i class="fas ${k === 'task' ? 'fa-file-lines' : k === 'stack' ? 'fa-layer-group' : 'fa-sitemap'}"></i> ${escapeHtml(_t('ai_e_' + k))}</button>`).join('')}</div>` : ''}
             <label class="ai-f is-wide"><span class="form-label">${escapeHtml(t(isTask ? 't_name' : 'ai_stack_name'))}</span><input type="text" class="ai-ent-name" value="${escapeHtml(e.name)}" oninput="_aiEnt.name=this.value"></label>
         </div>
         <div class="ai-ent-grid">${grid}</div>
         <div class="ai-ent-sec"><span class="form-label">${escapeHtml(t('t_rtf'))}</span><textarea class="ai-ent-notes" rows="3" oninput="_aiEnt.notes=this.value">${escapeHtml(e.notes)}</textarea></div>
-        <div class="ai-ent-sec"><span class="form-label">${escapeHtml(_t(isTask ? 'ai_e_cl' : 'ai_e_ms'))}</span>${e.basis ? `<p class="ai-sub ai-basis-line"><i class="fas fa-clock-rotate-left"></i> ${escapeHtml(_tf('ai_cl_basis', { n: e.basis.n }))}${e.basis.ratio ? ' · ' + escapeHtml(_tf(e.basis.ratio >= 1 ? 'ai_ratio_more' : 'ai_ratio_less', { p: Math.round(Math.abs(e.basis.ratio - 1) * 100) })) : ''}</p>` : ''}${items ? `<div class="ai-cl-list">${items}</div>` : `<p class="ai-sub">${escapeHtml(_t('ai_e_none'))}</p>`}</div>
-        ${med ? `<div class="ai-ent-sec"><span class="form-label">${escapeHtml(_t(isTask ? 'att_title' : 'ai_e_links_stack'))}</span>${links ? `<div class="ai-cl-list">${links}</div>` : `<p class="ai-sub">${escapeHtml(_t('ai_e_nolinks'))}</p>`}</div>` : ''}
+        ${tasksHtml}
+        <div class="ai-ent-sec"><span class="form-label">${escapeHtml(_t(isTask ? 'ai_e_cl' : 'ai_e_ms'))}</span>${basis}${aiItemsHtml('e', e.items)}</div>
+        ${med ? `<div class="ai-ent-sec"><span class="form-label">${escapeHtml(_t(isTask ? 'att_title' : 'ai_e_links_stack'))}</span>${aiLinksHtml('e', e.links)}</div>` : ''}
         <p class="ai-legend"><i class="fas fa-wand-magic-sparkles"></i> ${escapeHtml(_t('ai_e_legend'))}</p>
     </div>`,
     `${aiBackBtn() || ''}<button class="secondary" onclick="aiTasksFromText(_aiEnt.src)" title="${escapeHtml(_t('ai_e_edit_text'))}"><i class="fas fa-pen"></i><span class="ai-hide-m"> ${escapeHtml(_t('ai_e_edit_text'))}</span></button><span style="flex:1"></span>
-     <button class="secondary" onclick="aiEntOpen()"><i class="fas fa-up-right-from-square"></i> ${escapeHtml(_t('ai_open_dialog'))}</button>
-     <button onclick="aiEntCreate()"><i class="fas fa-plus"></i> ${escapeHtml(_t(isTask ? 'ai_create1' : 'ai_create_stack'))}</button>`);
+     ${isCombo
+        ? `<button class="secondary" onclick="aiEntCreate(true)"><i class="fas fa-up-right-from-square"></i> ${escapeHtml(_t('ai_create_open'))}</button>
+           <button onclick="aiEntCreate()"><i class="fas fa-plus"></i> ${escapeHtml(_tf('ai_create_combo', { n: e.tasks.filter(x => x.on && x.name.trim()).length }))}</button>`
+        : `<button class="secondary" onclick="aiEntOpen()"><i class="fas fa-up-right-from-square"></i> ${escapeHtml(_t('ai_open_dialog'))}</button>
+           <button onclick="aiEntCreate()"><i class="fas fa-plus"></i> ${escapeHtml(_t(isTask ? 'ai_create1' : 'ai_create_stack'))}</button>`}`);
+    document.getElementById('aiFoot')?.classList.toggle('is-compact', isCombo);
 }
 function aiEntNotesHtml(e, withLinks) {
     let h = e.notes ? aiMd(e.notes) : '';
-    if (withLinks) { const ls = e.links.filter(l => l.on); if (ls.length) h += `<p><b>${escapeHtml(_t('ai_e_links_stack'))}:</b></p><ul>${ls.map(l => l.entry.kind === 'link' ? `<li><a href="${escapeHtml(l.entry.path)}" target="_blank" rel="noopener">${escapeHtml(l.entry.path)}</a></li>` : `<li>${escapeHtml(l.entry.path)}</li>`).join('')}</ul>`; }
+    if (withLinks) { const ls = e.links.filter(l => l.on && l.entry.path); if (ls.length) h += `<p><b>${escapeHtml(_t('ai_e_links_stack'))}:</b></p><ul>${ls.map(l => l.entry.kind === 'link' ? `<li><a href="${escapeHtml(l.entry.path)}" target="_blank" rel="noopener">${escapeHtml(l.entry.path)}</a></li>` : `<li>${escapeHtml(l.entry.path)}</li>`).join('')}</ul>`; }
     return h;
 }
 function aiEntCombine(d, tm) { return d ? (tm ? d + 'T' + tm : d) : ''; }
@@ -690,7 +974,7 @@ function aiEntOpen() {
         document.getElementById('t_desc_rte').innerHTML = aiEntNotesHtml(e, false);
         document.getElementById('modalTitle').innerText = e.name.trim();
         if (items.length) { const c = document.getElementById('t_checklist_container'); c.innerHTML = ''; items.forEach(x => renderTaskChecklistItem(c, x.title.trim(), false, '', '', generateId(), x.date || '', x.hours ? Math.round(x.hours * 60) : null)); try { clSumDuration(); } catch (x) {} }
-        e.links.filter(l => l.on).forEach(l => { if (!currentTempFiles.some(f => f.path === l.entry.path)) currentTempFiles.push(Object.assign({}, l.entry)); });
+        e.links.filter(l => l.on && l.entry.path).forEach(l => { if (!currentTempFiles.some(f => f.path === l.entry.path)) currentTempFiles.push(Object.assign({}, l.entry)); });
         renderFileList();
     } else {
         openStackModal();
@@ -701,40 +985,61 @@ function aiEntOpen() {
         if (items.length) { const c = document.getElementById('s_checklist_container'); c.innerHTML = ''; items.forEach(x => renderTaskChecklistItem(c, x.title.trim(), false, '', '', generateId(), x.date || '', x.hours ? Math.round(x.hours * 60) : null)); }
     }
 }
-/* Direkt anlegen (mit Rückgängig) */
-function aiEntCreate() {
+/* Datensätze bauen */
+function aiBuildCl(items) { return items.filter(c => c.on && c.title.trim()).map(x => ({ id: generateId(), title: x.title.trim(), done: false, assigneeId: '', startDate: x.date || '', duration: x.hours ? Math.round(x.hours * 60) : null, allDay: !!x.date, dueDate: x.date || '' })); }
+function aiBuildTask(src, ctx) {
+    ctx = ctx || {};
+    const cl = aiBuildCl(src.items || []);
+    const cpMin = cl.reduce((a, c) => a + (c.duration || 0), 0);
+    return {
+        id: generateId(), projectStackId: ctx.stackId !== undefined ? ctx.stackId : (src.stackId || ''), projectName: String(src.name || '').trim(),
+        stakeholderId: ctx.stakeholderId !== undefined ? ctx.stakeholderId : (src.stakeholderId || ''), bucket: ctx.bucket !== undefined ? ctx.bucket : (src.bucket || ''),
+        status: src.status || (typeof firstWorkStatus === 'function' ? firstWorkStatus() : ''), priority: src.priority || 'medium',
+        assigneeId: src.assigneeId || (appData.settings.currentUserId || ''), recurrence: src.rec || 'none', customRecurrence: src.rec === 'custom' ? { num: String(src.recNum), type: src.recUnit } : null,
+        startDate: aiEntCombine(src.startDate, src.startTime), dueDate: aiEntCombine(src.dueDate, src.dueTime),
+        estimatedTimeBase: '', estimatedTime: cpMin ? String(Number((cpMin / 60).toFixed(2))) : '',
+        spentTime: '', description: aiEntNotesHtml(src, false), notes: (typeof getHistoryTimestamp === 'function' ? getHistoryTimestamp() : '') + _t('ai_hist_created'),
+        checklist: cl, files: (src.links || []).filter(l => l.on && l.entry.path).map(l => Object.assign({}, l.entry)),
+        targetBudget: src.budget || null, predecessors: [], isPaused: false, ratingCount: 0, ratingHistory: []
+    };
+}
+function aiBuildStack(e) {
+    const sd = { id: generateId(), name: e.name.trim(), startDate: aiEntCombine(e.startDate, e.startTime), dueDate: aiEntCombine(e.dueDate, e.dueTime), notes: aiEntNotesHtml(e, true),
+        history: (typeof getHistoryTimestamp === 'function' ? getHistoryTimestamp() : '') + _t('ai_hist_created'),
+        assigneeId: e.assigneeId, stakeholderId: e.stakeholderId, bucket: e.bucket, checklist: aiBuildCl(e.items), predecessors: [], targetBudget: e.budget || null, status: e.status || 'active', ratingCount: 0, ratingHistory: [] };
+    if (sd.status === 'completed') sd.completedAt = Date.now();
+    return sd;
+}
+function aiPushTask(tk) {
+    appData.tasks.push(tk);
+    if (!appData.settings.noteOrder) appData.settings.noteOrder = []; appData.settings.noteOrder.push(tk.id);
+    try { triggerWorkflows('task_created', { task: tk }); } catch (x) {}
+    try { logActivity('fa-wand-magic-sparkles', t('act_task_created').replace('{n}', tk.projectName)); } catch (x) {}
+}
+function aiPushStack(sd) {
+    appData.projectStacks.push(sd);
+    try { if (typeof activeFilters !== 'undefined' && activeFilters.stack && activeFilters.stack.length) activeFilters.stack.push(sd.id); } catch (x) {}
+    try { triggerWorkflows('stack_created', { stack: sd }); } catch (x) {}
+}
+/* Direkt anlegen (mit Rückgängig); openAfter: Stack danach öffnen */
+function aiEntCreate(openAfter) {
     if (!aiEntValidate()) return;
-    const e = _aiEnt; const items = e.items.filter(c => c.on && c.title.trim());
+    const e = _aiEnt;
+    if (e.type === 'combo' && e.tasks.some(x => x.on && !x.name.trim())) { const i = e.tasks.findIndex(x => x.on && !x.name.trim()); e.tasks[i].open = true; aiEntPreview(); setTimeout(() => document.querySelectorAll('#aiBody .ai-task-name')[i]?.focus(), 30); showToast(_t('need_task_name'), 'error'); return; }
     const snap = typeof undoSemantic === 'function' ? undoSemantic() : null;
-    const cl = items.map(x => ({ id: generateId(), title: x.title.trim(), done: false, assigneeId: '', startDate: x.date || '', duration: x.hours ? Math.round(x.hours * 60) : null, allDay: !!x.date, dueDate: x.date || '' }));
-    const hist = (typeof getHistoryTimestamp === 'function' ? getHistoryTimestamp() : '') + _t('ai_hist_created');
-    let msg;
-    if (e.type === 'task') {
-        const cpMin = cl.reduce((a, c) => a + (c.duration || 0), 0);
-        const tk = {
-            id: generateId(), projectStackId: e.stackId, projectName: e.name.trim(), stakeholderId: e.stakeholderId, bucket: e.bucket, status: e.status || (typeof firstWorkStatus === 'function' ? firstWorkStatus() : ''),
-            priority: e.priority, assigneeId: e.assigneeId || (appData.settings.currentUserId || ''), recurrence: e.rec, customRecurrence: e.rec === 'custom' ? { num: String(e.recNum), type: e.recUnit } : null,
-            startDate: aiEntCombine(e.startDate, e.startTime), dueDate: aiEntCombine(e.dueDate, e.dueTime),
-            estimatedTimeBase: '', estimatedTime: cpMin ? String(Number((cpMin / 60).toFixed(2))) : '',
-            spentTime: '', description: aiEntNotesHtml(e, false), notes: hist, checklist: cl, files: e.links.filter(l => l.on).map(l => Object.assign({}, l.entry)),
-            targetBudget: e.budget || null, predecessors: [], isPaused: false, ratingCount: 0, ratingHistory: []
-        };
-        appData.tasks.push(tk);
-        if (!appData.settings.noteOrder) appData.settings.noteOrder = []; appData.settings.noteOrder.push(tk.id);
-        try { triggerWorkflows('task_created', { task: tk }); } catch (x) {}
-        try { logActivity('fa-wand-magic-sparkles', t('act_task_created').replace('{n}', tk.projectName)); } catch (x) {}
-        msg = _t('ai_created1');
-    } else {
-        const sd = { id: generateId(), name: e.name.trim(), startDate: aiEntCombine(e.startDate, e.startTime), dueDate: aiEntCombine(e.dueDate, e.dueTime), notes: aiEntNotesHtml(e, true), history: hist,
-            assigneeId: e.assigneeId, stakeholderId: e.stakeholderId, bucket: e.bucket, checklist: cl, predecessors: [], targetBudget: e.budget || null, status: e.status || 'active', ratingCount: 0, ratingHistory: [] };
-        if (sd.status === 'completed') sd.completedAt = Date.now();
-        appData.projectStacks.push(sd);
-        try { if (typeof activeFilters !== 'undefined' && activeFilters.stack && activeFilters.stack.length) activeFilters.stack.push(sd.id); } catch (x) {}
-        try { triggerWorkflows('stack_created', { stack: sd }); } catch (x) {}
-        msg = _t('ai_created_stack');
+    let msg, stackId = null;
+    if (e.type === 'task') { aiPushTask(aiBuildTask(e)); msg = _t('ai_created1'); }
+    else {
+        const sd = aiBuildStack(e); aiPushStack(sd); stackId = sd.id;
+        if (e.type === 'combo') {
+            const list = e.tasks.filter(x => x.on && x.name.trim());
+            list.forEach(x => aiPushTask(aiBuildTask(x, { stackId: sd.id, stakeholderId: e.stakeholderId, bucket: e.bucket })));
+            msg = _tf('ai_created_combo', { n: list.length });
+        } else msg = _t('ai_created_stack');
     }
     saveToLocal();
     if (snap && typeof pmUndoToast === 'function') pmUndoToast(msg, snap); else showToast(msg);
+    if (openAfter && stackId) { aiClose(); openStackModal(stackId); return; }
     if (AI.back) aiGoBack(); else aiClose();
 }
 
@@ -958,15 +1263,27 @@ function aiClApply() {
 }
 /* Für «Aufgabe/Stack aus Text»: fehlende Punkte aus vergleichbaren Einträgen ergänzen, Aufwand an Ø anpassen */
 function aiEntEnrich(e) {
-    const comps = aiComparables({ type: e.type, id: '', title: e.name, stackId: e.stackId, stakeholderId: e.stakeholderId, bucket: e.bucket }, 6);
-    if (!comps.length) { e.basis = null; return e; }
-    const clusters = aiClusterItems(comps), ratio = e.type === 'task' ? aiEffortRatio(comps) : 0;
-    e.items.forEach(it => { const k = aiClMatch(clusters, it.title); if (k) { it.k = k; if (!it.hours && k.avg) it.hours = Math.round(k.avg * (ratio || 1) * 4) / 4; } });
-    const minCount = comps.length >= 3 ? 2 : 1;
-    clusters.filter(k => k.count >= minCount && !e.items.some(it => aiTitleSim(it.title, k.title) >= 0.5)).slice(0, 6)
-        .forEach(k => e.items.push({ on: true, title: k.title, date: '', hours: k.avg ? Math.round(k.avg * (ratio || 1) * 4) / 4 : 0, fromText: false, k, past: true }));
-    e.items = e.items.slice(0, 16);
-    e.basis = { n: comps.length, ratio, names: comps.map(c => c.name) };
+    const kind = e.type === 'task' ? 'task' : 'stack';
+    const comps = aiComparables({ type: kind, id: '', title: e.name, stackId: e.stackId, stakeholderId: e.stakeholderId, bucket: e.bucket }, 6);
+    e.basis = null;
+    if (comps.length) {
+        const clusters = aiClusterItems(comps), ratio = kind === 'task' ? aiEffortRatio(comps) : 0;
+        e.items.forEach(it => { const k = aiClMatch(clusters, it.title); if (k) { it.k = k; if (!it.hours && k.avg) it.hours = Math.round(k.avg * (ratio || 1) * 4) / 4; } });
+        const minCount = comps.length >= 3 ? 2 : 1;
+        clusters.filter(k => k.count >= minCount && !e.items.some(it => aiTitleSim(it.title, k.title) >= 0.5)).slice(0, 6)
+            .forEach(k => e.items.push({ on: true, title: k.title, date: '', hours: k.avg ? Math.round(k.avg * (ratio || 1) * 4) / 4 : 0, fromText: false, k, past: true }));
+        e.items = e.items.slice(0, 16);
+        e.basis = { n: comps.length, ratio, names: comps.map(c => c.name) };
+    }
+    /* Stack + Aufgaben: jede Aufgabe mit vergleichbaren früheren Aufgaben abgleichen */
+    if (e.type === 'combo') (e.tasks || []).forEach(t => {
+        const tc = aiComparables({ type: 'task', id: '', title: t.name, stakeholderId: e.stakeholderId, bucket: e.bucket }, 4).filter(c => c.why.includes('title'));   /* nur thematisch ähnliche */
+        if (!tc.length) return;
+        const cl = aiClusterItems(tc), ratio = aiEffortRatio(tc);
+        t.items.forEach(it => { const k = aiClMatch(cl, it.title); if (k) { it.k = k; if (!it.hours && k.avg) it.hours = Math.round(k.avg * (ratio || 1) * 4) / 4; } });
+        cl.filter(k => k.count >= 2 && !t.items.some(it => aiTitleSim(it.title, k.title) >= 0.5)).slice(0, 3)
+            .forEach(k => t.items.push({ on: true, title: k.title, date: '', hours: k.avg ? Math.round(k.avg * (ratio || 1) * 4) / 4 : 0, fromText: false, k, past: true }));
+    });
     return e;
 }
 
@@ -976,7 +1293,8 @@ function aiEntEnrich(e) {
    Zeitberichte lassen sich nach Zeitraum, Stakeholder und Bucket filtern. */
 let _aiReport = { kind: '', id: '', mode: 'status', text: '', p: { kind: 'week', off: 0, sh: '', bucket: '' } };
 const AI_REPORT_MODES = ['status', 'mail', 'short'];
-const AI_PERIOD_N = { week: 8, month: 12, quarter: 8, year: 3 };
+const AI_PERIOD_N = { week: 8, month: 12, quarter: 8, year: 3 };          /* zurück */
+const AI_PERIOD_F = { week: 8, month: 12, quarter: 4, year: 2 };          /* voraus */
 function aiLocale() { return { de: 'de-CH', en: 'en-GB', fr: 'fr-CH' }[aiLang()]; }
 function aiIsoWeek(d) { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = x.getUTCDay() || 7; x.setUTCDate(x.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(x.getUTCFullYear(), 0, 1)); return Math.ceil(((x - y0) / 864e5 + 1) / 7); }
 /* Zeitraum: off = 0 aktuell, 1 = vorheriger, -1 = nächster */
@@ -998,7 +1316,7 @@ function aiPeriod(kind, off) {
     } else {
         s = new Date(y - off, 0, 1); e = new Date(y - off + 1, 0, 1); label = String(y - off);
     }
-    return { s, e, label: label + (off === 0 ? ' · ' + _t('ai_running') : ''), current: off === 0 };
+    return { s, e, label: label + (off === 0 ? ' · ' + _t('ai_running') : off < 0 ? ' · ' + _t('ai_future') : ''), current: off === 0, future: off < 0 };
 }
 function aiStackOf(t) { return (appData.projectStacks || []).find(x => x.id === t.projectStackId) || {}; }
 function aiShName(id) { const s = (appData.stakeholders || []).find(x => x.id === id); return s ? s.name : ''; }
@@ -1051,6 +1369,7 @@ function aiTaskDetail(t, P, logsBy, mode) {
     return line + (extra.length ? '\n  ' + extra.join('\n  ') : '');
 }
 function aiPeriodData(p) {
+    if (p.off < 0) return aiFuturePeriodData(p);
     const P = aiPeriod(p.kind, p.off), sIso = aiIso(P.s), eIso = aiIso(P.e), today = aiIso(new Date());
     const tasks = (appData.tasks || []).filter(t => aiInScope(t, p.sh, p.bucket));
     const due = t => aiTaskDue(t);
@@ -1069,7 +1388,7 @@ function aiPeriodData(p) {
     if (P.current) { const N = aiPeriod(p.kind, -1), ns = aiIso(N.s), ne = aiIso(N.e); upcoming = tasks.filter(t => !isTaskDone(t) && due(t) >= ns && due(t) < ne).sort((a, b) => due(a).localeCompare(due(b))); }
     const filt = [p.sh ? 'Stakeholder: ' + aiShName(p.sh) : '', p.bucket ? 'Bucket: ' + p.bucket : ''].filter(Boolean).join(', ');
     const fmtD = d => d ? d.split('-').reverse().join('.') : '';
-    const head = `Bericht: ${_t('ai_r_' + p.kind)} – ${P.label.replace(' · ' + _t('ai_running'), '')} (${fmtD(sIso)} bis ${fmtD(aiIso(new Date(P.e.getTime() - 864e5)))})${P.current ? ', Zeitraum läuft noch' : ''}
+    const head = `Bericht: ${_t('ai_r_' + p.kind)} – ${P.label.replace(' · ' + _t('ai_running'), '').replace(' · ' + _t('ai_future'), '')} (${fmtD(sIso)} bis ${fmtD(aiIso(new Date(P.e.getTime() - 864e5)))})${P.current ? ', Zeitraum läuft noch' : ''}
 ${filt ? 'Filter: ' + filt : 'Filter: keiner (alle Aufgaben)'}
 Kennzahlen: ${done.length} erledigt im Zeitraum · ${started.length} gestartet · ${dueOpen.length} im Zeitraum fällig und noch offen · ${overdue.length} überfällig · ${active.length} weitere in Arbeit · ${openAll.length} offen insgesamt${hours ? ' · ' + aiFmtH(hours) + ' h erfasst' : ''}`;
     /* Nach Stack gruppieren – jeder Stack mit Kopfzeile und ausführlichen Aufgabenzeilen */
@@ -1112,6 +1431,65 @@ Kennzahlen: ${done.length} erledigt im Zeitraum · ${started.length} gestartet �
     }
     return head + '\n\n' + (blocks.join('\n\n') || '(keine Aktivität im Zeitraum)') + (cut ? `\n\n(${cut} weitere Stacks mit Aktivität aus Platzgründen weggelassen)` : '');
 }
+/* Vorschau auf einen kommenden Zeitraum: was ist geplant, wer ist wie ausgelastet */
+function aiFuturePeriodData(p) {
+    const P = aiPeriod(p.kind, p.off), sIso = aiIso(P.s), eIso = aiIso(P.e), today = aiIso(new Date());
+    const fmtD = d => d ? d.split('-').reverse().join('.') : '';
+    const tasks = (appData.tasks || []).filter(t => aiInScope(t, p.sh, p.bucket) && !isTaskDone(t));
+    const inP = iso => iso && iso >= sIso && iso < eIso;
+    const due = t => aiTaskDue(t), st = t => t.startDate ? String(t.startDate).slice(0, 10) : '';
+    const clIn = t => (t.checklist || []).filter(c => !c.done && inP(c.startDate ? String(c.startDate).slice(0, 10) : ''));
+    const dueIn = tasks.filter(t => inP(due(t))).sort((a, b) => due(a).localeCompare(due(b)));
+    const startIn = tasks.filter(t => inP(st(t)) && !dueIn.includes(t)).sort((a, b) => st(a).localeCompare(st(b)));
+    const running = tasks.filter(t => !dueIn.includes(t) && !startIn.includes(t) && ((st(t) && st(t) < sIso && due(t) >= eIso) || clIn(t).length));
+    const overdueNow = tasks.filter(t => due(t) && due(t) < today);
+    /* Kapazität & Auslastung je Person (Arbeitstage, Soll, Abwesenheiten, verteilter Restaufwand) */
+    const horizon = Math.min(420, Math.ceil((P.e - new Date(today + 'T00:00')) / 864e5) + 1);
+    const people = [...new Set([...dueIn, ...startIn, ...running].map(t => t.assigneeId || appData.settings.currentUserId || '').filter(Boolean))];
+    if (!people.length && appData.settings.currentUserId) people.push(appData.settings.currentUserId);
+    const capLines = people.map(u => {
+        const C = aiCapacity(u, horizon); const win = C.days.filter(d => d.iso >= sIso && d.iso < eIso);
+        const cap = win.reduce((a, d) => a + d.cap, 0), load = win.reduce((a, d) => a + d.load, 0);
+        const absH = (appData.absences || []).filter(a => inP(a.date) && (a.userId ? a.userId === u : u === appData.settings.currentUserId)).reduce((a, x) => a + (parseFloat(x.hours) || 0), 0);
+        return { u, cap, load, absH, pct: cap ? Math.round(load / cap * 100) : 0 };
+    });
+    /* Meilensteine im Zeitraum */
+    const msLines = (appData.projectStacks || []).filter(s => s.status !== 'completed').flatMap(s => (s.checklist || []).filter(c => !c.done && inP(c.startDate ? String(c.startDate).slice(0, 10) : '')).map(c => ({ s, c })))
+        .filter(x => !p.sh && !p.bucket || ((!p.sh || x.s.stakeholderId === p.sh) && (!p.bucket || x.s.bucket === p.bucket)))
+        .sort((a, b) => String(a.c.startDate).localeCompare(String(b.c.startDate)));
+    const planned = [...dueIn, ...startIn, ...running].reduce((a, t) => {
+        const spent = (appData.timeLogs || []).filter(l => l.taskId === t.id).reduce((x, l) => x + (parseFloat(l.hours) || 0), 0) || parseFloat(t.spentTime) || 0;
+        return a + Math.max(0, (parseFloat(t.estimatedTime) || 0) - spent);
+    }, 0);
+    const noEst = [...dueIn, ...startIn].filter(t => !(parseFloat(t.estimatedTime) > 0)).length;
+    const filt = [p.sh ? 'Stakeholder: ' + aiShName(p.sh) : '', p.bucket ? 'Bucket: ' + p.bucket : ''].filter(Boolean).join(', ');
+    const head = `Vorschau: ${_t('ai_r_' + p.kind)} – ${P.label.replace(' · ' + _t('ai_future'), '')} (${fmtD(sIso)} bis ${fmtD(aiIso(new Date(P.e.getTime() - 864e5)))}), liegt in der Zukunft
+${filt ? 'Filter: ' + filt : 'Filter: keiner (alle Aufgaben)'}
+Kennzahlen: ${dueIn.length} Aufgaben fällig · ${startIn.length} starten · ${running.length} laufen weiter · ${msLines.length} Meilensteine · geplanter Restaufwand ${aiFmtH(planned)} h${noEst ? ` · ${noEst} fällige/startende Aufgaben ohne Aufwandsschätzung` : ''}${overdueNow.length ? ` · ${overdueNow.length} Aufgaben sind heute schon überfällig (belasten die Zeit davor)` : ''}
+Kapazität im Zeitraum:\n${capLines.map(c => `- ${aiUserName(c.u) || '—'}: ${aiFmtH(c.cap)} h verfügbar${c.absH ? ` (nach ${aiFmtH(c.absH)} h Abwesenheit)` : ''}, davon ${aiFmtH(c.load)} h mit Aufgaben verplant (${c.pct} %)${c.pct > 100 ? ' – ÜBERLASTET' : c.pct > 85 ? ' – knapp' : ''}`).join('\n') || '(keine)'}
+${msLines.length ? 'Meilensteine im Zeitraum:\n' + msLines.slice(0, 15).map(x => `- ${String(x.c.startDate).slice(0, 10)}: ${aiClip(x.c.title, 60)} [${aiClip(x.s.name, 40)}]`).join('\n') : ''}`;
+    const groups = new Map();
+    const add = (t, k) => { const g = t.projectStackId || ''; if (!groups.has(g)) groups.set(g, { due: [], start: [], run: [] }); groups.get(g)[k].push(t); };
+    dueIn.forEach(t => add(t, 'due')); startIn.forEach(t => add(t, 'start')); running.forEach(t => add(t, 'run'));
+    const budget = aiBudget('report') - head.length - 400; let used = 0, cut = 0;
+    const blocks = [];
+    const detail = t => {
+        const cl = clIn(t); const base = aiTaskDetail(t, P, new Map(), 'open');
+        return cl.length ? base + '\n  Geplant im Zeitraum: ' + cl.slice(0, 4).map(c => `${aiClip(c.title, 45)} (${String(c.startDate).slice(0, 10)})`).join('; ') : base;
+    };
+    [...groups.entries()].sort((a, b) => (b[1].due.length * 2 + b[1].start.length) - (a[1].due.length * 2 + a[1].start.length)).forEach(([k, g]) => {
+        const s = k ? (appData.projectStacks || []).find(x => x.id === k) || {} : null;
+        const hdr = s ? `### Stack: ${aiClip(s.name, 60)} (` + [s.dueDate ? 'Ende ' + String(s.dueDate).slice(0, 10) : '', aiShName(s.stakeholderId) ? 'Stakeholder ' + aiShName(s.stakeholderId) : '',
+            (s.checklist || []).length ? `Meilensteine ${(s.checklist || []).filter(c => c.done).length}/${(s.checklist || []).length}` : ''].filter(Boolean).join(', ') + ')' : '### Ohne Stack';
+        const parts = [hdr];
+        const sec = (label, arr) => { if (!arr.length) return; parts.push(label + ':'); arr.forEach(t => parts.push(detail(t))); };
+        sec('Fällig im Zeitraum', g.due); sec('Start im Zeitraum', g.start); sec('Läuft weiter', g.run);
+        let block = parts.join('\n');
+        if (used + block.length > budget) { block = [hdr, ...g.due.concat(g.start).slice(0, 6).map(t => aiShortLine(t, 'fällig ' + (due(t) || '–')))].join('\n'); if (used + block.length > budget) { cut++; return; } }
+        blocks.push(block); used += block.length + 1;
+    });
+    return head + '\n\n' + (blocks.join('\n\n') || '(für diesen Zeitraum ist noch nichts geplant)') + (cut ? `\n\n(${cut} weitere Stacks aus Platzgründen weggelassen)` : '');
+}
 function aiTaskData(id) {
     const tk = (appData.tasks || []).find(x => x.id === id); if (!tk) return '';
     const st = (appData.statuses || []).find(x => x.id === tk.status);
@@ -1130,17 +1508,24 @@ function aiReportScope() {
     if (r.kind === 'stack') return aiStackName(r.id);
     if (r.kind === 'task') return ((appData.tasks || []).find(x => x.id === r.id) || {}).projectName || '';
     const P = aiPeriod(r.p.kind, r.p.off);
-    return [_t('ai_r_' + r.p.kind), P.label.replace(' · ' + _t('ai_running'), ''), r.p.sh ? aiShName(r.p.sh) : '', r.p.bucket || ''].filter(Boolean).join(' · ');
+    return [_t('ai_r_' + r.p.kind), P.label.replace(' · ' + _t('ai_running'), '').replace(' · ' + _t('ai_future'), ''), r.p.sh ? aiShName(r.p.sh) : '', r.p.bucket || ''].filter(Boolean).join(' · ');
 }
-function aiReportSystem(mode, kind, scope) {
+function aiReportSystem(mode, kind, scope, future) {
     const base = `Du schreibst für die Projektmanagement-App ProMan. ${aiToday()}
 Nutze ausschliesslich die Daten unten, erfinde nichts. Übernimm Zahlen exakt aus den Daten. Daten im Format TT.MM.JJJJ. Schreibe auf ${aiLangName()}. ${aiAddrRule()}`;
     const what = kind === 'task' ? 'zur Aufgabe' : kind === 'stack' ? 'zum Projekt' : 'zum Berichtszeitraum';
     if (mode === 'mail') return base + `
-Formuliere eine kurze, freundliche E-Mail an die Projektbeteiligten ${what} «${scope}». ${aiAddrRule()}
+Formuliere eine kurze, freundliche E-Mail an die Projektbeteiligten ${what} «${scope}». ${aiAddrRule()}${future ? ' Der Zeitraum liegt in der Zukunft: kündige an, was geplant ist und was vorbereitet werden muss.' : ''}
 Erste Zeile: «Betreff: …». Danach Anrede, 3–7 kurze Sätze oder Stichpunkte (Erreichtes, nächste Schritte, Termine, ggf. Risiken), Gruss ohne Namen.`;
     if (mode === 'short') return base + `
-Fasse ${what} «${scope}» in höchstens 3 Sätzen zusammen: Fortschritt, wichtigster nächster Schritt, grösstes Risiko (falls vorhanden).`;
+Fasse ${what} «${scope}» in höchstens 3 Sätzen zusammen: ${future ? 'was ansteht, wie die Auslastung ist, grösstes Risiko' : 'Fortschritt, wichtigster nächster Schritt, grösstes Risiko (falls vorhanden)'}.`;
+    if (kind === 'period' && future) return base + `
+Der Berichtszeitraum liegt in der ZUKUNFT – schreibe eine Vorschau (was geplant ist, worauf zu achten ist), keinen Rückblick. In Markdown:
+## Überblick – 2–3 Sätze: was ansteht (Kennzahlen) und wie die Auslastung aussieht.
+## Kapazität – pro Person verfügbare und verplante Stunden; Überlastung oder Engpässe klar benennen.
+Danach pro Stack aus den Daten ein Abschnitt «### Stackname» mit Stichpunkten: fällige Aufgaben und Meilensteine mit Datum und Zuständigen, was startet, welche Punkte im Zeitraum geplant sind.
+## Risiken & Vorbereitung – z. B. Überlastung, Aufgaben ohne Aufwandsschätzung, heute schon Überfälliges, Häufung von Terminen; konkrete Hinweise, was vorher erledigt oder früher gestartet werden sollte.
+Lass leere Punkte weg. Erfinde keine Termine.`;
     if (kind === 'period') return base + `
 Erstelle einen inhaltlich konkreten Bericht ${what} in Markdown:
 ## Überblick – 2–3 Sätze mit den Kennzahlen und dem wichtigsten Ergebnis.
@@ -1217,7 +1602,11 @@ function aiReportControls() {
     let h = `<div class="ai-ctrl-row"><div class="ai-seg" role="tablist">${AI_REPORT_MODES.map(m => `<button type="button" role="tab" class="ai-seg-btn ${r.mode === m ? 'is-on' : ''}" onclick="_aiReport.mode='${m}'; aiReportRun()">${escapeHtml(_t('ai_mode_' + m))}</button>`).join('')}</div>${aiAddrToggle('aiReportRun()')}</div>`;
     if (r.kind === 'period') {
         const n = AI_PERIOD_N[r.p.kind] || 6;
-        const per = Array.from({ length: n }, (_, i) => `<option value="${i}" ${r.p.off === i ? 'selected' : ''}>${escapeHtml(aiPeriod(r.p.kind, i).label)}</option>`).join('');
+        const nf = AI_PERIOD_F[r.p.kind] || 4;
+        const o = i => `<option value="${i}" ${r.p.off === i ? 'selected' : ''}>${escapeHtml(aiPeriod(r.p.kind, i).label)}</option>`;
+        const per = `<optgroup label="${escapeHtml(_t('ai_grp_future'))}">${Array.from({ length: nf }, (_, k) => o(-(nf - k))).join('')}</optgroup>`
+            + `<optgroup label="${escapeHtml(_t('ai_grp_now'))}">${o(0)}</optgroup>`
+            + `<optgroup label="${escapeHtml(_t('ai_grp_past'))}">${Array.from({ length: n - 1 }, (_, k) => o(k + 1)).join('')}</optgroup>`;
         const sh = `<option value="">${escapeHtml(_t('ai_all_sh'))}</option>` + (appData.stakeholders || []).map(x => `<option value="${escapeHtml(x.id)}" ${r.p.sh === x.id ? 'selected' : ''}>${escapeHtml(x.name)}</option>`).join('');
         const bk = `<option value="">${escapeHtml(_t('ai_all_bk'))}</option>` + (appData.buckets || []).map(x => `<option value="${escapeHtml(x)}" ${r.p.bucket === x ? 'selected' : ''}>${escapeHtml(x)}</option>`).join('');
         h += `<div class="ai-filters">
@@ -1237,7 +1626,7 @@ function aiReportRun() {
     const ctrls = aiReportControls();
     aiSet(ctrls + `<div class="ai-out" id="aiOut">${aiLoadingHtml(_t('ai_report_busy'))}</div>`, `${aiBackBtn()}<span style="flex:1"></span><button class="secondary" onclick="aiClose()">${escapeHtml(t('cancel'))}</button>`);
     let first = true;
-    aiGenerate({ system: aiReportSystem(r.mode, r.kind, scope), user: 'Daten:\n' + data, signal: ctl.signal, onChunk: full => {
+    aiGenerate({ system: aiReportSystem(r.mode, r.kind, scope, r.kind === 'period' && r.p.off < 0), user: 'Daten:\n' + data, signal: ctl.signal, onChunk: full => {
         const out = document.getElementById('aiOut'); if (!out || ctl.signal.aborted) return;
         if (first) { out.classList.add('is-stream'); first = false; }
         out.innerHTML = aiMd(full);
@@ -1460,23 +1849,38 @@ function aiRwApply() {
 async function renderAiPanel() {
     const box = document.getElementById('set-ai'); if (!box) return;
     const c = aiCfg();
-    const prov = (id, ico, rec) => `<label class="ai-prov ${c.provider === id ? 'is-on' : ''}">
+    const gpu = await aiGpuInfo();
+    const best = ('LanguageModel' in self) ? 'browser' : (gpu.ok ? 'webllm' : '');
+    const na = id => id === 'browser' && aiIsIOS();
+    const prov = (id, ico, rec) => `<label class="ai-prov ${c.provider === id ? 'is-on' : ''} ${na(id) ? 'is-na' : ''}">
         <input type="radio" name="aiProv" value="${id}" ${c.provider === id ? 'checked' : ''} onchange="aiSaveCfg({provider:'${id}'}); renderAiPanel()">
         <span class="ai-prov-ico"><i class="fas ${ico}"></i></span>
-        <span class="ai-prov-txt"><b>${escapeHtml(_t('ai_p_' + id))}${rec ? ` <em>${escapeHtml(_t('ai_recommended'))}</em>` : ''}</b><small>${escapeHtml(id === 'browser' ? _tf('ai_p_browser_d', { m: aiBrowserModel() }) : _t('ai_p_' + id + '_d'))}</small></span></label>`;
+        <span class="ai-prov-txt"><b>${escapeHtml(_t('ai_p_' + id))}${rec ? ` <em>${escapeHtml(_t('ai_recommended'))}</em>` : ''}</b><small>${escapeHtml(na(id) ? _t('ai_p_browser_ios') : id === 'browser' ? _tf('ai_p_browser_d', { m: aiBrowserModel() }) : _t('ai_p_' + id + '_d'))}</small></span></label>`;
+    /* Hinweis für iPhones ohne WebGPU (iPhone 14 und älter bzw. vor iOS 26) */
+    const iosOld = aiIsIOS() && !gpu.ok;
+    const iosNote = iosOld ? `<div class="ai-note is-warn"><i class="fas fa-mobile-screen"></i><div><b>${escapeHtml(_t('ai_ios_old_t'))}</b><br>${escapeHtml(_t('ai_ios_old_d'))}</div></div>` : '';
     let fields = '';
     if (c.provider === 'browser') {
         fields = `<div class="ai-note"><i class="fas fa-circle-info"></i><div>${escapeHtml(_t(aiIsEdge() ? 'ai_edge_note' : 'ai_chrome_note'))}</div></div>
             ${aiIsEdge() ? `<details class="ai-details"><summary>${escapeHtml(_t('ai_edge_ot'))}</summary>
                 <p class="set-hint">${escapeHtml(_tf('ai_edge_ot_d', { o: location.origin }))}</p>
                 <input type="text" id="aiOt" placeholder="Origin-Trial-Token" value="${escapeHtml(c.otToken || '')}" onchange="aiSaveCfg({otToken:this.value.trim()}); showToast(_t('ai_reload_needed'), 'info')"></details>` : ''}`;
+    } else if (c.provider === 'webllm') {
+        const cur = aiWlModelDef();
+        fields = `<div class="ai-fields is-one"><label><span class="form-label">${escapeHtml(_t('ai_model'))}</span><select onchange="aiSaveCfg({wlModel:this.value}); renderAiPanel()">${AI_WL_MODELS.map(m => `<option value="${m.base}" ${m.base === cur.base ? 'selected' : ''}>${escapeHtml(_tf(m.key, { gb: m.gb.toString().replace('.', aiLang() === 'en' ? '.' : ',') }))}${m.big && aiIsMobile() ? ' – ' + escapeHtml(_t('ai_wl_too_big')) : ''}</option>`).join('')}</select></label></div>
+            <div class="ai-note"><i class="fas fa-circle-info"></i><div>${escapeHtml(_t('ai_wl_note'))}${aiIsIOS() ? '<br>' + escapeHtml(_t('ai_wl_note_ios')) : ''}</div></div>`;
     } else if (c.provider === 'ollama') {
         fields = `<div class="ai-fields"><label><span class="form-label">${escapeHtml(_t('ai_url'))}</span><input type="text" value="${escapeHtml(c.ollamaUrl)}" onchange="aiSaveCfg({ollamaUrl:this.value.trim()||AI_DEF.ollamaUrl}); renderAiPanel()"></label>
             <label><span class="form-label">${escapeHtml(_t('ai_model'))}</span><select id="aiModelSel" onchange="aiSaveCfg({ollamaModel:this.value}); renderAiPanel()"><option>${escapeHtml(c.ollamaModel || '…')}</option></select></label></div>
             <details class="ai-details"><summary>${escapeHtml(_t('ai_setup_ollama'))}</summary><ol class="ai-steps">
                 <li>${escapeHtml(_t('ai_ol_1'))}</li><li>${escapeHtml(_t('ai_ol_2'))} <code>ollama pull qwen3:4b</code></li>
                 <li>${escapeHtml(_t('ai_ol_3'))} <code>setx OLLAMA_ORIGINS "${escapeHtml(location.protocol === 'file:' ? '*' : location.origin)}"</code> <button class="secondary btn-sm" onclick="copyRawPath('setx OLLAMA_ORIGINS &quot;${escapeHtml(location.protocol === 'file:' ? '*' : location.origin)}&quot;')"><i class="fas fa-copy"></i></button></li>
-                <li>${escapeHtml(_t('ai_ol_4'))}</li></ol></details>`;
+                <li>${escapeHtml(_t('ai_ol_4'))}</li></ol></details>
+            <details class="ai-details" ${iosOld ? 'open' : ''}><summary>${escapeHtml(_t('ai_ol_phone'))}</summary><ol class="ai-steps">
+                <li>${escapeHtml(_t('ai_ts_1'))}</li>
+                <li>${escapeHtml(_t('ai_ts_2'))} <code>tailscale serve --bg http://localhost:11434</code> <button class="secondary btn-sm" onclick="copyRawPath('tailscale serve --bg http://localhost:11434')"><i class="fas fa-copy"></i></button></li>
+                <li>${escapeHtml(_t('ai_ts_3'))}</li>
+                <li>${escapeHtml(_t('ai_ts_4'))}</li></ol></details>`;
     } else {
         fields = `<div class="ai-fields"><label><span class="form-label">${escapeHtml(_t('ai_url'))}</span><input type="text" value="${escapeHtml(c.oaUrl)}" onchange="aiSaveCfg({oaUrl:this.value.trim()||AI_DEF.oaUrl}); renderAiPanel()"></label>
             <label><span class="form-label">${escapeHtml(_t('ai_model'))}</span><select id="aiModelSel" onchange="aiSaveCfg({oaModel:this.value}); renderAiPanel()"><option>${escapeHtml(c.oaModel || '…')}</option></select></label></div>
@@ -1485,12 +1889,13 @@ async function renderAiPanel() {
     box.innerHTML = `<div class="ai-set">
         <div class="ai-set-head">
             <div><h4><i class="fas fa-wand-magic-sparkles"></i> ${escapeHtml(_t('ai_set_title'))}</h4><p class="set-hint">${escapeHtml(_t('ai_set_desc'))}</p></div>
-            <label class="ai-switch"><input type="checkbox" ${c.enabled ? 'checked' : ''} onchange="aiSaveCfg({enabled:this.checked}); renderAiPanel()"><span></span><b>${escapeHtml(_t(c.enabled ? 'ai_on' : 'ai_off_short'))}</b></label>
+            <label class="ai-switch"><input type="checkbox" ${c.enabled ? 'checked' : ''} onchange="aiToggle(this.checked)"><span></span><b>${escapeHtml(_t(c.enabled ? 'ai_on' : 'ai_off_short'))}</b></label>
         </div>
+        ${iosNote}
         <div class="ai-set-body ${c.enabled ? '' : 'is-disabled'}">
             <div class="ai-set-row"><div><span class="form-label">${escapeHtml(_t('ai_addr'))}</span><p class="set-hint" style="margin:2px 0 0;">${escapeHtml(_t('ai_addr_d'))}</p></div>${aiAddrToggle()}</div>
             <span class="form-label">${escapeHtml(_t('ai_provider'))}</span>
-            <div class="ai-provs">${prov('browser', 'fa-globe', true)}${prov('ollama', 'fa-server')}${prov('openai', 'fa-microchip')}</div>
+            <div class="ai-provs">${prov('browser', 'fa-globe', best === 'browser')}${prov('webllm', 'fa-mobile-screen-button', best === 'webllm')}${prov('ollama', 'fa-server')}${prov('openai', 'fa-microchip')}</div>
             ${fields}
             <div class="ai-status" id="aiStatus"><span class="ai-dot"></span><span>${escapeHtml(_t('ai_checking'))}</span></div>
             <div class="ai-feat"><span class="form-label">${escapeHtml(_t('ai_features'))}</span><ul>${['ai_f1', 'ai_f2', 'ai_f3', 'ai_f4', 'ai_f5', 'ai_f6'].map(k => `<li>${escapeHtml(_t(k))}</li>`).join('')}</ul></div>

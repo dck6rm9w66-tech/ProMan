@@ -189,3 +189,22 @@ div:has(> .pm-sec) > .pm-sec{ margin:0 !important; }
   #wfEditorModal .modal-footer{ justify-content:flex-end; }
   .pm-addrow-multi > button{ width:100%; }
 }
+
+/* Tab-Leisten in Dialogen nie zusammendrücken (Smartphone-Browser mit kleiner Höhe:
+   die Leiste schrumpfte sonst auf wenige Pixel und war unsichtbar) */
+.modal-content > .modal-tabs, .modal-tabs{ flex-shrink:0 !important; min-height:max-content; }
+
+/* Smartphone-Browser: 100vh reicht hinter die Adressleiste/Werkzeugleiste.
+   100dvh = tatsächlich sichtbare Höhe → Kopf, Tabs und Fussleisten bleiben sichtbar. */
+@supports (height: 100dvh) {
+  body{ height:100dvh; }
+  @media (max-width:1088px){
+    .modal-content:not(.bottom-sheet-mobile):not(#_){ height:100dvh !important; max-height:100dvh !important; }
+    #searchModal .srch-modal:not(#_){ height:100dvh !important; max-height:100dvh !important; }
+    #aiModal .ai-modal:not(#_){ height:100dvh !important; max-height:100dvh !important; }
+  }
+}
+/* Onboarding auf niedrigen Bildschirmen scrollbar, Fussleiste immer erreichbar */
+.onb-card{ max-height:calc(100vh - 40px); max-height:calc(100dvh - 40px); }
+.onb-body{ flex:1 1 auto; min-height:0; overflow-y:auto; }
+.onb-footer{ flex:none; }
