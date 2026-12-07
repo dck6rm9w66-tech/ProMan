@@ -203,19 +203,106 @@ function wfUpdateNavBadge() {
     document.querySelectorAll(sel).forEach(el => el.insertAdjacentHTML('beforeend', `<span class="wk-nav-dot" title="${escapeHtml(_tf('wfv_new_n', { n: total }))}">${total > 99 ? '99+' : total}</span>`));
 }
 
+/* ── Sortierung der Workflow-Kacheln: Manuell (Reihenfolge der Liste, per Ziehen) oder Name ── */
+function wfSortMode() { return (appData.settings && appData.settings.wfSort) === 'name' ? 'name' : 'manual'; }
+function wfSetSort(mode) {
+    if (wfSortMode() === mode) return;
+    appData.settings.wfSort = mode === 'name' ? 'name' : 'manual';
+    saveToLocal(true); renderView();
+}
+/* Ziehen wie bei den Hub-Widgets: Maus ab 6 px Bewegung, Touch nach kurzem Gedrückthalten.
+   Knöpfe und Chips bleiben normal klickbar. Ziehen bei «Name» stellt auf «Manuell» um. */
+let wfDrag = null;
+function wfCardPointerDown(ev) {
+    if (wfDrag || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    if (ev.target.closest('button, a, input, select, textarea, label, .wfv-chip, .wfv-more')) return;
+    const card = ev.currentTarget, grid = document.getElementById('wfvGrid');
+    if (!grid || !grid.classList.contains('wfv-sortable') || card.parentNode !== grid) return;
+    const sx = ev.clientX, sy = ev.clientY, touch = ev.pointerType !== 'mouse';
+    if (!touch) ev.preventDefault();   /* keine Textauswahl beim Ziehen */
+    let timer = null;
+    const cleanup = () => {
+        clearTimeout(timer);
+        document.removeEventListener('pointermove', onMove);
+        document.removeEventListener('pointerup', cleanup);
+        document.removeEventListener('pointercancel', cleanup);
+    };
+    const start = (e) => { cleanup(); wfBeginDrag(card, grid, ev.pointerId, touch); if (e) wfDragMove(e); };
+    const onMove = (e) => {
+        const d = Math.hypot(e.clientX - sx, e.clientY - sy);
+        if (touch) { if (d > 8) cleanup(); return; }   /* Finger bewegt → Scrollen, kein Ziehen */
+        if (d >= 6) start(e);
+    };
+    if (touch) timer = setTimeout(() => { start(null); try { navigator.vibrate && navigator.vibrate(15); } catch (x) {} }, 420);
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', cleanup);
+    document.addEventListener('pointercancel', cleanup);
+}
+function wfNoScroll(e) { if (wfDrag) e.preventDefault(); }
+function wfBeginDrag(card, grid, pointerId, touch) {
+    wfDrag = { card, grid, moved: false, touch };
+    window.__wfDraggedAt = Date.now();
+    card.classList.add('wfv-dragging'); document.body.classList.add('hw-dragging-on');
+    try { card.setPointerCapture(pointerId); } catch (e) {}
+    document.addEventListener('pointermove', wfDragMove);
+    document.addEventListener('pointerup', wfDragEnd);
+    document.addEventListener('pointercancel', wfDragEnd);
+    if (touch) document.addEventListener('touchmove', wfNoScroll, { passive: false });
+}
+function wfDragMove(ev) {
+    if (!wfDrag) return;
+    const el = document.elementFromPoint(ev.clientX, ev.clientY);
+    const over = el && el.closest ? el.closest('.wfv-card') : null;
+    if (!over || over === wfDrag.card || over.parentNode !== wfDrag.grid) return;
+    const r = (typeof hwLayoutRect === 'function' ? hwLayoutRect : (x => x.getBoundingClientRect()))(over);
+    const me = (typeof hwLayoutRect === 'function' ? hwLayoutRect : (x => x.getBoundingClientRect()))(wfDrag.card);
+    const sameRow = Math.abs(r.top - me.top) < 8;
+    const after = sameRow ? (ev.clientX > r.left + r.width / 2) : (ev.clientY > r.top + r.height / 2);
+    const ref = after ? over.nextSibling : over;
+    if (ref === wfDrag.card || wfDrag.card.nextSibling === ref) return;
+    const mutate = () => wfDrag.grid.insertBefore(wfDrag.card, ref);
+    if (typeof PM !== 'undefined' && PM.flipChildren) PM.flipChildren(wfDrag.grid, mutate, wfDrag.card); else mutate();
+    wfDrag.moved = true;
+}
+function wfDragEnd() {
+    window.__wfDraggedAt = Date.now();   /* der folgende Klick öffnet nicht den Editor */
+    document.removeEventListener('pointermove', wfDragMove);
+    document.removeEventListener('pointerup', wfDragEnd);
+    document.removeEventListener('pointercancel', wfDragEnd);
+    document.removeEventListener('touchmove', wfNoScroll);
+    if (!wfDrag) return;
+    const d = wfDrag; wfDrag = null;
+    d.card.classList.remove('wfv-dragging'); document.body.classList.remove('hw-dragging-on');
+    if (!d.moved) return;
+    const order = [...d.grid.querySelectorAll('.wfv-card[data-wf]')].map(c => c.dataset.wf);
+    const list = wfAll();
+    list.sort((a, b) => { const ia = order.indexOf(a.id), ib = order.indexOf(b.id); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib); });
+    const wasName = wfSortMode() === 'name';
+    appData.settings.wfSort = 'manual';
+    saveToLocal(true);
+    if (wasName) { showToast(_t('wfv_sort_switched')); renderView(); }
+}
+
 /* ── Ansicht Verwaltung › Workflows ───────────────────────────── */
 const _wfvExpanded = new Set();
 function wfvToggleMore(id, ev) { if (ev) ev.stopPropagation(); _wfvExpanded.has(id) ? _wfvExpanded.delete(id) : _wfvExpanded.add(id); wfOpenContainer(id); renderView(); }
 function renderWorkflowsView(c) {
     const admin = (typeof acEnabled !== 'function' || !acEnabled() || acIsAdmin());
     const rows = wfOverview();
+    const sortMode = wfSortMode();
+    if (sortMode === 'name') rows.sort((a, b) => String(a.wf.name || '').localeCompare(String(b.wf.name || ''), undefined, { numeric: true, sensitivity: 'base' }));
     let html = `<div class="wfv">
         <div class="wfv-head">
             <p>${t('wf_desc')}</p>
-            ${admin ? `<button onclick="openWfEditor()"><i class="fas fa-plus"></i> ${t('wf_new')}</button>` : ''}
+            <div class="wfv-head-r">
+                ${rows.length > 1 ? `<div class="wfv-sort" role="radiogroup" aria-label="${_t('wfv_sort')}"><span class="wfv-sort-l"><i class="fas fa-arrow-down-short-wide"></i> ${_t('wfv_sort')}</span>
+                    <button type="button" class="secondary ${sortMode === 'manual' ? 'on' : ''}" role="radio" aria-checked="${sortMode === 'manual'}" onclick="wfSetSort('manual')" title="${escapeHtml(_t('wfv_sort_manual_t'))}">${_t('wfv_sort_manual')}</button>
+                    <button type="button" class="secondary ${sortMode === 'name' ? 'on' : ''}" role="radio" aria-checked="${sortMode === 'name'}" onclick="wfSetSort('name')">${_t('wfv_sort_name')}</button></div>` : ''}
+                ${admin ? `<button onclick="openWfEditor()"><i class="fas fa-plus"></i> ${t('wf_new')}</button>` : ''}
+            </div>
         </div>`;
     if (!rows.length) html += `<div class="wfv-empty"><i class="fas fa-bolt"></i><p>${_t('wf_none_yet')}</p></div>`;
-    html += `<div class="wfv-grid">`;
+    html += `<div class="wfv-grid${admin && rows.length > 1 ? ' wfv-sortable' : ''}" id="wfvGrid">`;
     rows.forEach(({ wf, aff, fresh }) => {
         try {
             const LIMIT = 8; const open = _wfvExpanded.has(wf.id);
@@ -230,11 +317,12 @@ function renderWorkflowsView(c) {
                 .sort((a, b) => (b.isNew - a.isNew) || a.name.localeCompare(b.name));
             const shown = open ? list : list.slice(0, LIMIT);
             const n = fresh.size;
-            html += `<div class="wfv-card${wf.active ? '' : ' inactive'}" data-wf="${wf.id}" onclick="wfOpenContainer('${wf.id}')${admin ? `; tileClick(event, () => openWfEditor('${wf.id}'))` : ''}">
+            html += `<div class="wfv-card${wf.active ? '' : ' inactive'}" data-wf="${wf.id}"${admin ? ` onpointerdown="wfCardPointerDown(event)"` : ''} onclick="if (Date.now() - (window.__wfDraggedAt || 0) < 400) return; wfOpenContainer('${wf.id}')${admin ? `; tileClick(event, () => openWfEditor('${wf.id}'))` : ''}">
                 ${n && wf.active ? `<span class="notif-badge wfv-badge" title="${escapeHtml(_tf('wfv_new_n', { n }))}">${n}</span>` : ''}
                 <div class="wfv-top">
                     <h4>${escapeHtml(wf.name || 'Workflow')}${wf.active ? '' : ` <span class="wfv-off">${_t('wfv_inactive')}</span>`}</h4>
                     ${admin ? `<div class="wfv-actions">
+                        <button class="secondary icon-btn wfv-run" onclick="runWorkflowNow('${wf.id}')" title="${_t('wf_run_title')}" aria-label="${_t('wf_run')}"><i class="fas fa-play"></i></button>
                         <button class="secondary icon-btn" onclick="toggleWorkflow('${wf.id}')" title="${wf.active ? _t('wfv_deactivate') : _t('wfv_activate')}"><i class="fas ${wf.active ? 'fa-toggle-on' : 'fa-toggle-off'}"></i></button>
                         <button class="secondary icon-btn" onclick="openWfEditor('${wf.id}')" title="${_t('ui_edit')}"><i class="fas fa-pen"></i></button>
                         <button class="secondary icon-btn" style="color:var(--danger);" onclick="deleteWorkflow('${wf.id}')" title="${_t('delete')}"><i class="fas fa-trash"></i></button>
@@ -841,6 +929,51 @@ function saveWorkflow() {
 }
 
 function deleteWorkflow(id) { const _snap = undoSemantic(); const _wf = (appData.settings.workflows || []).find(w => w.id === id); appData.settings.workflows = appData.settings.workflows.filter(w => w.id !== id); saveToLocal(); renderWorkflows(); pmUndoToast(_tf('wf_deleted', { n: _wf ? (_wf.name || '') : '' }), _snap); }
+/* ── «Ausführen»: Workflow jetzt aktiv auf alle aktuell betroffenen Aufgaben/Stacks anwenden ──
+   Betroffen = wie in der Kachel angezeigt (Auslöser-Art + Bedingungen). Rein zeitgesteuerte
+   Workflows laufen einmal, unabhängig von der Uhrzeit. Läuft auch bei deaktivierten Workflows
+   (bewusster Klick); KI-Berichte dürfen dabei erneut entstehen. Änderungen sind rückgängig machbar. */
+function wfRunNow(wfIn) {
+    const wf = wfNormalize(JSON.parse(JSON.stringify(wfIn || {})));
+    if (!wf.actions.length) { showToast(_t('wf_need_action'), 'error'); return null; }
+    if (!wf.trigger) { showToast(_t('wf_test_no_trigger'), 'error'); return null; }
+    const name = wf.name || 'Workflow';
+    if (typeof wfOnceReset === 'function') wfOnceReset(name);
+    const snap = undoSemantic();
+    const res = { tasks: 0, stacks: 0, clock: false, ai: wf.actions.some(a => WF_AI_ACTS.includes(a.type)), view: false, struct: false };
+    const take = r => { if (r && r.viewNeedsUpdate) res.view = true; if (r && r.structureChanged) res.struct = true; };
+    _fcRiskCache = null;
+    if (wfIsClockOnly(wf)) { take(wfRunClock(wf)); res.clock = true; }
+    else {
+        const aff = wfAffected(wf);
+        const run = (e, type) => {
+            _wfExecutionLock = true;
+            try { take(executeWorkflowActions(wf.actions, e, type, _t('wf_run_trigger'), name)); type === 'task' ? res.tasks++ : res.stacks++; }
+            catch (err) { console.error('Workflow-Aktion fehlerhaft', name, err); }
+            finally { _wfExecutionLock = false; }
+            try { wfBgMark(wf, e.id, true); } catch (x) {}   /* Hintergrundprüfung löst nicht gleich nochmals aus */
+        };
+        aff.tasks.forEach(t => run(t, 'task')); aff.stacks.forEach(x => run(x, 'stack'));
+    }
+    const total = res.tasks + res.stacks;
+    if (!res.clock && !total) { showToast(_tf('wf_run_none', { n: name }), 'warning'); return res; }
+    saveToLocal(true);
+    try { renderView(); } catch (e) {}
+    const msg = res.clock ? _tf('wf_run_done_clock', { n: name }) : _tf('wf_run_done', { n: name, t: res.tasks, s: res.stacks }) ;
+    const full = msg + (res.ai ? ' ' + _t('wf_run_ai') : '');
+    if (res.view || res.struct) pmUndoToast(full, snap); else showToast(full, 'success');
+    return res;
+}
+function runWorkflowNow(id) { const wf = wfAll().find(w => w.id === id); if (wf) wfRunNow(wf); }
+/* Im Editor: den aktuellen (auch ungespeicherten) Stand ausführen */
+function runCurrentWorkflow() {
+    let wf; try { wf = getWorkflowStateFromEditor(); } catch (e) { showToast(_t('wf_test_fail_read'), 'error'); return; }
+    if (!wf.name) wf.name = _t('wf_unnamed_run');
+    const res = wfRunNow(wf); if (!res) return;
+    const box = document.getElementById('wf_test_result');
+    if (box) { box.style.display = 'block'; box.className = 'wf-test-result ' + ((res.clock || res.tasks + res.stacks) ? 'good' : 'warn');
+        box.innerHTML = '<i class="fas fa-play"></i> ' + escapeHtml(res.clock ? _tf('wf_run_done_clock', { n: wf.name }) : (res.tasks + res.stacks) ? _tf('wf_run_done', { n: wf.name, t: res.tasks, s: res.stacks }) : _tf('wf_run_none', { n: wf.name })) + (res.ai ? '<br>' + escapeHtml(_t('wf_run_ai')) : ''); }
+}
 function toggleWorkflow(id) { const wf = appData.settings.workflows.find(w => w.id === id); if(wf) { wf.active = !wf.active; saveToLocal(); renderWorkflows(); } }
 
 // TEST WORKFLOW (Simuliert Bedingungsprüfung ohne Aktionen auszuführen)
