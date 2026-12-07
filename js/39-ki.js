@@ -1929,7 +1929,7 @@ function aiRwApply() {
    Dialog gerade offen ist, wird erst bearbeitet, wenn der Dialog zu ist – sonst würde das
    Speichern des Dialogs das KI-Ergebnis wieder überschreiben. Dieselbe Aktion für dasselbe
    Element läuft höchstens alle 10 Minuten (Schutz vor Schleifen bei «… aktualisiert»). */
-const AI_WF = { q: [], busy: false, recent: new Map(), failAt: new Map(), COOL: 10 * 60e3 };
+const AI_WF = { q: [], busy: false, recent: new Map(), failAt: new Map(), pending: new Set(), burst: new Map(), COOL: 10 * 60e3 };
 /* Zeitraumberichte gelten nicht pro Element: Ein Workflow, der für 20 Aufgaben zutrifft, soll EINEN
    Bericht schicken. Schlüssel = Workflow + Bericht + Filterziel + Empfänger + Tag; gemerkt in
    appData.settings.aiWfOnce (übersteht Neuladen), Einträge älterer Tage werden aufgeräumt. */
@@ -1941,27 +1941,57 @@ function aiWfOnceKey(action, entity, typeStr, wfName) {
     const to = dest === 'mail_sh' ? 'sh:' + aiWfShId(entity, typeStr) : dest === 'mail' ? 'm:' + (P[3] || '') : dest;
     return [wfName, P[0] || 'week:0', scope, to].join('|');
 }
-function aiWfOnceTake(key) {
-    if (!key) return true;
+/* Merker für Zeitraumberichte. Gesetzt wird er erst, wenn der Bericht wirklich zugestellt ist –
+   schlägt ein Versuch fehl (KI noch nicht bereit …), darf der nächste Lauf es erneut versuchen.
+   · Zustands-Workflows («Aufgabe/Stack erfüllt …»): höchstens einmal pro Tag (sonst ein Bericht je
+     neu passendem Element).
+   · Ereignisse und «Es ist …»: nur Mehrfach-Auslösung im selben Moment zusammenfassen – ein späteres
+     Ereignis (nächster abgeschlossener Stack) schickt wieder einen Bericht.
+   Speichern des Workflows setzt den Tagesmerker zurück (wfOnceReset). */
+const AI_WF_BURST = 3 * 60e3;
+function aiWfOnceStore() {
     const s = appData.settings || (appData.settings = {}), today = aiIso(new Date());
     if (!s.aiWfOnce || typeof s.aiWfOnce !== 'object') s.aiWfOnce = {};
     Object.keys(s.aiWfOnce).forEach(k => { if (s.aiWfOnce[k] !== today) delete s.aiWfOnce[k]; });
-    if (s.aiWfOnce[key] === today) return false;
-    s.aiWfOnce[key] = today; return true;
+    return s.aiWfOnce;
+}
+function aiWfOnceBlocked(key, daily) {
+    if (!key) return false;
+    if (AI_WF.pending.has(key)) return true;
+    if (daily && aiWfOnceStore()[key] === aiIso(new Date())) return true;
+    const t0 = AI_WF.burst.get(key); return !!(t0 && Date.now() - t0 < AI_WF_BURST);
+}
+function aiWfOnceDone(job, ok) {
+    if (!job.once) return;
+    AI_WF.pending.delete(job.once);
+    if (!ok) return;
+    AI_WF.burst.set(job.once, Date.now());
+    if (job.daily) aiWfOnceStore()[job.once] = aiIso(new Date());
+}
+function wfOnceReset(wfName) {
+    try { const st = aiWfOnceStore(); Object.keys(st).forEach(k => { if (k.indexOf(wfName + '|') === 0) delete st[k]; }); } catch (e) {}
+    try { [...AI_WF.burst.keys()].forEach(k => { if (k.indexOf(wfName + '|') === 0) AI_WF.burst.delete(k); }); } catch (e) {}
+    try { [...AI_WF.recent.keys()].forEach(k => { if (k.indexOf(wfName + '|') === 0 || k.indexOf('once|' + wfName + '|') === 0) AI_WF.recent.delete(k); }); } catch (e) {}
 }
 function aiWfQueue(action, entity, typeStr, wfName) {
     if (!entity || !entity.id) return;
+    wfName = wfName || 'Workflow';
+    const isClock = String(entity.id).indexOf('__clock_') === 0;
     /* «an Stakeholder»: Elemente ohne Stakeholder gehören zu keinem Empfänger → still überspringen */
-    if (action.type === 'ai_period' && String(action.value || '').split('|||')[2] === 'mail_sh' && !aiWfShId(entity, typeStr) && String(entity.id).indexOf('__clock_') !== 0) return;
-    const once = aiWfOnceKey(action, entity, typeStr, wfName || 'Workflow');
-    if (once && !aiWfOnceTake(once)) return;               /* heute schon erstellt bzw. eingeplant */
+    if (action.type === 'ai_period' && String(action.value || '').split('|||')[2] === 'mail_sh' && !aiWfShId(entity, typeStr) && !isClock) return;
+    const once = aiWfOnceKey(action, entity, typeStr, wfName);
+    let daily = false;
+    if (once) {
+        const wf = (wfAll() || []).find(w => w.name === wfName);
+        daily = !!(wf && wf.trigger === 'entity_exists' && !wfIsClockOnly(wf));
+        if (aiWfOnceBlocked(once, daily)) return;          /* schon erstellt bzw. gerade in Arbeit */
+    }
     const key = once ? 'once|' + once : [wfName, entity.id, action.type, action.value].join('|');
-    const last = AI_WF.recent.get(key);
-    if (last && Date.now() - last < AI_WF.COOL) return;
-    AI_WF.recent.set(key, Date.now());
+    if (!once) { const last = AI_WF.recent.get(key); if (last && Date.now() - last < AI_WF.COOL) return; AI_WF.recent.set(key, Date.now()); }
     if (AI_WF.q.length >= 30) return;                      /* Notbremse bei Massen-Auslösung */
-    AI_WF.q.push({ type: action.type, P: String(action.value == null ? '' : action.value).split('|||'), id: entity.id, typeStr, wfName: wfName || 'Workflow',
-        pseudo: String(entity.id).indexOf('__clock_') === 0 ? entity : null });   /* zeitgesteuert, ohne Element */
+    if (once) AI_WF.pending.add(once);
+    AI_WF.q.push({ type: action.type, P: String(action.value == null ? '' : action.value).split('|||'), id: entity.id, typeStr, wfName, once, daily,
+        pseudo: isClock ? entity : null });   /* zeitgesteuert, ohne Element */
     setTimeout(aiWfPump, 30);
 }
 function aiWfEntity(job) { if (job.pseudo) return job.pseudo; return (job.typeStr === 'stack' ? appData.projectStacks : appData.tasks || []).find(x => x.id === job.id) || null; }
@@ -1982,7 +2012,8 @@ async function aiWfPump() {
             if (typeof wfBgSetIndicator === 'function') wfBgSetIndicator(true);
             await aiWfExec(job, e);
         }
-    } catch (err) { console.warn('[KI-Workflow]', err); aiWfFail(job, err && err.message ? err.message : String(err)); }
+        aiWfOnceDone(job, true);
+    } catch (err) { console.warn('[KI-Workflow]', err); aiWfOnceDone(job, false); aiWfFail(job, err && err.message ? err.message : String(err)); }
     finally { if (typeof wfBgSetIndicator === 'function') wfBgSetIndicator(false); AI_WF.busy = false; if (AI_WF.q.length) setTimeout(aiWfPump, 200); }
 }
 /* Fehler/KI aus: einmal pro Workflow und halbe Stunde in die Glocke (kein Spam) */
@@ -2013,14 +2044,14 @@ function aiWfDeliver(job, e, dest, mail, title, text, noName) {
             let body = aiStripMd(text), subject = noName ? title : title + ' – ' + name;
             const m = body.match(/^\s*(Betreff|Subject|Objet)\s*:\s*(.+)$/im);
             if (m) { subject = m[2].trim(); body = body.replace(m[0], '').trim(); }
-            triggerEmailNotif(subject, body, to, true);
-            histAppendLine(e, kind, _tf('ai_wf_hist_mail', { w: title, v: to }));
+            triggerEmailNotif(subject, body, to, true, true);
+            if (!job.pseudo) { const real = aiWfEntity(Object.assign({}, job, { pseudo: null })); if (real) histAppendLine(real, kind, _tf('ai_wf_hist_mail', { w: title, v: to })); }
             return;
         }
     }
     if (dest === 'bell') {
         if (!appData.customBellNotifs) appData.customBellNotifs = [];
-        appData.customBellNotifs.push({ id: generateId(), title: noName ? title : `${title}: ${name}`, desc: aiClip(aiStripMd(text), 1800), date: Date.now(), entityId: e.id, entityType: job.typeStr });
+        appData.customBellNotifs.push({ id: generateId(), title: noName ? title : `${title}: ${name}`, desc: aiClip(aiStripMd(text), 1800), date: Date.now(), entityId: job.pseudo ? '' : e.id, entityType: job.pseudo ? 'custom' : job.typeStr });
         try { updateNotificationsBadge(); } catch (x) {}
         return;
     }
@@ -2073,13 +2104,24 @@ async function aiWfExec(job, e) {
         const [pk, po] = String(P[0] || 'week:0').split(':');
         const p = { kind: AI_PERIOD_N[pk] ? pk : 'week', off: parseInt(po, 10) || 0, sh: '', bucket: '' };
         const dest = P[2] || 'bell', scopeSel = dest === 'mail_sh' ? 'sh' : P[1];   /* an Stakeholder → nur dessen Daten */
-        if (scopeSel === 'sh') p.sh = aiWfShId(e, job.typeStr);
-        if (scopeSel === 'sh' && !p.sh && dest === 'mail_sh') throw new Error(_t('ai_wf_no_sh'));
-        if (scopeSel === 'bucket') p.bucket = e.bucket || (isStack ? '' : aiStackOf(e).bucket) || '';
         const Pd = aiPeriod(p.kind, p.off);
-        const scope = [_t('ai_r_' + p.kind), aiPeriodTitle(Pd), p.sh ? aiShName(p.sh) : '', p.bucket].filter(Boolean).join(' · ');
-        const text = await aiGenerate({ system: aiReportSystem('status', 'period', scope, p.off < 0, p.off === 0), user: 'Daten:\n' + aiPeriodData(p) });
-        aiWfDeliver(job, e, dest, P[3], scope, text, true);
+        const one = async (sh, bucket) => {
+            const q = Object.assign({}, p, { sh: sh || '', bucket: bucket || '' });
+            const scope = [_t('ai_r_' + q.kind), aiPeriodTitle(Pd), q.sh ? aiShName(q.sh) : '', q.bucket].filter(Boolean).join(' · ');
+            const text = await aiGenerate({ system: aiReportSystem('status', 'period', scope, q.off < 0, q.off === 0), user: 'Daten:\n' + aiPeriodData(q) });
+            aiWfDeliver(job, job.pseudo ? Object.assign({}, e, { stakeholderId: q.sh }) : e, dest, P[3], scope, text, true);
+        };
+        if (job.pseudo && (scopeSel === 'sh' || scopeSel === 'bucket')) {
+            /* «Es ist …» ohne Element: je Stakeholder (bei «an Stakeholder» nur mit E-Mail) bzw. je Bucket ein Bericht */
+            const used = new Set((appData.tasks || []).map(t => scopeSel === 'sh' ? (t.stakeholderId || aiStackOf(t).stakeholderId || '') : (t.bucket || aiStackOf(t).bucket || '')).filter(Boolean));
+            const list = scopeSel === 'sh' ? (appData.stakeholders || []).filter(x => used.has(x.id) && (dest !== 'mail_sh' || x.email)).map(x => x.id) : (appData.buckets || []).filter(x => used.has(x));
+            if (!list.length) throw new Error(_t(scopeSel === 'sh' && dest === 'mail_sh' ? 'ai_wf_no_sh_any' : 'ai_wf_no_scope'));
+            for (const v of list.slice(0, 12)) await (scopeSel === 'sh' ? one(v, '') : one('', v));
+            return aiWfDone(job, e, false);
+        }
+        const sh = scopeSel === 'sh' ? aiWfShId(e, job.typeStr) : '';
+        if (scopeSel === 'sh' && !sh && dest === 'mail_sh') throw new Error(_t('ai_wf_no_sh'));
+        await one(sh, scopeSel === 'bucket' ? (e.bucket || (isStack ? '' : aiStackOf(e).bucket) || '') : '');
         return aiWfDone(job, e, false);
     }
     if (job.type === 'ai_rewrite') {

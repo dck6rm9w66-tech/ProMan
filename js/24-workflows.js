@@ -829,6 +829,8 @@ function saveWorkflow() {
     
     if(!appData.settings.workflows) appData.settings.workflows = [];
     const idx = appData.settings.workflows.findIndex(x => x.id === wfData.id);
+    /* Gespeichert = neu scharf: Tagesmerker für KI-Berichte zurücksetzen (alter und neuer Name) */
+    if (typeof wfOnceReset === 'function') { wfOnceReset(wfData.name); if (idx > -1) wfOnceReset(appData.settings.workflows[idx].name); }
     if(idx > -1) { 
         wfData.active = appData.settings.workflows[idx].active; 
         appData.settings.workflows[idx] = wfData; 

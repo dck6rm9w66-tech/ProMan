@@ -1,6 +1,8 @@
 // ProMan · Übersetzungen (de / en / fr) und Übersetzungs-Helfer
 const i18n = {
     de: {
+        ai_wf_no_sh_any: "Kein Stakeholder mit E-Mail-Adresse hinterlegt (Einstellungen › Stammdaten).",
+        ai_wf_no_scope: "Keine Stakeholder bzw. Buckets mit Aufgaben gefunden.",
         ai_wf_no_sh: "Das Element hat keinen Stakeholder – kein Bericht «an Stakeholder» möglich.",
         ai_until_today: "{p} (bis {d})",
         sh_email: "E-Mail",
@@ -929,6 +931,8 @@ const i18n = {
         wf_act_send_email: "Sende E-Mail mit Infos…"
     },
     en: {
+        ai_wf_no_sh_any: "No stakeholder with an email address (Settings › Master data).",
+        ai_wf_no_scope: "No stakeholders or buckets with tasks found.",
         ai_wf_no_sh: "The item has no stakeholder – no “to stakeholder” report possible.",
         ai_until_today: "{p} (until {d})",
         sh_email: "Email",
@@ -1859,6 +1863,8 @@ const i18n = {
         wf_act_set_stat: "Set Status to…", wf_act_set_prio: "Set Priority to…", wf_act_set_ass: "Assign User…", wf_act_set_buck: "Move to Bucket…", wf_act_set_sh: "Assign Stakeholder…", wf_act_add_note: "Add Note…", wf_act_notif_bell: "Create Notification (Bell)…", wf_act_notif_toast: "Create Notification (Toast)…", wf_act_notif_modal: "Create Notification (Modal)…", wf_act_notif_push: "Create Notification (Push)…", wf_act_set_due_rel: "Set due date to today + X days", wf_act_set_start_tdy: "Set Start Date to Today", wf_act_clear_due: "Remove Due Date", wf_act_add_est: "Increase Estimated Time by X h", wf_act_set_est: "Set Estimated Time to X h", wf_hours: "Hours", wf_days_from_now: "Days from today", wf_no_val_needed: "(No value needed)", wf_act_send_email: "Send Email with info…"
     },
     fr: {
+        ai_wf_no_sh_any: "Aucun stakeholder avec adresse e-mail (Paramètres › Données de base).",
+        ai_wf_no_scope: "Aucun stakeholder ou bucket avec des tâches.",
         ai_wf_no_sh: "L'élément n'a pas de stakeholder – pas de rapport « au stakeholder » possible.",
         ai_until_today: "{p} (jusqu'au {d})",
         sh_email: "E-mail",

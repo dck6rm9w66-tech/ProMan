@@ -301,11 +301,13 @@ function mailTryOpen(m) {
     try { w = window.open(mailUri(m), '_blank'); } catch (e) { w = null; }
     return !!w;
 }
-function triggerEmailNotif(subject, body, toEmail, queueIfBlocked = false) {
+function triggerEmailNotif(subject, body, toEmail, queueIfBlocked = false, alwaysQueue = false) {
     const email = toEmail || appData.settings.notificationEmail || '';
     if (!email) return;
     const m = { id: generateId(), to: email, subject: String(subject || ''), body: String(body || ''), date: Date.now() };
-    if (mailTryOpen(m)) return;
+    /* alwaysQueue: Mails, die erst nach einer Wartezeit entstehen (KI-Berichte). Der Browser lässt das
+       Mailprogramm dann nicht mehr zuverlässig öffnen – ein «geöffnetes» leeres Fenster ginge verloren. */
+    if (!alwaysQueue && mailTryOpen(m)) return;
     if (!queueIfBlocked) return;
     mailOutbox().push(m);
     if (mailOutbox().length > 50) mailOutbox().splice(0, mailOutbox().length - 50);
