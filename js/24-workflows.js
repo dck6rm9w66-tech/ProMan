@@ -103,6 +103,22 @@ function wfActionSentence(a) {
     if (type === 'set_stakeholder') return v ? _tf(k, { v: wfValueLabel('stakeholderId', v) }) : _t(k + '_0');
     if (['set_due_rel', 'add_est', 'set_est'].includes(type)) return _tf(k, { v: wfFmtNum(v || 0) });
     if (['set_start_tdy', 'clear_due'].includes(type)) return _t(k);
+    const P = wfActParts(a.value);
+    const dest = (d, m) => (d === 'bell' ? _t('wf_dest_bell') : d === 'mail' ? (m ? _tf('wfs_dest_mail', { v: m }) : _t('wf_dest_mail')) : d === 'mail_sh' ? _t('wf_dest_mail_sh') : _t('wf_dest_note')).replace(/^→\s*/, '');
+    if (type === 'set_pause') return _t(v === 'resume' ? 'wfs_a_resume' : 'wfs_a_pause');
+    if (type === 'set_recurrence') return v && v !== 'none' ? _tf(k, { v: t(v) }) : _t(k + '_0');
+    if (type === 'move_stack') return v ? _tf(k, { v: wfValueLabel('projectStackId', v) }) : _t(k + '_0');
+    if (type === 'shift_due' || type === 'shift_dates') { const n = parseFloat(v) || 0; return _tf(n < 0 ? k + '_neg' : k, { v: wfFmtNum(Math.abs(n)) }); }
+    if (type === 'set_start_rel') return _tf(k, { v: wfFmtNum(v || 0) });
+    if (['clear_start', 'cl_check_all', 'cl_reset', 'duplicate', 'start_timer', 'stop_timer', 'ai_tasks'].includes(type)) return _t(k);
+    if (type === 'create_followup') return v && v !== '0' ? _tf(k, { v }) : _t(k + '_0');
+    if (type === 'ai_checklist') return _t(P[0] === 'past' ? 'wfs_a_ai_checklist_past' : k);
+    if (type === 'plan_dates') return _t(P[0] === 'all' ? 'wfs_a_plan_dates_all' : k);
+    if (type === 'ai_report') return _tf(k, { m: _t('ai_mode_' + (P[0] || 'status')), d: dest(P[1], P[2]) });
+    if (type === 'ai_period') { const o = wfPeriodOpts().find(x => x[0] === (P[0] || 'week:0')); return _tf(k, { p: o ? o[1] : P[0], s: _t({ sh: 'wf_scope_sh', bucket: 'wf_scope_bk' }[P[1]] || 'wf_scope_all'), d: dest(P[2] || 'mail_sh', P[3]) }); }
+    if (type === 'ai_rewrite') return _tf(k, { m: _t('ai_rw_' + (P[0] || 'improve')) });
+    if (type === 'ai_docs') return _tf(k, { d: dest(P[0], P[1]) });
+    if (type === 'ai_ask') return _tf(k, { v: P[0] || '…', d: dest(P[1], P[2]) });
     if (type === 'send_email') {
         const [mail, msg] = v.includes('|||') ? v.split('|||') : ['', v];
         if (!mail) return _t(k + '_0');
@@ -299,6 +315,7 @@ function wfRefreshStatusActionRows() {
     if(!list) return;
     list.querySelectorAll('.wf-rule-row').forEach(row => {
         const typeSel = row.querySelector('.wf-act-type'); const valSel = row.querySelector('.wf-act-val');
+        if(typeSel) typeSel.innerHTML = getWfActionOptionsHtml(typeSel.value);   /* passende Aktionen je Auslöser */
         if(typeSel && valSel && typeSel.value === 'set_status') renderWfActionValueInput(typeSel, valSel.value);
     });
 }
@@ -457,28 +474,28 @@ function addWfConditionRow(field='projectName', operator='equals', value='') {
     list.appendChild(div); renderWfConditionValueInput(div);
 }
 
+/* ── 3. DANN: Aktionen thematisch gruppiert (wie die WENN-Bedingungen) ──
+   [Typ, Label-Key, Geltung] – Geltung: 'task' | 'stack' | '' (beide). Passt eine Aktion nicht
+   zum Auslöser (z. B. «Checklistenpunkt» bei einem Stack-Auslöser), ist sie ausgegraut. */
+const WF_ACT_GROUPS = [
+    ['wfa_g_status', [['set_status', 'wf_act_set_stat'], ['set_priority', 'wf_act_set_prio'], ['set_pause', 'wf_act_set_pause'], ['set_recurrence', 'wf_act_set_rec', 'task']]],
+    ['wfa_g_assign', [['set_assignee', 'wf_act_set_ass'], ['set_stakeholder', 'wf_act_set_sh'], ['set_bucket', 'wf_act_set_buck'], ['move_stack', 'wf_act_move_stack', 'task']]],
+    ['wfa_g_dates', [['set_start_tdy', 'wf_act_set_start_tdy'], ['set_start_rel', 'wf_act_set_start_rel'], ['set_due_rel', 'wf_act_set_due_rel'], ['shift_due', 'wf_act_shift_due'], ['shift_dates', 'wf_act_shift_dates'], ['clear_start', 'wf_act_clear_start'], ['clear_due', 'wf_act_clear_due']]],
+    ['wfa_g_effort', [['add_est', 'wf_act_add_est', 'task'], ['set_est', 'wf_act_set_est', 'task']]],
+    ['wfa_g_content', [['add_note', 'wf_act_add_note'], ['create_cl', 'wf_a_create_cl', 'task'], ['create_ms', 'wf_a_create_ms', 'stack'], ['cl_check_all', 'wf_act_cl_check_all'], ['cl_reset', 'wf_act_cl_reset']]],
+    ['wfa_g_create', [['create_followup', 'wf_act_followup'], ['duplicate', 'wf_act_duplicate'], ['create_task', 'wf_a_create_task'], ['create_stack', 'wf_a_create_stack']]],
+    ['wfa_g_time', [['start_timer', 'wf_act_start_timer', 'task'], ['stop_timer', 'wf_act_stop_timer']]],
+    ['wfa_g_notify', [['notif_bell', 'wf_act_notif_bell'], ['notif_toast', 'wf_act_notif_toast'], ['notif_modal', 'wf_act_notif_modal'], ['notif_push', 'wf_act_notif_push'], ['send_email', 'wf_act_send_email']]],
+    ['wfa_g_ai', [['ai_checklist', 'wf_act_ai_cl'], ['plan_dates', 'wf_act_plan_dates'], ['ai_report', 'wf_act_ai_report'], ['ai_period', 'wf_act_ai_period'], ['ai_tasks', 'wf_act_ai_tasks'], ['ai_rewrite', 'wf_act_ai_rewrite'], ['ai_docs', 'wf_act_ai_docs'], ['ai_ask', 'wf_act_ai_ask']]],
+];
+const WF_AI_ACTS = ['ai_checklist', 'ai_report', 'ai_period', 'ai_tasks', 'ai_rewrite', 'ai_docs', 'ai_ask'];   /* laufen im Hintergrund nach der Reihe */
+function wfActScope(type) { for (const [, items] of WF_ACT_GROUPS) { const f = items.find(x => x[0] === type); if (f) return f[2] || ''; } return ''; }
 function getWfActionOptionsHtml(selected = '') {
-    return `<option value="set_status" ${selected==='set_status'?'selected':''}>${t('wf_act_set_stat')}</option>
-    <option value="set_priority" ${selected==='set_priority'?'selected':''}>${t('wf_act_set_prio')}</option>
-    <option value="set_assignee" ${selected==='set_assignee'?'selected':''}>${t('wf_act_set_ass')}</option>
-    <option value="set_bucket" ${selected==='set_bucket'?'selected':''}>${t('wf_act_set_buck')}</option>
-    <option value="set_stakeholder" ${selected==='set_stakeholder'?'selected':''}>${t('wf_act_set_sh')}</option>
-    <option value="set_due_rel" ${selected==='set_due_rel'?'selected':''}>${t('wf_act_set_due_rel')}</option>
-    <option value="set_start_tdy" ${selected==='set_start_tdy'?'selected':''}>${t('wf_act_set_start_tdy')}</option>
-    <option value="clear_due" ${selected==='clear_due'?'selected':''}>${t('wf_act_clear_due')}</option>
-    <option value="add_est" ${selected==='add_est'?'selected':''}>${t('wf_act_add_est')}</option>
-    <option value="set_est" ${selected==='set_est'?'selected':''}>${t('wf_act_set_est')}</option>
-    <option value="add_note" ${selected==='add_note'?'selected':''}>${t('wf_act_add_note')}</option>
-    <option value="notif_bell" ${selected==='notif_bell'?'selected':''}>${t('wf_act_notif_bell')}</option>
-    <option value="notif_toast" ${selected==='notif_toast'?'selected':''}>${t('wf_act_notif_toast')}</option>
-    <option value="notif_modal" ${selected==='notif_modal'?'selected':''}>${t('wf_act_notif_modal')}</option>
-    <option value="notif_push" ${selected==='notif_push'?'selected':''}>${t('wf_act_notif_push')}</option>
-    <option value="create_task" ${selected==='create_task'?'selected':''}>${t('wf_a_create_task')}</option>
-    <option value="create_stack" ${selected==='create_stack'?'selected':''}>${t('wf_a_create_stack')}</option>
-    <option value="create_cl" ${selected==='create_cl'?'selected':''}>${t('wf_a_create_cl')}</option>
-    <option value="create_ms" ${selected==='create_ms'?'selected':''}>${t('wf_a_create_ms')}</option>
-    <option value="send_email" ${selected==='send_email'?'selected':''}>${t('wf_act_send_email')}</option>
-    `;
+    const kind = wfActionTargetKind();
+    return WF_ACT_GROUPS.map(([g, items]) => `<optgroup label="— ${escapeHtml(_t(g))} —">` + items.map(([v, k, sc]) => {
+        const off = sc && kind !== 'both' && sc !== kind && v !== selected;
+        return `<option value="${v}" ${selected === v ? 'selected' : ''} ${off ? 'disabled' : ''}>${escapeHtml(t(k))}</option>`;
+    }).join('') + `</optgroup>`).join('');
 }
 
 /* Welche Art Entität löst diesen Workflow aus? Entscheidet, welche Status-Werte im Editor sinnvoll sind. */
@@ -488,8 +505,35 @@ function wfActionTargetKind() {
     if(trig.indexOf('task_') === 0) return 'task';
     return 'both'; /* 'entity_exists' oder noch kein Auslöser gewählt */
 }
+/* Mehrteilige Werte (z. B. Bericht + Ziel + E-Mail) werden mit ||| in .wf-act-val zusammengeführt */
+function wfActParts(v) { return String(v == null ? '' : v).split('|||'); }
+function wfActSync(el) {
+    const box = el.closest('.wf-act-val-container'); if (!box) return;
+    const parts = [...box.querySelectorAll('.wf-act-part')];
+    box.querySelector('.wf-act-val').value = parts.map(p => p.value.replace(/\|\|\|/g, '|')).join('|||');
+    const dest = box.querySelector('.wf-act-dest'), mail = box.querySelector('.wf-act-mail');
+    if (dest && mail) mail.hidden = dest.value !== 'mail';
+}
+function wfSel(opts, cur, cls = 'wf-act-part') {
+    return `<select class="${cls}" onchange="wfActSync(this)">${opts.map(([v, l]) => `<option value="${escapeHtml(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`;
+}
+function wfNum(cur, unit, step = '1') {
+    return `<div class="wf-act-num"><input type="number" class="wf-act-val" value="${escapeHtml(cur)}" placeholder="X" step="${step}"> <span>${escapeHtml(unit)}</span></div>`;
+}
+const WF_NOVAL = ['set_start_tdy', 'clear_due', 'clear_start', 'cl_check_all', 'cl_reset', 'duplicate', 'start_timer', 'stop_timer', 'ai_tasks'];
+/* Ziel eines KI-Ergebnisses: Notizen · Glocke · E-Mail an Adresse · E-Mail an Stakeholder */
+function wfDestHtml(dest, mail) {
+    return wfSel([['note', _t('wf_dest_note')], ['bell', _t('wf_dest_bell')], ['mail', _t('wf_dest_mail')], ['mail_sh', _t('wf_dest_mail_sh')]], dest || 'note', 'wf-act-part wf-act-dest')
+        + `<input type="email" class="wf-act-part wf-act-mail" placeholder="${escapeHtml(_t('wf_email_ph'))}" value="${escapeHtml(mail || '')}" oninput="wfActSync(this)" ${dest === 'mail' ? '' : 'hidden'}>`;
+}
+function wfPeriodOpts() {
+    const o = [];
+    ['week', 'month', 'quarter', 'year'].forEach(k => [[0, 'wf_per_this'], [1, 'wf_per_last'], [-1, 'wf_per_next']].forEach(([off, lk]) => o.push([k + ':' + off, _tf(lk, { p: _t('wf_per_' + k) })])));
+    return o;
+}
 function renderWfActionValueInput(actionSelectEl, preselect = '') {
     const action = actionSelectEl.value; const container = actionSelectEl.parentElement.querySelector('.wf-act-val-container'); let html = '';
+    const P = wfActParts(preselect);
     if(action === 'set_status') {
         const kind = wfActionTargetKind();
         const taskOpts = appData.statuses.map(s => `<option value="${s.id}" ${s.id===preselect?'selected':''}>${statusTitle(s)}</option>`).join('');
@@ -499,30 +543,51 @@ function renderWfActionValueInput(actionSelectEl, preselect = '') {
         if(kind === 'stack') html = `<select class="wf-act-val">${stackOpts}</select>`;
         else if(kind === 'task') html = `<select class="wf-act-val">${taskOpts}</select>`;
         else html = `<select class="wf-act-val"><optgroup label="${t('wf_val_group_task')}">${taskOpts}</optgroup><optgroup label="${t('wf_val_group_stack')}">${stackOpts}</optgroup></select>`;
-    } 
-    else if(action === 'set_priority') { html = `<select class="wf-act-val"><option value="low" ${preselect==='low'?'selected':''}>${t('prio_low')}</option><option value="medium" ${preselect==='medium'?'selected':''}>${t('prio_med')}</option><option value="high" ${preselect==='high'?'selected':''}>${t('prio_high')}</option></select>`; } 
-    else if(action === 'set_assignee') { html = `<select class="wf-act-val"><option value="">${_t('wf_empty_opt')}</option>` + appData.users.map(u => `<option value="${u.id}" ${u.id===preselect?'selected':''}>${u.name}</option>`).join('') + `</select>`; } 
-    else if(action === 'set_bucket') { html = `<select class="wf-act-val"><option value="">${_t('wf_empty_opt')}</option>` + appData.buckets.map(b => `<option value="${b}" ${b===preselect?'selected':''}>${b}</option>`).join('') + `</select>`; } 
-    else if(action === 'set_stakeholder') { html = `<select class="wf-act-val"><option value="">${_t('wf_empty_opt')}</option>` + appData.stakeholders.map(s => `<option value="${s.id}" ${s.id===preselect?'selected':''}>${s.name}</option>`).join('') + `</select>`; } 
-    else if(action === 'set_due_rel') { html = `<div style="display:flex; align-items:center; gap:5px; width:100%;"><input type="number" class="wf-act-val" value="${preselect}" placeholder="X" style="width:60px; min-width:60px; flex:none;"> <span style="font-size:12px; white-space:nowrap;">${t('wf_days_from_now')}</span></div>`; } 
-    else if(action === 'set_start_tdy' || action === 'clear_due') { html = `<input type="hidden" class="wf-act-val" value="0"><span style="font-size:12px; color:var(--text-muted); display:flex; align-items:center; height:100%;">${t('wf_no_val_needed')}</span>`; } 
-    else if(action === 'add_est' || action === 'set_est') { html = `<div style="display:flex; align-items:center; gap:5px; width:100%;"><input type="number" class="wf-act-val" value="${preselect}" placeholder="X" step="0.25" style="width:70px; min-width:70px; flex:none;"> <span style="font-size:12px; white-space:nowrap;">${t('wf_hours')}</span></div>`; } 
-    else if(['create_task', 'create_stack', 'create_cl', 'create_ms', 'notif_bell', 'notif_toast', 'notif_modal', 'notif_push'].includes(action)) { html = `<input type="text" class="wf-act-val" placeholder="${_t('wf_text_ph')}" value="${preselect}">`; }
-    else if(action === 'send_email') { 
+    }
+    else if(action === 'set_priority') { html = `<select class="wf-act-val"><option value="low" ${preselect==='low'?'selected':''}>${t('prio_low')}</option><option value="medium" ${preselect==='medium'?'selected':''}>${t('prio_med')}</option><option value="high" ${preselect==='high'?'selected':''}>${t('prio_high')}</option></select>`; }
+    else if(action === 'set_pause') { html = wfSel([['pause', _t('wf_pause_on')], ['resume', _t('wf_pause_off')]], preselect || 'pause', 'wf-act-val'); }
+    else if(action === 'set_recurrence') { html = wfSel([['none', _t('wf_rec_none')], ['daily', t('daily')], ['weekly', t('weekly')], ['monthly', t('monthly')], ['yearly', t('yearly')]], preselect || 'none', 'wf-act-val'); }
+    else if(action === 'set_assignee') { html = `<select class="wf-act-val"><option value="">${_t('wf_empty_opt')}</option>` + appData.users.map(u => `<option value="${u.id}" ${u.id===preselect?'selected':''}>${escapeHtml(u.name)}</option>`).join('') + `</select>`; }
+    else if(action === 'set_bucket') { html = `<select class="wf-act-val"><option value="">${_t('wf_empty_opt')}</option>` + appData.buckets.map(b => `<option value="${escapeHtml(b)}" ${b===preselect?'selected':''}>${escapeHtml(b)}</option>`).join('') + `</select>`; }
+    else if(action === 'set_stakeholder') { html = `<select class="wf-act-val"><option value="">${_t('wf_empty_opt')}</option>` + appData.stakeholders.map(s => `<option value="${s.id}" ${s.id===preselect?'selected':''}>${escapeHtml(s.name)}</option>`).join('') + `</select>`; }
+    else if(action === 'move_stack') { html = `<select class="wf-act-val"><option value="">${_t('wf_no_stack')}</option>` + (appData.projectStacks || []).filter(s => s.status !== 'completed' || s.id === preselect).map(s => `<option value="${s.id}" ${s.id===preselect?'selected':''}>${escapeHtml(s.name)}</option>`).join('') + `</select>`; }
+    else if(action === 'set_due_rel' || action === 'set_start_rel') { html = wfNum(preselect, t('wf_days_from_now')); }
+    else if(action === 'shift_due' || action === 'shift_dates') { html = wfNum(preselect, _t('wf_days_shift')); }
+    else if(WF_NOVAL.includes(action)) { html = `<input type="hidden" class="wf-act-val" value="0"><span class="wf-act-noval">${escapeHtml(_t(action === 'ai_tasks' ? 'wf_ai_tasks_hint' : action === 'duplicate' ? 'wf_dup_hint' : 'wf_no_val_needed'))}</span>`; }
+    else if(action === 'add_est' || action === 'set_est') { html = wfNum(preselect, t('wf_hours'), '0.25'); }
+    else if(['create_task', 'create_stack', 'create_cl', 'create_ms', 'notif_bell', 'notif_toast', 'notif_modal', 'notif_push'].includes(action)) { html = `<input type="text" class="wf-act-val" placeholder="${_t('wf_text_ph')}" value="${escapeHtml(preselect)}">`; }
+    else if(action === 'create_followup') { html = `<input type="text" class="wf-act-val" placeholder="${escapeHtml(_t('wf_followup_ph'))}" value="${escapeHtml(preselect === '0' ? '' : preselect)}">`; }
+    else if(action === 'send_email') {
         let pEmail = '', pMsg = '';
         if(preselect && preselect.includes('|||')) { [pEmail, pMsg] = preselect.split('|||'); } else { pMsg = preselect; }
-        html = `<div style="display:flex; gap:5px; width:100%;">
-            <input type="email" placeholder="${_t('wf_email_ph')}" value="${pEmail}" style="width:140px; min-width:140px; flex:none;" onchange="this.parentElement.querySelector('.wf-act-val').value = this.value + '|||' + this.nextElementSibling.value">
-            <input type="text" placeholder="${t('wf_msg_ph')}" value="${pMsg}" style="flex:1;" onchange="this.parentElement.querySelector('.wf-act-val').value = this.previousElementSibling.value + '|||' + this.value">
-            <input type="hidden" class="wf-act-val" value="${preselect}">
-        </div>`;
+        html = `<input type="email" class="wf-act-part" placeholder="${_t('wf_email_ph')}" value="${escapeHtml(pEmail)}" style="flex:0 1 160px; min-width:120px;" oninput="wfActSync(this)">
+            <input type="text" class="wf-act-part" placeholder="${t('wf_msg_ph')}" value="${escapeHtml(pMsg)}" oninput="wfActSync(this)">
+            <input type="hidden" class="wf-act-val" value="${escapeHtml(preselect)}">`;
     }
-    else { html = `<input type="text" class="wf-act-val" placeholder="${_t('ph_value')}" value="${preselect}">`; }
+    /* ── KI ── */
+    else if(action === 'ai_checklist') { html = wfSel([['all', _t('wf_aicl_all')], ['past', _t('wf_aicl_past')]], P[0] || 'all') + `<input type="hidden" class="wf-act-val">`; }
+    else if(action === 'plan_dates') { html = wfSel([['missing', _t('wf_plan_missing')], ['all', _t('wf_plan_all')]], P[0] || 'missing') + `<input type="hidden" class="wf-act-val">`; }
+    else if(action === 'ai_report') { html = wfSel(['status', 'short', 'mail'].map(m => [m, _t('ai_mode_' + m)]), P[0] || 'status') + wfDestHtml(P[1], P[2]) + `<input type="hidden" class="wf-act-val">`; }
+    else if(action === 'ai_period') { html = wfSel(wfPeriodOpts(), P[0] || 'week:0') + wfSel([['all', _t('wf_scope_all')], ['sh', _t('wf_scope_sh')], ['bucket', _t('wf_scope_bk')]], P[1] || 'all') + wfDestHtml(P[2] || 'mail_sh', P[3]) + `<input type="hidden" class="wf-act-val">`; }
+    else if(action === 'ai_rewrite') { html = wfSel(['improve', 'shorter', 'bullets', 'formal', 'en', 'fr', 'de'].map(m => [m, _t('ai_rw_' + m)]), P[0] || 'improve') + `<input type="hidden" class="wf-act-val">`; }
+    else if(action === 'ai_docs') { html = wfDestHtml(P[0], P[1]) + `<input type="hidden" class="wf-act-val">`; }
+    else if(action === 'ai_ask') { html = `<input type="text" class="wf-act-part wf-act-prompt" placeholder="${escapeHtml(_t('wf_ask_ph'))}" value="${escapeHtml(P[0] || '')}" oninput="wfActSync(this)">` + wfDestHtml(P[1], P[2]) + `<input type="hidden" class="wf-act-val">`; }
+    else { html = `<input type="text" class="wf-act-val" placeholder="${_t('ph_value')}" value="${escapeHtml(preselect)}">`; }
+    /* Hinweis bei KI-Aktionen (KI aus / ohne Modell) */
+    if (action === 'plan_dates') html += `<small class="wf-act-hint"><i class="fas fa-circle-info"></i> ${escapeHtml(_t('wf_plan_hint'))}</small>`;
+    else if (WF_AI_ACTS.includes(action)) {
+        const off = typeof aiOn === 'function' && !aiOn();
+        html += `<small class="wf-act-hint ${off ? 'is-warn' : ''}"><i class="fas ${off ? 'fa-triangle-exclamation' : 'fa-wand-magic-sparkles'}"></i> ${escapeHtml(_t(off ? 'wf_ai_off_hint' : (action === 'ai_checklist' ? 'wf_aicl_hint' : action === 'ai_docs' ? 'wf_ai_docs_hint' : 'wf_ai_hint')))}</small>`;
+    }
     container.innerHTML = html;
+    const multi = !!container.querySelector('.wf-act-part, .wf-act-hint');
+    container.classList.toggle('is-multi', multi);
+    const row = container.closest('.wf-act-row'); if (row) row.classList.toggle('is-multi', multi || (actionSelectEl.selectedOptions[0] || {}).text.length > 30);   /* lange Aktionsnamen ebenfalls oben */   /* Aktion oben, Werte darunter */
+    const first = container.querySelector('.wf-act-part'); if (first) wfActSync(first);
 }
 
 function addWfActionRow(type='set_status', value='') {
-    const list = document.getElementById('wf_edit_actions_list'); const div = document.createElement('div'); div.className = 'wf-rule-row';
+    const list = document.getElementById('wf_edit_actions_list'); const div = document.createElement('div'); div.className = 'wf-rule-row wf-act-row';
     div.innerHTML = `<select class="wf-act-type" onchange="renderWfActionValueInput(this)" style="flex:1;">${getWfActionOptionsHtml(type)}</select><div class="wf-act-val-container"></div><button class="secondary icon-btn" style="color:var(--danger); flex-shrink:0;" onclick="this.parentElement.remove()" title="${_t('delete')}"><i class="fas fa-trash"></i></button>`;
     list.appendChild(div); renderWfActionValueInput(div.querySelector('.wf-act-type'), value);
 }
@@ -625,7 +690,14 @@ function wfTemplates() {
           actions: [{ type: 'create_cl', value: _t('wft_new_cl') }, { type: 'set_start_tdy', value: '0' }] },
         { k: 'done', i: 'fa-flag-checkered', name: _t('wft_done'), trigger: 'task_completed', conditionLogic: 'AND', conditions: [],
           actions: [{ type: 'add_note', value: _t('wft_done_note') }, { type: 'notif_bell', value: _t('wft_done_msg') }] },
-    ];
+        { k: 'timer', i: 'fa-stopwatch', name: _t('wft_timer'), trigger: 'task_completed', conditionLogic: 'AND', conditions: [],
+          actions: [{ type: 'stop_timer', value: '0' }] },
+    ].concat(typeof aiOn === 'function' && aiOn() ? [
+        { k: 'ai_new', i: 'fa-wand-magic-sparkles', name: _t('wft_ai_new'), trigger: 'task_created', conditionLogic: 'AND', conditions: [],
+          actions: [{ type: 'ai_checklist', value: 'all' }, { type: 'plan_dates', value: 'missing' }] },
+        { k: 'ai_report', i: 'fa-envelope-open-text', name: _t('wft_ai_report'), trigger: 'stack_completed', conditionLogic: 'AND', conditions: [],
+          actions: [{ type: 'ai_report', value: 'mail|||mail_sh|||' }] },
+    ] : []);
 }
 function wfRenderTemplates(show) {
     const box = document.getElementById('wf_tpl_box'); if (!box) return;
@@ -1009,6 +1081,67 @@ function executeWorkflowActions(actions, entity, typeStr, triggerNameStr, wfName
             entity.checklist.push({ id: generateId(), done: false, title: action.value || _t('new_milestone'), dueDate: '', assigneeId: '', predecessors: [] });
             structureChanged = true;
         }
+        /* ── Neue Aktionen (v135) ── */
+        const _isoToday = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0]; };
+        const _shift = (val, n) => { if (!val) return val; const s = String(val), day = s.slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return val; const d = new Date(day + 'T12:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) + s.slice(10); };
+        if(action.type === 'set_pause') {
+            const resume = action.value === 'resume';
+            if (typeStr === 'task') {
+                const old = entity.status;
+                if (!resume && entity.status !== PAUSED_STATUS_ID && !isTaskDone(entity)) { entity.status = PAUSED_STATUS_ID; syncTaskPause(entity, old, false); viewNeedsUpdate = true; }
+                if (resume && entity.status === PAUSED_STATUS_ID) { entity.status = entity.prePauseStatus && appData.statuses.some(s => s.id === entity.prePauseStatus) && entity.prePauseStatus !== 'done' ? entity.prePauseStatus : firstWorkStatus(); syncTaskPause(entity, old, false); viewNeedsUpdate = true; }
+            } else {
+                if (!resume && entity.status === 'active') { entity.status = 'paused'; viewNeedsUpdate = true; }
+                if (resume && entity.status === 'paused') { entity.status = 'active'; viewNeedsUpdate = true; }
+            }
+        }
+        if(action.type === 'set_recurrence' && typeStr === 'task') { entity.recurrence = ['daily', 'weekly', 'monthly', 'yearly'].includes(action.value) ? action.value : 'none'; entity.customRecurrence = null; viewNeedsUpdate = true; }
+        if(action.type === 'move_stack' && typeStr === 'task') { if ((entity.projectStackId || '') !== (action.value || '')) { entity.projectStackId = action.value || ''; structureChanged = true; } }
+        if(action.type === 'set_start_rel') { const n = parseInt(action.value) || 0; entity.startDate = _shift(_isoToday(), n); if (entity.dueDate && String(entity.dueDate).slice(0, 10) < entity.startDate) entity.dueDate = entity.startDate; viewNeedsUpdate = true; }
+        if(action.type === 'shift_due') { const n = parseInt(action.value) || 0; entity.dueDate = _shift(entity.dueDate || _isoToday(), n); if (entity.startDate && String(entity.startDate).slice(0, 10) > String(entity.dueDate).slice(0, 10)) entity.startDate = String(entity.dueDate).slice(0, 10); viewNeedsUpdate = true; }
+        if(action.type === 'shift_dates') { const n = parseInt(action.value) || 0; if (entity.startDate) entity.startDate = _shift(entity.startDate, n); if (entity.dueDate) entity.dueDate = _shift(entity.dueDate, n); (entity.checklist || []).forEach(c => { if (!c.done) { if (c.startDate) c.startDate = _shift(c.startDate, n); if (c.dueDate) c.dueDate = _shift(c.dueDate, n); } }); viewNeedsUpdate = true; }
+        if(action.type === 'clear_start') { entity.startDate = ''; viewNeedsUpdate = true; }
+        if(action.type === 'cl_check_all' || action.type === 'cl_reset') {
+            const on = action.type === 'cl_check_all'; let n = 0;
+            (entity.checklist || []).forEach(c => { if (!!c.done !== on) { c.done = on; n++; } });
+            if (n) structureChanged = true;
+        }
+        if(action.type === 'create_followup') {
+            const stackId = typeStr === 'stack' ? entity.id : (entity.projectStackId || '');
+            const nm = (action.value && action.value !== '0') ? action.value : _tf('wf_followup_name', { n: wfEntityName });
+            const nt = { id: generateId(), projectStackId: stackId, projectName: nm, stakeholderId: entity.stakeholderId || '', bucket: entity.bucket || '',
+                status: appData.statuses.length ? firstWorkStatus() : 'todo', priority: entity.priority || 'medium', recurrence: 'none', customRecurrence: null,
+                startDate: typeStr === 'task' && entity.dueDate ? String(entity.dueDate).slice(0, 10) : '', dueDate: '', estimatedTime: '', spentTime: '', description: '',
+                notes: getHistoryTimestamp() + _tf('wf_followup_hist', { n: wfEntityName }), checklist: [], files: [], assigneeId: entity.assigneeId || '', predecessors: typeStr === 'task' ? [entity.id] : [] };
+            appData.tasks.push(nt); if (!appData.settings.noteOrder) appData.settings.noteOrder = []; appData.settings.noteOrder.push(nt.id);
+            histAppendLine(entity, typeStr === 'stack' ? 's' : 't', _tf('wf_followup_src', { n: nm }));
+            structureChanged = true;
+        }
+        if(action.type === 'duplicate') {
+            const cp = JSON.parse(JSON.stringify(entity)); cp.id = generateId();
+            (cp.checklist || []).forEach(c => { c.id = generateId(); c.done = false; });
+            delete cp.completedAt; cp.ratingCount = 0; cp.ratingHistory = []; delete cp.rating;
+            if (typeStr === 'task') {
+                cp.projectName = _tf('wf_copy_name', { n: entity.projectName || '' }); cp.status = firstWorkStatus(); cp.isPaused = false; cp.spentTime = ''; cp.predecessors = [];
+                cp.notes = getHistoryTimestamp() + _tf('wf_copy_hist', { n: entity.projectName || '' });
+                appData.tasks.push(cp); if (!appData.settings.noteOrder) appData.settings.noteOrder = []; appData.settings.noteOrder.push(cp.id);
+            } else {
+                cp.name = _tf('wf_copy_name', { n: entity.name || '' }); cp.status = 'active'; cp.predecessors = [];
+                cp.history = getHistoryTimestamp() + _tf('wf_copy_hist', { n: entity.name || '' });
+                appData.projectStacks.push(cp);
+            }
+            structureChanged = true;
+        }
+        if(action.type === 'start_timer' && typeStr === 'task' && !isTaskDone(entity) && typeof activeTimers === 'object') {
+            if (!activeTimers[entity.id]) activeTimers[entity.id] = { taskId: entity.id, running: false, start: 0, accum: 0, note: '' };
+            if (!activeTimers[entity.id].running) { startTimer(entity.id); try { updateTimerDisplays(); } catch (e) {} }
+        }
+        if(action.type === 'stop_timer' && typeof activeTimers === 'object') {
+            const ids = typeStr === 'task' ? [entity.id] : (appData.tasks || []).filter(x => x.projectStackId === entity.id).map(x => x.id);
+            ids.forEach(id => { if (activeTimers[id]) { try { stopTimer(id); viewNeedsUpdate = true; } catch (e) { console.error(e); } } });
+        }
+        if(action.type === 'plan_dates' && typeof aiWfPlanDates === 'function') { if (aiWfPlanDates(entity, typeStr, wfActParts(action.value)[0] || 'missing')) viewNeedsUpdate = true; }
+        if(WF_AI_ACTS.includes(action.type) && typeof aiWfQueue === 'function') aiWfQueue(action, entity, typeStr, wfName || triggerNameStr);
         if(action.type === 'send_email') {
             let targetEmail = '', customMsg = '';
             if(action.value && action.value.includes('|||')) { [targetEmail, customMsg] = action.value.split('|||'); } else { customMsg = action.value || ''; }

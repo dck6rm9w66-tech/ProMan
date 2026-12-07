@@ -614,7 +614,7 @@ function aiCheckDates(x, src) {
 }
 function aiAddDays(iso, n) { const d = ttParse(iso); d.setDate(d.getDate() + n); return aiIso(d); }
 /* Kapazität pro Tag für eine Person (heute bis +horizon Tage) */
-function aiCapacity(userId, horizon) {
+function aiCapacity(userId, horizon, excludeId) {
     horizon = horizon || 200;
     const cur = appData.settings.currentUserId || '';
     userId = userId || cur;
@@ -637,7 +637,7 @@ function aiCapacity(userId, horizon) {
     const idx = new Map(days.map((d, i) => [d.iso, i]));
     /* Auslastung durch offene Aufgaben dieser Person */
     (appData.tasks || []).forEach(t => {
-        if (isTaskDone(t) || t.isPaused || (t.assigneeId || cur) !== userId) return;
+        if (isTaskDone(t) || t.isPaused || t.id === excludeId || (t.assigneeId || cur) !== userId) return;
         const due = aiTaskDue(t); if (!due) return;
         const spent = (appData.timeLogs || []).filter(l => l.taskId === t.id).reduce((s, l) => s + (parseFloat(l.hours) || 0), 0) || parseFloat(t.spentTime) || 0;
         let est = parseFloat(t.estimatedTime) || 0;
@@ -660,9 +660,9 @@ function aiEntSchedule(e, first) {
     const planDates = e.startAuto || e.dueAuto;
     const isTask = e.type === 'task';
     const itemsH = e.items.filter(c => c.on).reduce((s, c) => s + (c.hours || 0), 0);
-    let effort = isTask ? (itemsH || 2) : (itemsH || 16);
+    let effort = e.effort || (isTask ? (itemsH || 2) : (itemsH || 16));
     const share = isTask ? 1 : 0.5;                       /* Stacks laufen neben dem Tagesgeschäft */
-    const C = aiCapacity(e.assigneeId);
+    const C = aiCapacity(e.assigneeId, 0, e.excludeId);
     const D = C.days.map(d => Object.assign({}, d, { avail: d.free * share }));
     const today = aiIso(new Date());
     const firstFree = from => D.find(d => d.iso >= from && d.avail >= Math.min(0.5, effort));
@@ -1173,6 +1173,41 @@ function aiEffortRatio(comps) {
 function aiClMatch(clusters, title) { let best = null, bs = 0; clusters.forEach(k => { const s = aiTitleSim(k.title, title); if (s > bs) { bs = s; best = k; } }); return bs >= 0.5 ? best : null; }
 function aiFmtH(h) { return (Math.round(h * 100) / 100).toString().replace('.', aiLang() === 'en' ? '.' : ','); }
 
+/* Prompt + Vergleichsbasis für Checklisten-Vorschläge (Modal und Workflows) */
+function aiClBuild(ctx, existing, desc) {
+    const isStack = ctx.type === 'stack';
+    const comps = aiComparables(ctx, 6);
+    const clusters = aiClusterItems(comps);
+    const minCount = comps.length >= 3 ? 2 : 1;
+    const missing = clusters.filter(k => k.count >= minCount && !existing.some(t => aiTitleSim(t, k.title) >= 0.5)).slice(0, 10);
+    const ratio = isStack ? 0 : aiEffortRatio(comps);
+    const why = c => c.why.map(w => ({ title: 'ähnlicher Titel', sh: 'gleicher Stakeholder', bk: 'gleicher Bucket' }[w])).join(', ');
+    const W = isStack ? { one: 'Stack (Projekt)', pts: 'Meilensteine', prev: 'Stacks' } : { one: 'Aufgabe', pts: 'Checklistenpunkte', prev: 'Aufgaben' };
+    const user = `${isStack ? 'Stack' : 'Aufgabe'}: ${ctx.title}${!isStack && aiStackName(ctx.stackId) ? '\nStack: ' + aiStackName(ctx.stackId) : ''}${ctx.stakeholderId ? '\nStakeholder: ' + aiShName(ctx.stakeholderId) : ''}${ctx.bucket ? '\nBucket: ' + ctx.bucket : ''}${desc ? '\nBeschreibung: ' + desc : ''}
+Bereits vorhandene Punkte: ${existing.length ? existing.map(x => '«' + x + '»').join(', ') : '(keine)'}
+${comps.length ? `Vergleichbare frühere ${W.prev} (${comps.length}):\n` + comps.map(c => `- ${aiClip(c.name, 60)} (${why(c)}${c.done ? ', erledigt' : ''}): ` + c.e.checklist.slice(0, 12).map(it => it.title + (it.duration ? ' [' + aiFmtH(it.duration / 60) + ' h]' : '')).join('; ')).join('\n') : `Keine vergleichbaren früheren ${W.prev}.`}
+${missing.length ? `Häufige Punkte aus vergleichbaren ${W.prev}, die hier fehlen:\n` + missing.map(k => `- ${k.title} (${k.count}× vorhanden${k.avg ? ', Ø geschätzt ' + aiFmtH(k.avg) + ' h' : ''})`).join('\n') : ''}
+${ratio ? `Erfahrung: Vergleichbare erledigte Aufgaben brauchten im Schnitt das ${aiFmtH(ratio)}-Fache der Schätzung.` : ''}`;
+    const system = `Du schlägst für ${isStack ? 'einen Stack' : 'eine Aufgabe'} in der Projektmanagement-App ProMan ${W.pts} vor und stützt dich dabei auf vergleichbare frühere ${W.prev} (gleicher Stakeholder, gleicher Bucket, ähnlicher Titel).
+- Übernimm passende fehlende Punkte aus vergleichbaren ${W.prev} (source «past») und formuliere sie passend zu ${isStack ? 'diesem Stack' : 'dieser Aufgabe'}.
+- Ergänze nur dann neue Punkte (source «new»), wenn wichtige Schritte fehlen. Insgesamt 3 bis 10 Punkte in sinnvoller Reihenfolge, je max. 8 Wörter mit Verb.
+- Keine Punkte, die schon vorhanden sind.
+- hours: Aufwand in Stunden (0.25 bis 16). Orientiere dich an den früheren Ø-Schätzungen${ratio ? ' und korrigiere mit dem Erfahrungsfaktor' : ''}; 0 wenn unklar.
+Schreibe auf ${aiLangName()}.`;
+    return { system, user, comps, clusters, minCount, missing, ratio, existing };
+}
+/* Modell-Antwort → bereinigte Liste neuer Punkte (inkl. häufiger fehlender Punkte) */
+function aiClPost(res, B) {
+    const ex = B.existing.map(x => x.toLowerCase());
+    const num = v => { const n = parseFloat(v); return n > 0 && n <= 40 ? Math.round(n * 4) / 4 : 0; };
+    let out = ((res && res.items) || []).map(x => { const tt = aiClip(String(x.title || '').trim(), 120); const k = aiClMatch(B.clusters, tt);
+        return { on: true, title: tt, hours: num(x.hours) || (k ? k.avg : 0), past: !!k || x.source === 'past', k }; })
+        .filter(x => x.title && !ex.includes(x.title.toLowerCase()) && !B.existing.some(t => aiTitleSim(t, x.title) >= 0.6));
+    /* Häufige fehlende Punkte sicher mitnehmen, auch wenn das Modell sie ausgelassen hat */
+    B.missing.filter(k => k.count >= Math.max(2, B.minCount) && !out.some(x => aiTitleSim(x.title, k.title) >= 0.5))
+        .forEach(k => out.push({ on: true, title: k.title, hours: k.avg ? Math.round(k.avg * (B.ratio || 1) * 4) / 4 : 0, past: true, k }));
+    return out.slice(0, 12);
+}
 async function aiSuggestChecklist() {
     const title = document.getElementById('t_project').value.trim();
     if (!title) { showToast(_t('ai_need_title'), 'warning'); return; }
@@ -1185,37 +1220,14 @@ async function aiSuggestChecklist() {
     const stObj = (appData.projectStacks || []).find(x => x.id === stackId) || {};
     const ctx = { type: 'task', id: document.getElementById('taskId').value, title, stackId,
         stakeholderId: document.getElementById('t_stakeholder').value || stObj.stakeholderId || '', bucket: document.getElementById('t_bucket').value || stObj.bucket || '' };
-    const comps = aiComparables(ctx, 6);
-    const clusters = aiClusterItems(comps);
-    const minCount = comps.length >= 3 ? 2 : 1;
-    const missing = clusters.filter(k => k.count >= minCount && !existing.some(t => aiTitleSim(t, k.title) >= 0.5)).slice(0, 10);
-    const ratio = aiEffortRatio(comps);
+    const B = aiClBuild(ctx, existing, desc);
+    const { comps, clusters, ratio } = B;
     /* Bestehende Schätzungen mit Ø vergleichen */
     _aiClEst = rows.map(r => { const k = aiClMatch(clusters, r.title); const cur = (parseInt(r.duration, 10) || 0) / 60;
         return k && k.avg > 0 && (!cur || Math.abs(cur - k.avg) / k.avg > 0.3) ? { on: true, id: r.id, title: r.title, cur, avg: k.avg, n: k.hs.length } : null; }).filter(Boolean);
     _aiClInfo = { comps, ratio, sh: aiShName(ctx.stakeholderId), bk: ctx.bucket };
-    const why = c => c.why.map(w => ({ title: 'ähnlicher Titel', sh: 'gleicher Stakeholder', bk: 'gleicher Bucket' }[w])).join(', ');
-    const user = `Aufgabe: ${title}${aiStackName(stackId) ? '\nStack: ' + aiStackName(stackId) : ''}${ctx.stakeholderId ? '\nStakeholder: ' + aiShName(ctx.stakeholderId) : ''}${ctx.bucket ? '\nBucket: ' + ctx.bucket : ''}${desc ? '\nBeschreibung: ' + desc : ''}
-Bereits vorhandene Punkte: ${existing.length ? existing.map(x => '«' + x + '»').join(', ') : '(keine)'}
-${comps.length ? `Vergleichbare frühere Aufgaben (${comps.length}):\n` + comps.map(c => `- ${aiClip(c.name, 60)} (${why(c)}${c.done ? ', erledigt' : ''}): ` + c.e.checklist.slice(0, 12).map(it => it.title + (it.duration ? ' [' + aiFmtH(it.duration / 60) + ' h]' : '')).join('; ')).join('\n') : 'Keine vergleichbaren früheren Aufgaben.'}
-${missing.length ? 'Häufige Punkte aus vergleichbaren Aufgaben, die hier fehlen:\n' + missing.map(k => `- ${k.title} (${k.count}× vorhanden${k.avg ? ', Ø geschätzt ' + aiFmtH(k.avg) + ' h' : ''})`).join('\n') : ''}
-${ratio ? `Erfahrung: Vergleichbare erledigte Aufgaben brauchten im Schnitt das ${aiFmtH(ratio)}-Fache der Schätzung.` : ''}`;
-    const system = `Du schlägst für eine Aufgabe in der Projektmanagement-App ProMan Checklistenpunkte vor und stützt dich dabei auf vergleichbare frühere Aufgaben (gleicher Stakeholder, gleicher Bucket, ähnlicher Titel).
-- Übernimm passende fehlende Punkte aus vergleichbaren Aufgaben (source «past») und formuliere sie passend zu dieser Aufgabe.
-- Ergänze nur dann neue Punkte (source «new»), wenn wichtige Schritte fehlen. Insgesamt 3 bis 10 Punkte in sinnvoller Reihenfolge, je max. 8 Wörter mit Verb.
-- Keine Punkte, die schon vorhanden sind.
-- hours: Aufwand in Stunden (0.25 bis 16). Orientiere dich an den früheren Ø-Schätzungen${ratio ? ' und korrigiere mit dem Erfahrungsfaktor' : ''}; 0 wenn unklar.
-Schreibe auf ${aiLangName()}.`;
-    aiRun(signal => aiGenerate({ system, user, schema: AI_CL_SCHEMA, signal }), res => {
-        const ex = existing.map(x => x.toLowerCase());
-        const num = v => { const n = parseFloat(v); return n > 0 && n <= 40 ? Math.round(n * 4) / 4 : 0; };
-        _aiCl = ((res && res.items) || []).map(x => { const tt = aiClip(String(x.title || '').trim(), 120); const k = aiClMatch(clusters, tt);
-            return { on: true, title: tt, hours: num(x.hours) || (k ? k.avg : 0), past: !!k || x.source === 'past', k }; })
-            .filter(x => x.title && !ex.includes(x.title.toLowerCase()) && !existing.some(t => aiTitleSim(t, x.title) >= 0.6));
-        /* Häufige fehlende Punkte sicher mitnehmen, auch wenn das Modell sie ausgelassen hat */
-        missing.filter(k => k.count >= Math.max(2, minCount) && !_aiCl.some(x => aiTitleSim(x.title, k.title) >= 0.5))
-            .forEach(k => _aiCl.push({ on: true, title: k.title, hours: k.avg ? Math.round(k.avg * (ratio || 1) * 4) / 4 : 0, past: true, k }));
-        _aiCl = _aiCl.slice(0, 12);
+    aiRun(signal => aiGenerate({ system: B.system, user: B.user, schema: AI_CL_SCHEMA, signal }), res => {
+        _aiCl = aiClPost(res, B);
         aiClPreview();
     }, _t('ai_cl_busy'));
 }
@@ -1811,18 +1823,21 @@ function aiRewrite(targetId) {
     _aiRw = { target: targetId, range, src, mode: 'improve', text: '' };
     aiReady().then(ok => { if (!ok) return; aiOpen(_t('ai_rw_title'), '', ''); aiRwRun(); });
 }
-function aiRwRun() {
-    aiAbort(); AI.ctl = new AbortController(); const ctl = AI.ctl;
-    const modes = `<div class="ai-ctrl-row"><div class="ai-seg ai-seg-wrap" role="tablist">${AI_RW_MODES.map(m => `<button type="button" class="ai-seg-btn ${_aiRw.mode === m ? 'is-on' : ''}" onclick="_aiRw.mode='${m}'; aiRwRun()">${escapeHtml(_t('ai_rw_' + m))}</button>`).join('')}</div>${aiAddrToggle('aiRwRun()')}</div>`;
-    const instr = {
+function aiRwInstr(mode) {
+    return {
         improve: `Verbessere Rechtschreibung, Grammatik und Lesbarkeit. Inhalt und Ton beibehalten. Schreibe auf ${aiLangName()}.`,
         shorter: `Kürze den Text auf das Wesentliche (etwa die Hälfte). Schreibe auf ${aiLangName()}.`,
         bullets: `Wandle den Text in übersichtliche Stichpunkte («- ») um. Schreibe auf ${aiLangName()}.`,
         formal: `Formuliere den Text höflich und professionell. Schreibe auf ${aiLangName()}.`,
         en: 'Übersetze den Text ins Englische.', fr: 'Übersetze den Text ins Französische.', de: 'Übersetze den Text ins Deutsche (Schweizer Rechtschreibung: «ss» statt «ß»).'
-    }[_aiRw.mode];
+    }[mode] || aiRwInstr('improve');
+}
+function aiRwSystem(mode) { return `Du bist ein Schreibassistent. ${aiRwInstr(mode)} Wenn der Text Personen direkt anspricht: ${aiAddrRule()} Gib nur den fertigen Text zurück, ohne Einleitung oder Kommentar.`; }
+function aiRwRun() {
+    aiAbort(); AI.ctl = new AbortController(); const ctl = AI.ctl;
+    const modes = `<div class="ai-ctrl-row"><div class="ai-seg ai-seg-wrap" role="tablist">${AI_RW_MODES.map(m => `<button type="button" class="ai-seg-btn ${_aiRw.mode === m ? 'is-on' : ''}" onclick="_aiRw.mode='${m}'; aiRwRun()">${escapeHtml(_t('ai_rw_' + m))}</button>`).join('')}</div>${aiAddrToggle('aiRwRun()')}</div>`;
     aiSet(modes + `<div class="ai-out" id="aiOut">${aiLoadingHtml(_t('ai_rw_busy'))}</div>`, `<button class="secondary" onclick="aiClose()">${escapeHtml(t('cancel'))}</button>`);
-    aiGenerate({ system: `Du bist ein Schreibassistent. ${instr} Wenn der Text Personen direkt anspricht: ${aiAddrRule()} Gib nur den fertigen Text zurück, ohne Einleitung oder Kommentar.`, user: aiClip(_aiRw.src, aiBudget()), signal: ctl.signal,
+    aiGenerate({ system: aiRwSystem(_aiRw.mode), user: aiClip(_aiRw.src, aiBudget()), signal: ctl.signal,
         onChunk: full => { const o = document.getElementById('aiOut'); if (o && !ctl.signal.aborted) { o.classList.add('is-stream'); o.innerHTML = aiMd(full); } } })
     .then(text => {
         if (ctl.signal.aborted) return;
@@ -1843,6 +1858,221 @@ function aiRwApply() {
     } else el.innerHTML = html;
     try { if (typeof handleRTEBlur === 'function') handleRTEBlur(el); } catch (e) {}
     aiClose(); showToast(_t('ai_rw_done'));
+}
+
+/* ═══ 7 · Workflows: KI-Aktionen (DANN) ═════════════════
+   Laufen im Hintergrund nacheinander (ein Modell, eine Anfrage zur Zeit). Ein Element, dessen
+   Dialog gerade offen ist, wird erst bearbeitet, wenn der Dialog zu ist – sonst würde das
+   Speichern des Dialogs das KI-Ergebnis wieder überschreiben. Dieselbe Aktion für dasselbe
+   Element läuft höchstens alle 10 Minuten (Schutz vor Schleifen bei «… aktualisiert»). */
+const AI_WF = { q: [], busy: false, recent: new Map(), failAt: new Map(), COOL: 10 * 60e3 };
+function aiWfQueue(action, entity, typeStr, wfName) {
+    if (!entity || !entity.id) return;
+    const key = [wfName, entity.id, action.type, action.value].join('|');
+    const last = AI_WF.recent.get(key);
+    if (last && Date.now() - last < AI_WF.COOL) return;
+    AI_WF.recent.set(key, Date.now());
+    if (AI_WF.q.length >= 30) return;                      /* Notbremse bei Massen-Auslösung */
+    AI_WF.q.push({ type: action.type, P: String(action.value == null ? '' : action.value).split('|||'), id: entity.id, typeStr, wfName: wfName || 'Workflow' });
+    setTimeout(aiWfPump, 30);
+}
+function aiWfEntity(job) { return (job.typeStr === 'stack' ? appData.projectStacks : appData.tasks || []).find(x => x.id === job.id) || null; }
+function aiWfName(e, typeStr) { return (typeStr === 'stack' ? e.name : e.projectName) || t('unnamed'); }
+function aiWfEditing(id) {
+    const tm = document.getElementById('taskModal'), sm = document.getElementById('stackModal');
+    return !!((tm && tm.classList.contains('active') && (document.getElementById('taskId') || {}).value === id)
+        || (sm && sm.classList.contains('active') && (document.getElementById('s_id') || {}).value === id));
+}
+async function aiWfPump() {
+    if (AI_WF.busy || !AI_WF.q.length) return;
+    AI_WF.busy = true;
+    const job = AI_WF.q.shift();
+    try {
+        for (let i = 0; i < 120 && aiWfEditing(job.id); i++) await new Promise(r => setTimeout(r, 5000));   /* max. 10 Min. warten */
+        const e = aiWfEntity(job);
+        if (e) {
+            if (typeof wfBgSetIndicator === 'function') wfBgSetIndicator(true);
+            await aiWfExec(job, e);
+        }
+    } catch (err) { console.warn('[KI-Workflow]', err); aiWfFail(job, err && err.message ? err.message : String(err)); }
+    finally { if (typeof wfBgSetIndicator === 'function') wfBgSetIndicator(false); AI_WF.busy = false; if (AI_WF.q.length) setTimeout(aiWfPump, 200); }
+}
+/* Fehler/KI aus: einmal pro Workflow und halbe Stunde in die Glocke (kein Spam) */
+function aiWfFail(job, reason) {
+    const k = job.wfName + '|' + reason, last = AI_WF.failAt.get(k);
+    if (last && Date.now() - last < 30 * 60e3) return;
+    AI_WF.failAt.set(k, Date.now());
+    const e = aiWfEntity(job);
+    if (!appData.customBellNotifs) appData.customBellNotifs = [];
+    appData.customBellNotifs.push({ id: generateId(), title: _tf('ai_wf_fail_t', { w: job.wfName }), desc: _tf('ai_wf_fail_d', { n: e ? aiWfName(e, job.typeStr) : '–', r: reason }), date: Date.now(), entityId: job.id, entityType: job.typeStr });
+    try { saveToLocal(true); updateNotificationsBadge(); } catch (x) {}
+}
+async function aiWfReady() {
+    if (!aiOn()) throw new Error(_t('ai_wf_off'));
+    const st = await aiStatus(true);
+    if (st.state !== 'ready') throw new Error(st.title || _t('ai_st_unavail'));
+}
+function aiWfShId(e, typeStr) { return e.stakeholderId || (typeStr === 'task' ? aiStackOf(e).stakeholderId : '') || ''; }
+/* Ergebnis zustellen: Notizen · Glocke · E-Mail an Adresse · E-Mail an Stakeholder */
+function aiWfDeliver(job, e, dest, mail, title, text, noName) {
+    text = String(text || '').trim(); if (!text) return;
+    const name = aiWfName(e, job.typeStr), kind = job.typeStr === 'stack' ? 's' : 't';
+    if (dest === 'mail' || dest === 'mail_sh') {
+        let to = dest === 'mail' ? String(mail || '').trim() : ((appData.stakeholders || []).find(x => x.id === aiWfShId(e, job.typeStr)) || {}).email || '';
+        if (!to) { aiWfFail(job, _t(dest === 'mail' ? 'ai_wf_no_mail' : 'ai_wf_no_sh_mail')); dest = 'bell'; }
+        else {
+            let body = aiStripMd(text), subject = noName ? title : title + ' – ' + name;
+            const m = body.match(/^\s*(Betreff|Subject|Objet)\s*:\s*(.+)$/im);
+            if (m) { subject = m[2].trim(); body = body.replace(m[0], '').trim(); }
+            triggerEmailNotif(subject, body, to, true);
+            histAppendLine(e, kind, _tf('ai_wf_hist_mail', { w: title, v: to }));
+            return;
+        }
+    }
+    if (dest === 'bell') {
+        if (!appData.customBellNotifs) appData.customBellNotifs = [];
+        appData.customBellNotifs.push({ id: generateId(), title: noName ? title : `${title}: ${name}`, desc: aiClip(aiStripMd(text), 1800), date: Date.now(), entityId: e.id, entityType: job.typeStr });
+        try { updateNotificationsBadge(); } catch (x) {}
+        return;
+    }
+    /* Notizen: Aufgabe → Beschreibung, Stack → Notizen; Kopfzeile mit Datum */
+    const f = job.typeStr === 'stack' ? 'notes' : 'description';
+    const head = `<p><b>✨ ${escapeHtml(title)} · ${escapeHtml(aiFmt(aiIso(new Date())))}</b></p>`;
+    e[f] = (e[f] ? e[f] + '<hr>' : '') + head + aiMd(text);
+    histAppendLine(e, kind, _tf('ai_wf_hist_note', { w: title }));
+}
+function aiWfDone(job, e, structure) {
+    try { logActivity('fa-wand-magic-sparkles', _tf('ai_wf_act', { w: job.wfName, n: aiWfName(e, job.typeStr) })); } catch (x) {}
+    try { saveToLocal(true); } catch (x) {}
+    try { if (structure || (typeof currentView !== 'undefined' && currentView !== 'workflows')) renderView(); } catch (x) {}
+}
+async function aiWfExec(job, e) {
+    const P = job.P, isStack = job.typeStr === 'stack', kind = isStack ? 's' : 't';
+    const name = aiWfName(e, job.typeStr);
+    /* Checkliste: «past» braucht kein Modell */
+    if (job.type === 'ai_checklist') {
+        const existing = (e.checklist || []).map(c => c.title).filter(Boolean);
+        const st = isStack ? {} : aiStackOf(e);
+        const ctx = { type: isStack ? 'stack' : 'task', id: e.id, title: name, stackId: isStack ? '' : e.projectStackId,
+            stakeholderId: e.stakeholderId || st.stakeholderId || '', bucket: e.bucket || st.bucket || '' };
+        const B = aiClBuild(ctx, existing, aiClip(aiPlain(isStack ? e.notes : e.description), 1000));
+        let items;
+        if (P[0] === 'past') items = B.missing.filter(k => k.count >= B.minCount).map(k => ({ title: k.title, hours: k.avg ? Math.round(k.avg * (B.ratio || 1) * 4) / 4 : 0 }));
+        else { await aiWfReady(); items = aiClPost(await aiGenerate({ system: B.system, user: B.user, schema: AI_CL_SCHEMA }), B); }
+        items = items.filter(x => x.title).slice(0, 10);
+        if (!items.length) return;
+        const cpOld = (e.checklist || []).reduce((a, c) => a + (parseInt(c.duration, 10) || 0), 0);
+        if (!e.checklist) e.checklist = [];
+        items.forEach(x => e.checklist.push({ id: generateId(), done: false, title: x.title, dueDate: '', startDate: '', assigneeId: '', predecessors: [], duration: x.hours ? Math.round(x.hours * 60) : null }));
+        if (!isStack) {   /* Gesamtaufwand = Basis + Summe der Punkte (wie beim Speichern im Dialog) */
+            const base = e.estimatedTimeBase !== undefined ? (parseFloat(e.estimatedTimeBase) || 0) : Math.max(0, (parseFloat(e.estimatedTime) || 0) - cpOld / 60);
+            const cp = e.checklist.reduce((a, c) => a + (parseInt(c.duration, 10) || 0), 0);
+            e.estimatedTimeBase = base ? String(base) : ''; e.estimatedTime = (base || cp) ? String(Number((base + cp / 60).toFixed(2))) : '';
+        }
+        histAppendLine(e, kind, _tf('ai_wf_hist_cl', { n: items.length, v: items.map(x => x.title).join(', ') }));
+        return aiWfDone(job, e, true);
+    }
+    await aiWfReady();
+    if (job.type === 'ai_report') {
+        const mode = AI_REPORT_MODES.includes(P[0]) ? P[0] : 'status';
+        const data = isStack ? aiStackData(e.id) : aiTaskData(e.id);
+        const text = await aiGenerate({ system: aiReportSystem(mode, isStack ? 'stack' : 'task', name, false), user: 'Daten:\n' + data });
+        aiWfDeliver(job, e, P[1] || 'note', P[2], _t(isStack ? 'ai_wf_t_rep_s' : 'ai_wf_t_rep_t'), text);
+        return aiWfDone(job, e, false);
+    }
+    if (job.type === 'ai_period') {
+        const [pk, po] = String(P[0] || 'week:0').split(':');
+        const p = { kind: AI_PERIOD_N[pk] ? pk : 'week', off: parseInt(po, 10) || 0, sh: '', bucket: '' };
+        if (P[1] === 'sh') p.sh = aiWfShId(e, job.typeStr);
+        if (P[1] === 'bucket') p.bucket = e.bucket || (isStack ? '' : aiStackOf(e).bucket) || '';
+        const Pd = aiPeriod(p.kind, p.off);
+        const scope = [_t('ai_r_' + p.kind), Pd.label.replace(' · ' + _t('ai_running'), '').replace(' · ' + _t('ai_future'), ''), p.sh ? aiShName(p.sh) : '', p.bucket].filter(Boolean).join(' · ');
+        const text = await aiGenerate({ system: aiReportSystem('status', 'period', scope, p.off < 0), user: 'Daten:\n' + aiPeriodData(p) });
+        aiWfDeliver(job, e, P[2] || 'mail_sh', P[3], scope, text, true);
+        return aiWfDone(job, e, false);
+    }
+    if (job.type === 'ai_rewrite') {
+        const f = isStack ? 'notes' : 'description', src = aiPlain(String(e[f] || '').replace(/<\/(p|div|li|h\d)>|<br\s*\/?>|<hr\s*\/?>/gi, '$&\n'));
+        if (src.trim().length < 3) return;
+        const mode = AI_RW_MODES.includes(P[0]) ? P[0] : 'improve';
+        const text = String(await aiGenerate({ system: aiRwSystem(mode), user: aiClip(src, aiBudget()) }) || '').trim();
+        if (!text) return;
+        histAppendLine(e, kind, _tf('ai_wf_hist_rw', { m: _t('ai_rw_' + mode), v: aiClip(src.replace(/\s+/g, ' '), 400) }));
+        e[f] = aiMd(text);
+        return aiWfDone(job, e, false);
+    }
+    if (job.type === 'ai_ask') {
+        const prompt = String(P[0] || '').trim(); if (!prompt) return;
+        const system = `Du bist der KI-Assistent der Projektmanagement-App ProMan. ${aiToday()}
+Bearbeite die Anweisung ausschliesslich auf Basis der Daten ${isStack ? 'zum Stack' : 'zur Aufgabe'} unten. Erfinde nichts; fehlt etwas, sag es kurz. Kurz und konkret, Markdown erlaubt. Schreibe auf ${aiLangName()}. ${aiAddrRule()}`;
+        const text = await aiGenerate({ system, user: `Anweisung: ${prompt}\n\nDaten:\n${isStack ? aiStackData(e.id) : aiTaskData(e.id)}` });
+        aiWfDeliver(job, e, P[1] || 'note', P[2], aiClip(prompt, 60), text);
+        return aiWfDone(job, e, false);
+    }
+    if (job.type === 'ai_docs') {
+        const files = (e.files || []).filter(f => f && (f.name || f.path));
+        let text = '', used = [];
+        const max = aiBudget() - 800;
+        for (const f of files.slice(0, 8)) {
+            if (text.length >= max) break;
+            let file = null; try { file = await attGetFile(f); } catch (x) {}
+            if (!file) continue;
+            const k = guessFileKind(file.name, file.type); if (k !== 'pdf' && k !== 'text') continue;
+            const tx = (await aiExtractText(file, max - text.length).catch(() => '')).trim();
+            if (tx) { text += `\n### ${file.name}\n${tx}\n`; used.push(file.name); }
+        }
+        if (!used.length) throw new Error(_t('ai_wf_no_docs'));
+        const res = await aiGenerate({ system: `Du wertest Dokumente für die Projektmanagement-App ProMan aus. ${aiToday()}
+- summary: 3–6 kurze Stichpunkte zum Inhalt (Zweck, wichtige Zahlen, Bedingungen).
+- items: Fristen, Termine und konkrete To-dos als kurze Aufgaben (max. 8 Wörter) mit dueDate (JJJJ-MM-TT) falls genannt, sonst leer.
+Nur Inhalte aus den Dokumenten, nichts erfinden. Schreibe auf ${aiLangName()}.`, user: `Dokumente (${used.join(', ')}):\n"""${text}"""`, schema: AI_DOC_SCHEMA });
+        const sum = ((res && res.summary) || []).filter(Boolean), items = ((res && res.items) || []).filter(x => x && x.title);
+        const md = `**${_t('ai_doc_sum')}** (${used.join(', ')})\n${sum.map(x => '- ' + x).join('\n')}${items.length ? `\n\n**${_t('ai_doc_items')}**\n` + items.map(x => '- ' + x.title + (aiDate(x.dueDate) ? ' (' + aiFmt(aiDate(x.dueDate)) + ')' : '')).join('\n') : ''}`;
+        aiWfDeliver(job, e, P[0] || 'note', P[1], _t('ai_wf_t_docs'), md);
+        return aiWfDone(job, e, false);
+    }
+    if (job.type === 'ai_tasks') {
+        const src = aiPlain(isStack ? e.notes : e.description);
+        if (src.trim().length < 10 || e.aiWfOrigin) return;   /* keine Ketten: von der KI erzeugte Aufgaben lösen das nicht erneut aus */
+        const stackId = isStack ? e.id : (e.projectStackId || '');
+        const st = isStack ? e : aiStackOf(e);
+        const res = await aiGenerate({ system: aiEntSystem('combo'), user: 'Text:\n"""\n' + aiClip((isStack ? 'Projekt: ' : 'Aufgabe: ') + name + '\n' + src, aiBudget()) + '\n"""', schema: AI_ENT_SCHEMA });
+        const x = aiEntNorm(res || {}, src, 'combo');
+        x.stakeholderId = e.stakeholderId || st.stakeholderId || ''; x.bucket = e.bucket || st.bucket || '';
+        const have = (appData.tasks || []).filter(tk => stackId ? tk.projectStackId === stackId : tk.id === e.id).map(tk => tk.projectName);
+        x.tasks = x.tasks.filter(tk => tk.name && !have.some(h => aiTitleSim(h, tk.name) >= 0.6) && aiTitleSim(name, tk.name) < 0.8).slice(0, 8);
+        if (!x.tasks.length) return;
+        aiEntSchedule(aiEntEnrich(x), true);
+        const made = x.tasks.map(tk => { const nt = aiBuildTask(tk, { stackId, stakeholderId: x.stakeholderId, bucket: x.bucket }); if (!isStack) nt.predecessors = [e.id]; nt.aiWfOrigin = true; aiPushTask(nt); return nt.projectName; });
+        histAppendLine(e, kind, _tf('ai_wf_hist_tasks', { n: made.length, v: made.join(', ') }));
+        return aiWfDone(job, e, true);
+    }
+}
+/* «Termine nach Auslastung planen» – ohne Modell, darum direkt (synchron) im Workflow */
+function aiWfPlanDates(e, typeStr, mode) {
+    const isStack = typeStr === 'stack', d10 = v => v ? String(v).slice(0, 10) : '';
+    const open = (e.checklist || []).filter(c => c && !c.done && c.title);
+    const items = open.map(c => ({ on: true, title: c.title, hours: (parseInt(c.duration, 10) || 0) / 60, date: d10(c.startDate || c.dueDate), ref: c }));
+    const all = mode === 'all';
+    const x = { type: isStack ? 'stack' : 'task', name: aiWfName(e, typeStr), assigneeId: e.assigneeId || '', items, inferred: new Set(),
+        startDate: all ? '' : d10(e.startDate), dueDate: all ? '' : d10(e.dueDate), startExplicit: !all && !!e.startDate, dueExplicit: !all && !!e.dueDate, excludeId: e.id };
+    if (!isStack) {
+        const spent = (appData.timeLogs || []).filter(l => l.taskId === e.id).reduce((a, l) => a + (parseFloat(l.hours) || 0), 0) || parseFloat(e.spentTime) || 0;
+        const rem = Math.max(0, (parseFloat(e.estimatedTime) || 0) - spent), itemsH = items.reduce((a, c) => a + c.hours, 0);
+        x.effort = Math.max(rem, itemsH) || 0;
+    }
+    if (x.startExplicit && x.dueExplicit && !items.some(c => !c.date)) return false;   /* nichts zu planen */
+    const today = aiIso(new Date());
+    if (x.startExplicit && x.startDate < today && !x.dueExplicit) { x.startDate = today; }   /* nicht in die Vergangenheit planen */
+    aiEntSchedule(x, true);
+    const before = [e.startDate, e.dueDate].join('|');
+    if (x.startAuto && x.startDate) e.startDate = x.startDate;
+    if (x.dueAuto && x.dueDate) e.dueDate = x.dueDate;
+    let n = 0;
+    items.forEach(it => { if (it.dateAuto && it.date) { it.ref.startDate = it.date; it.ref.dueDate = it.date; it.ref.allDay = true; n++; } });
+    if (before === [e.startDate, e.dueDate].join('|') && !n) return false;
+    histAppendLine(e, isStack ? 's' : 't', _tf('ai_wf_hist_plan', { s: e.startDate ? aiFmt(d10(e.startDate)) : '–', d: e.dueDate ? aiFmt(d10(e.dueDate)) : '–', n }));
+    return true;
 }
 
 /* ═══ Einstellungen → Tab «KI-Assistent» ════════════════ */

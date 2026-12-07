@@ -368,3 +368,28 @@ body:not(.pm-ai-on) .ai-only, body:not(.pm-ai-on) .ai-only:not(#_):not(#_){ disp
   .ai-cards.is-grid{ grid-template-columns:minmax(0, 1fr); }
   .ai-set-head{ flex-direction:column; }
 }
+
+/* ── Workflows: DANN-Zeilen mit mehrteiligen Werten und KI-Hinweis ── */
+.wf-act-row{ flex-wrap:wrap; }
+.wf-act-row > .wf-act-type{ flex:1 1 220px !important; min-width:0; }
+.wf-act-row .wf-act-val-container{ flex:2 1 260px; min-width:0; flex-wrap:wrap; }
+.wf-act-row .wf-act-val-container.is-multi > select,
+.wf-act-row .wf-act-val-container.is-multi > input:not([type=hidden]){ flex:1 1 180px; min-width:0; width:auto; }
+.wf-act-row .wf-act-val-container > .wf-act-prompt{ flex:2 1 220px !important; }
+.wf-act-row .wf-act-mail[hidden]:not(#_){ display:none !important; }
+.wf-act-num{ display:flex; align-items:center; gap:6px; width:100%; }
+.wf-act-num input{ flex:none !important; width:76px !important; min-width:76px; }
+.wf-act-num span, .wf-act-noval{ font-size:12px; color:var(--text-muted); white-space:nowrap; }
+.wf-act-hint{ flex:1 1 100%; display:flex; align-items:flex-start; gap:6px; font-size:11.5px; line-height:1.35; color:var(--text-muted); margin-top:2px; }
+.wf-act-hint i{ color:var(--ai, #7c5cff); margin-top:2px; }
+.wf-act-hint.is-warn, .wf-act-hint.is-warn i{ color:var(--warning, #d97706); }
+.wf-act-type optgroup{ font-weight:600; color:var(--text-muted); }
+.wf-act-type option{ color:var(--text-color); font-weight:400; }
+.wf-act-type option:disabled{ color:var(--text-muted); }
+@media (max-width:640px){
+  .wf-act-row > .wf-act-type{ flex:1 1 calc(100% - 44px) !important; }
+  .wf-act-row .wf-act-val-container{ flex:1 1 100%; order:3; }
+  .wf-act-row select, .wf-act-row input{ height:38px; }
+}
+.wf-act-row.is-multi > .wf-act-type{ flex:1 1 calc(100% - 48px) !important; }
+.wf-act-row.is-multi .wf-act-val-container{ flex:1 1 100%; order:3; }
