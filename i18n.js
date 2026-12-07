@@ -1,6 +1,11 @@
 // ProMan · Übersetzungen (de / en / fr) und Übersetzungs-Helfer
 const i18n = {
     de: {
+        ai_wf_no_sh: "Das Element hat keinen Stakeholder – kein Bericht «an Stakeholder» möglich.",
+        ai_until_today: "{p} (bis {d})",
+        sh_email: "E-Mail",
+        sh_email_ph: "E-Mail (optional)",
+        sh_email_bad: "Bitte eine gültige E-Mail-Adresse eingeben (z. B. name@firma.ch).",
         wft_week: "Wochenstart am Montag, 08:00",
         wft_week_msg: "Neue Woche: Fälligkeiten und Planung prüfen.",
         wf_f_now_clock: "Es ist (Wochentag, Uhrzeit)",
@@ -924,6 +929,11 @@ const i18n = {
         wf_act_send_email: "Sende E-Mail mit Infos…"
     },
     en: {
+        ai_wf_no_sh: "The item has no stakeholder – no “to stakeholder” report possible.",
+        ai_until_today: "{p} (until {d})",
+        sh_email: "Email",
+        sh_email_ph: "Email (optional)",
+        sh_email_bad: "Please enter a valid email address (e.g. name@company.com).",
         wft_week: "Week start on Monday, 08:00",
         wft_week_msg: "New week: check due dates and planning.",
         wf_f_now_clock: "It is (weekday, time)",
@@ -1849,6 +1859,11 @@ const i18n = {
         wf_act_set_stat: "Set Status to…", wf_act_set_prio: "Set Priority to…", wf_act_set_ass: "Assign User…", wf_act_set_buck: "Move to Bucket…", wf_act_set_sh: "Assign Stakeholder…", wf_act_add_note: "Add Note…", wf_act_notif_bell: "Create Notification (Bell)…", wf_act_notif_toast: "Create Notification (Toast)…", wf_act_notif_modal: "Create Notification (Modal)…", wf_act_notif_push: "Create Notification (Push)…", wf_act_set_due_rel: "Set due date to today + X days", wf_act_set_start_tdy: "Set Start Date to Today", wf_act_clear_due: "Remove Due Date", wf_act_add_est: "Increase Estimated Time by X h", wf_act_set_est: "Set Estimated Time to X h", wf_hours: "Hours", wf_days_from_now: "Days from today", wf_no_val_needed: "(No value needed)", wf_act_send_email: "Send Email with info…"
     },
     fr: {
+        ai_wf_no_sh: "L'élément n'a pas de stakeholder – pas de rapport « au stakeholder » possible.",
+        ai_until_today: "{p} (jusqu'au {d})",
+        sh_email: "E-mail",
+        sh_email_ph: "E-mail (facultatif)",
+        sh_email_bad: "Veuillez saisir une adresse e-mail valide (p. ex. nom@entreprise.ch).",
         wft_week: "Début de semaine, lundi 08:00",
         wft_week_msg: "Nouvelle semaine : vérifier les échéances et la planification.",
         wf_f_now_clock: "Il est (jour, heure)",

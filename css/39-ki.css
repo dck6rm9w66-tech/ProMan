@@ -402,3 +402,11 @@ body:not(.pm-ai-on) .ai-only, body:not(.pm-ai-on) .ai-only:not(#_):not(#_){ disp
 #wf_when_row .wf-clk-hint{ flex:1 1 100%; }
 #wf_when_row .wf-cond-val-container:has(.wf-clk){ flex:2 1 300px; flex-wrap:wrap; }
 .wfv-clock .wfv-aff-head i{ color:var(--primary); margin-right:4px; }
+/* Stakeholder-E-Mail */
+input.is-invalid:not(#_){ border-color:var(--danger) !important; box-shadow:0 0 0 2px color-mix(in srgb, var(--danger) 20%, transparent) !important; }
+#settings_sh_table input.sh-email{ background:var(--input-bg, transparent); }
+@media (min-width:641px){
+  #settings_sh_table input.sh-email:not(#_){ min-width:130px !important; }
+  #settings_sh_table th, #settings_sh_table td{ padding-left:8px; padding-right:8px; }
+  #settings_sh_table th:first-child, #settings_sh_table td:first-child{ padding-left:15px; }
+}

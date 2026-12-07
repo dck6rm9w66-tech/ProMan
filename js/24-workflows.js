@@ -116,7 +116,7 @@ function wfActionSentence(a) {
     if (type === 'ai_checklist') return _t(P[0] === 'past' ? 'wfs_a_ai_checklist_past' : k);
     if (type === 'plan_dates') return _t(P[0] === 'all' ? 'wfs_a_plan_dates_all' : k);
     if (type === 'ai_report') return _tf(k, { m: _t('ai_mode_' + (P[0] || 'status')), d: dest(P[1], P[2]) });
-    if (type === 'ai_period') { const o = wfPeriodOpts().find(x => x[0] === (P[0] || 'week:0')); return _tf(k, { p: o ? o[1] : P[0], s: _t({ sh: 'wf_scope_sh', bucket: 'wf_scope_bk' }[P[1]] || 'wf_scope_all'), d: dest(P[2] || 'mail_sh', P[3]) }); }
+    if (type === 'ai_period') { const o = wfPeriodOpts().find(x => x[0] === (P[0] || 'week:0')); return _tf(k, { p: o ? o[1] : P[0], s: _t({ sh: 'wf_scope_sh', bucket: 'wf_scope_bk' }[(P[2] === 'mail_sh' && (P[1] || 'all') === 'all') ? 'sh' : P[1]] || 'wf_scope_all'), d: dest(P[2] || 'bell', P[3]) }); }
     if (type === 'ai_rewrite') return _tf(k, { m: _t('ai_rw_' + (P[0] || 'improve')) });
     if (type === 'ai_docs') return _tf(k, { d: dest(P[0], P[1]) });
     if (type === 'ai_ask') return _tf(k, { v: P[0] || '…', d: dest(P[1], P[2]) });
@@ -615,7 +615,9 @@ function wfActSync(el) {
     const box = el.closest('.wf-act-val-container'); if (!box) return;
     const parts = [...box.querySelectorAll('.wf-act-part')];
     box.querySelector('.wf-act-val').value = parts.map(p => p.value.replace(/\|\|\|/g, '|')).join('|||');
-    const dest = box.querySelector('.wf-act-dest'), mail = box.querySelector('.wf-act-mail');
+    const dest = box.querySelector('.wf-act-dest'), mail = box.querySelector('.wf-act-mail'), scope = box.querySelector('.wf-act-scope');
+    /* Zeitraumbericht «an Stakeholder»: jeder Stakeholder bekommt nur seine eigenen Daten */
+    if (dest && scope && dest.value === 'mail_sh' && scope.value === 'all') { scope.value = 'sh'; box.querySelector('.wf-act-val').value = parts.map(p => p.value.replace(/\|\|\|/g, '|')).join('|||'); }
     if (dest && mail) mail.hidden = dest.value !== 'mail';
 }
 function wfSel(opts, cur, cls = 'wf-act-part') {
@@ -672,7 +674,7 @@ function renderWfActionValueInput(actionSelectEl, preselect = '') {
     else if(action === 'ai_checklist') { html = wfSel([['all', _t('wf_aicl_all')], ['past', _t('wf_aicl_past')]], P[0] || 'all') + `<input type="hidden" class="wf-act-val">`; }
     else if(action === 'plan_dates') { html = wfSel([['missing', _t('wf_plan_missing')], ['all', _t('wf_plan_all')]], P[0] || 'missing') + `<input type="hidden" class="wf-act-val">`; }
     else if(action === 'ai_report') { html = wfSel(['status', 'short', 'mail'].map(m => [m, _t('ai_mode_' + m)]), P[0] || 'status') + wfDestHtml(P[1], P[2]) + `<input type="hidden" class="wf-act-val">`; }
-    else if(action === 'ai_period') { html = wfSel(wfPeriodOpts(), P[0] || 'week:0') + wfSel([['all', _t('wf_scope_all')], ['sh', _t('wf_scope_sh')], ['bucket', _t('wf_scope_bk')]], P[1] || 'all') + wfDestHtml(P[2] || 'mail_sh', P[3]) + `<input type="hidden" class="wf-act-val">`; }
+    else if(action === 'ai_period') { html = wfSel(wfPeriodOpts(), P[0] || 'week:0') + wfSel([['all', _t('wf_scope_all')], ['sh', _t('wf_scope_sh')], ['bucket', _t('wf_scope_bk')]], (P[2] === 'mail_sh' && (P[1] || 'all') === 'all') ? 'sh' : (P[1] || 'all'), 'wf-act-part wf-act-scope') + wfDestHtml(P[2] || 'bell', P[3]) + `<input type="hidden" class="wf-act-val">`; }
     else if(action === 'ai_rewrite') { html = wfSel(['improve', 'shorter', 'bullets', 'formal', 'en', 'fr', 'de'].map(m => [m, _t('ai_rw_' + m)]), P[0] || 'improve') + `<input type="hidden" class="wf-act-val">`; }
     else if(action === 'ai_docs') { html = wfDestHtml(P[0], P[1]) + `<input type="hidden" class="wf-act-val">`; }
     else if(action === 'ai_ask') { html = `<input type="text" class="wf-act-part wf-act-prompt" placeholder="${escapeHtml(_t('wf_ask_ph'))}" value="${escapeHtml(P[0] || '')}" oninput="wfActSync(this)">` + wfDestHtml(P[1], P[2]) + `<input type="hidden" class="wf-act-val">`; }
@@ -796,7 +798,7 @@ function wfTemplates() {
           actions: [{ type: 'add_note', value: _t('wft_done_note') }, { type: 'notif_bell', value: _t('wft_done_msg') }] },
         { k: 'week', i: 'fa-calendar-week', name: _t('wft_week'), trigger: 'entity_exists', conditionLogic: 'AND',
           conditions: [{ field: 'nowClock', operator: 'clock_at', value: 'mon|08:00' }],
-          actions: [{ type: 'notif_bell', value: _t('wft_week_msg') }].concat(typeof aiOn === 'function' && aiOn() ? [{ type: 'ai_period', value: 'week:-1|||all|||bell|||' }] : []) },
+          actions: [{ type: 'notif_bell', value: _t('wft_week_msg') }].concat(typeof aiOn === 'function' && aiOn() ? [{ type: 'ai_period', value: 'week:1|||all|||bell|||' }] : []) },
         { k: 'timer', i: 'fa-stopwatch', name: _t('wft_timer'), trigger: 'task_completed', conditionLogic: 'AND', conditions: [],
           actions: [{ type: 'stop_timer', value: '0' }] },
     ].concat(typeof aiOn === 'function' && aiOn() ? [

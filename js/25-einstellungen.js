@@ -223,6 +223,16 @@ function saveInlineSetting(input, type, id, oldText) {
     }
     saveToLocal(); renderSettings(); showToast(t('toast_saved'));
 }
+/* Optionale E-Mail-Adresse eines Stakeholders (für «E-Mail an Stakeholder» in Workflows und KI-Berichten) */
+function updateShEmail(id, el) {
+    const sh = appData.stakeholders.find(s => s.id === id); if (!sh) return;
+    const v = String(el.value || '').trim();
+    if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { el.classList.add('is-invalid'); showToast(_t('sh_email_bad'), 'warning'); return; }
+    el.classList.remove('is-invalid'); el.value = v;
+    if ((sh.email || '') === v) return;
+    if (v) sh.email = v; else delete sh.email;
+    saveToLocal(true); showToast(t('toast_saved'));
+}
 function updateShColor(id, color) { const sh = appData.stakeholders.find(s => s.id === id); if(sh) { sh.color = color; saveToLocal(); } }
 function updateUserAvatar(id, val) { const u = appData.users.find(s => s.id === id); if(u) { u.avatar = val; saveToLocal(); renderSettings(); } }
 /* Einstellungen: Arbeitszeit & Pause – Formular lesen, Länge ↔ von/bis abgleichen, Summe anzeigen */
@@ -297,9 +307,9 @@ function renderSettings() {
     });
     document.getElementById('settings_status_table').innerHTML = stHtml;
     
-    let shHtml = `<tr><th>${t('name')}</th><th width="60">${t('color')}</th><th width="60">${t('action')}</th></tr>`;
+    let shHtml = `<tr><th>${t('name')}</th><th style="width:46%;">${_t('sh_email')}</th><th width="60">${t('color')}</th><th width="60">${t('action')}</th></tr>`;
     appData.stakeholders.forEach(sh => {
-        shHtml += `<tr><td data-label="${_t('dl_name')}"><span class="editable-cell" ondblclick="editSetting(this, 'sh', '${sh.id}')">${sh.name}</span></td><td data-label="${_t('dl_farbe')}"><input type="color" value="${sh.color}" onchange="updateShColor('${sh.id}', this.value)" style="width:40px; height:30px; padding:0; cursor:pointer;"></td><td data-label="${_t('dl_aktion')}" style="flex-direction:row;"><button class="secondary icon-btn" style="color:var(--danger); margin-left:auto;" onclick="deleteStakeholder('${sh.id}')"><i class="fas fa-trash"></i></button></td></tr>`;
+        shHtml += `<tr><td data-label="${_t('dl_name')}"><span class="editable-cell" ondblclick="editSetting(this, 'sh', '${sh.id}')">${sh.name}</span></td><td data-label="${_t('sh_email')}"><input type="email" class="sh-email" value="${escapeHtml(sh.email || '')}" placeholder="${escapeHtml(_t('sh_email_ph'))}" onchange="updateShEmail('${sh.id}', this)" style="margin:0; padding:4px 6px; font-size:12px; width:100%; min-width:0;"></td><td data-label="${_t('dl_farbe')}"><input type="color" value="${sh.color}" onchange="updateShColor('${sh.id}', this.value)" style="width:40px; height:30px; padding:0; cursor:pointer;"></td><td data-label="${_t('dl_aktion')}" style="flex-direction:row;"><button class="secondary icon-btn" style="color:var(--danger); margin-left:auto;" onclick="deleteStakeholder('${sh.id}')"><i class="fas fa-trash"></i></button></td></tr>`;
     });
     document.getElementById('settings_sh_table').innerHTML = shHtml;
 
@@ -363,11 +373,13 @@ function updateStatusColor(id, color) {
 function addStatus() { const n = document.getElementById('new_status_name').value.trim(); if(n) { appData.statuses.push({ id: generateId(), title: n, color: pickStatusColor(appData.statuses.map(s => s.color)) }); document.getElementById('new_status_name').value = ''; renderSettings(); } }
 function deleteStatus(id) { if(id === 'done' || id === PAUSED_STATUS_ID) return showToast(_t('err_system_col'), 'error'); const _snap = undoSemantic(); const _st = appData.statuses.find(s => s.id === id); appData.statuses = appData.statuses.filter(s => s.id !== id); renderSettings(); pmUndoToast(_tf('status_deleted', { n: _st ? (_st.name || '') : '' }), _snap); }
 function addStakeholder() { const n = document.getElementById('new_sh_name').value.trim();
+    const mEl = document.getElementById('new_sh_email'), m = mEl ? mEl.value.trim() : '';
+    if (n && m && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) { mEl.classList.add('is-invalid'); showToast(_t('sh_email_bad'), 'warning'); return; }
     /* Farbe wird wie bei Status/Buckets nicht vorab abgefragt: die nächste noch freie Palettenfarbe,
        änderbar über das Farbfeld in der Tabelle. */
     const used = (appData.stakeholders || []).map(x => String(x.color || '').toLowerCase());
     const c = colors16.find(col => !used.includes(col.toLowerCase())) || colors16[(appData.stakeholders || []).length % colors16.length];
-    if(n) { appData.stakeholders.push({ id: generateId(), name: n, color: c }); document.getElementById('new_sh_name').value = ''; renderSettings(); } }
+    if(n) { const sh = { id: generateId(), name: n, color: c }; if (m) sh.email = m; appData.stakeholders.push(sh); document.getElementById('new_sh_name').value = ''; if (mEl) { mEl.value = ''; mEl.classList.remove('is-invalid'); } renderSettings(); } }
 function deleteStakeholder(id) { const _snap = undoSemantic(); const _sh = appData.stakeholders.find(s => s.id === id); appData.stakeholders = appData.stakeholders.filter(s => s.id !== id); renderSettings(); pmUndoToast(_tf('sh_deleted', { n: _sh ? _sh.name : '' }), _snap); }
 /* Bucket-Farben: benutzerdefiniert in appData.settings.bucketColors, sonst stabile Palette */
 const BUCKET_PALETTE = ['#cca300', '#0F5FDC', '#1F9463', '#E8A317', '#7C6CE0', '#0E9BAA', '#D9342B', '#B96A2B', '#C2185B', '#5E7CE2'];

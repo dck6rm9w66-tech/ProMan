@@ -84,10 +84,12 @@
   #settings_status_table tr { flex-wrap: nowrap !important; }
   #settings_status_table td:nth-child(1) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #settings_status_table td:nth-child(2) { margin-left: auto; display: flex !important; flex-direction: row !important; gap: 5px; }
-  #settings_sh_table tr { flex-wrap: nowrap !important; }
-  #settings_sh_table td:nth-child(1) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #settings_sh_table td:nth-child(2) { margin-left: 10px; margin-right: 10px; }
-  #settings_sh_table td:nth-child(3) { margin-left: auto; }
+  /* Name · Farbe · Löschen in der ersten Zeile, E-Mail darunter über die ganze Breite */
+  #settings_sh_table tr { flex-wrap: wrap !important; row-gap: 8px; }
+  #settings_sh_table td:nth-child(1) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #settings_sh_table td:nth-child(2) { order: 5; flex: 1 1 100% !important; }
+  #settings_sh_table td:nth-child(3) { margin-left: 10px; margin-right: 10px; }
+  #settings_sh_table td:nth-child(4) { margin-left: auto; }
   .form-grid-2, .settings-grid { grid-template-columns: 1fr; gap: 15px; }
   .modal-tab-content input[type="date"], .modal-tab-content input[type="time"], .modal-tab-content input[type="number"] { min-width: 0; }
   /* --- 4. LISTEN- & TABELLEN-ANSICHTEN (CARD-LAYOUT) --- */

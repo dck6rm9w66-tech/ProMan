@@ -1328,8 +1328,15 @@ function aiPeriod(kind, off) {
     } else {
         s = new Date(y - off, 0, 1); e = new Date(y - off + 1, 0, 1); label = String(y - off);
     }
-    return { s, e, label: label + (off === 0 ? ' · ' + _t('ai_running') : off < 0 ? ' · ' + _t('ai_future') : ''), current: off === 0, future: off < 0 };
+    /* Laufender Zeitraum: ausgewertet wird nur bis heute (cut = Beginn von morgen) */
+    const tmr = new Date(y, m, now.getDate() + 1);
+    const cut = off === 0 && tmr < e ? tmr : e;
+    let title = label;
+    if (off === 0) title = kind === 'week' ? `${_t('ai_kw')} ${aiIsoWeek(s)} · ${dm(s)}–${dm(now)}${now.getFullYear()}` : _tf('ai_until_today', { p: label, d: dm(now) });
+    return { s, e, cut, title, label: label + (off === 0 ? ' · ' + _t('ai_running') : off < 0 ? ' · ' + _t('ai_future') : ''), current: off === 0, future: off < 0 };
 }
+/* Titel für Bericht und Betreff: laufend «KW 50 · 7.12.–8.12.2026», sonst der ganze Zeitraum */
+function aiPeriodTitle(P) { return P.current ? P.title : P.label.replace(' · ' + _t('ai_future'), ''); }
 function aiStackOf(t) { return (appData.projectStacks || []).find(x => x.id === t.projectStackId) || {}; }
 function aiShName(id) { const s = (appData.stakeholders || []).find(x => x.id === id); return s ? s.name : ''; }
 function aiInScope(t, sh, bucket) {
@@ -1382,7 +1389,9 @@ function aiTaskDetail(t, P, logsBy, mode) {
 }
 function aiPeriodData(p) {
     if (p.off < 0) return aiFuturePeriodData(p);
-    const P = aiPeriod(p.kind, p.off), sIso = aiIso(P.s), eIso = aiIso(P.e), today = aiIso(new Date());
+    const P0 = aiPeriod(p.kind, p.off), endIso = aiIso(P0.e), today = aiIso(new Date());
+    const P = Object.assign({}, P0, { e: P0.cut });          /* laufender Zeitraum: nur bis heute auswerten */
+    const sIso = aiIso(P.s), eIso = aiIso(P.e);
     const tasks = (appData.tasks || []).filter(t => aiInScope(t, p.sh, p.bucket));
     const due = t => aiTaskDue(t);
     const ids = new Set(tasks.map(t => t.id));
@@ -1397,10 +1406,11 @@ function aiPeriodData(p) {
     const started = tasks.filter(t => t.startDate && String(t.startDate).slice(0, 10) >= sIso && String(t.startDate).slice(0, 10) < eIso);
     const openAll = tasks.filter(t => !isTaskDone(t));
     let upcoming = [];
-    if (P.current) { const N = aiPeriod(p.kind, -1), ns = aiIso(N.s), ne = aiIso(N.e); upcoming = tasks.filter(t => !isTaskDone(t) && due(t) >= ns && due(t) < ne).sort((a, b) => due(a).localeCompare(due(b))); }
+    /* Ausblick: im laufenden Zeitraum = was nach heute bis zum Periodenende noch fällig wird */
+    if (P.current) { const ns = eIso, ne = endIso > eIso ? endIso : aiIso(aiPeriod(p.kind, -1).e); upcoming = tasks.filter(t => !isTaskDone(t) && due(t) >= ns && due(t) < ne).sort((a, b) => due(a).localeCompare(due(b))); }
     const filt = [p.sh ? 'Stakeholder: ' + aiShName(p.sh) : '', p.bucket ? 'Bucket: ' + p.bucket : ''].filter(Boolean).join(', ');
     const fmtD = d => d ? d.split('-').reverse().join('.') : '';
-    const head = `Bericht: ${_t('ai_r_' + p.kind)} – ${P.label.replace(' · ' + _t('ai_running'), '').replace(' · ' + _t('ai_future'), '')} (${fmtD(sIso)} bis ${fmtD(aiIso(new Date(P.e.getTime() - 864e5)))})${P.current ? ', Zeitraum läuft noch' : ''}
+    const head = `Bericht: ${_t('ai_r_' + p.kind)} – ${aiPeriodTitle(P0)} (${fmtD(sIso)} bis ${fmtD(aiIso(new Date(P.e.getTime() - 864e5)))}${P.current ? ' = heute' : ''})${P.current ? `\nWICHTIG: Der Zeitraum läuft noch bis ${fmtD(aiIso(new Date(P0.e.getTime() - 864e5)))}. Ausgewertet ist nur bis heute (${fmtD(today)}); nichts nach heute ist geschehen. Nicht als abgeschlossen bezeichnen.` : ''}
 ${filt ? 'Filter: ' + filt : 'Filter: keiner (alle Aufgaben)'}
 Kennzahlen: ${done.length} erledigt im Zeitraum · ${started.length} gestartet · ${dueOpen.length} im Zeitraum fällig und noch offen · ${overdue.length} überfällig · ${active.length} weitere in Arbeit · ${openAll.length} offen insgesamt${hours ? ' · ' + aiFmtH(hours) + ' h erfasst' : ''}`;
     /* Nach Stack gruppieren – jeder Stack mit Kopfzeile und ausführlichen Aufgabenzeilen */
@@ -1431,7 +1441,7 @@ Kennzahlen: ${done.length} erledigt im Zeitraum · ${started.length} gestartet �
         const parts = [hdr];
         const sec = (label, arr, mode) => { if (!arr.length) return; parts.push(label + ':'); arr.forEach(t => parts.push(aiTaskDetail(t, P, logsBy, mode))); };
         sec('Erledigt', g.done, 'done'); sec('Überfällig', g.over, 'open'); sec('Im Zeitraum fällig', g.due, 'open'); sec('In Arbeit (Zeit erfasst)', g.act, 'open');
-        if (g.next.length) parts.push('Nächster Zeitraum fällig: ' + g.next.slice(0, 4).map(t => `${aiClip(t.projectName, 50)} (${due(t)})`).join('; '));
+        if (g.next.length) parts.push((P.current ? 'Noch fällig bis Ende des Zeitraums (nach heute): ' : 'Nächster Zeitraum fällig: ') + g.next.slice(0, 4).map(t => `${aiClip(t.projectName, 50)} (${due(t)})`).join('; '));
         let block = parts.join('\n');
         if (used + block.length > budget) {
             /* Platz knapp: nur Kopf + kurze Zeilen */
@@ -1520,11 +1530,12 @@ function aiReportScope() {
     if (r.kind === 'stack') return aiStackName(r.id);
     if (r.kind === 'task') return ((appData.tasks || []).find(x => x.id === r.id) || {}).projectName || '';
     const P = aiPeriod(r.p.kind, r.p.off);
-    return [_t('ai_r_' + r.p.kind), P.label.replace(' · ' + _t('ai_running'), '').replace(' · ' + _t('ai_future'), ''), r.p.sh ? aiShName(r.p.sh) : '', r.p.bucket || ''].filter(Boolean).join(' · ');
+    return [_t('ai_r_' + r.p.kind), aiPeriodTitle(P), r.p.sh ? aiShName(r.p.sh) : '', r.p.bucket || ''].filter(Boolean).join(' · ');
 }
-function aiReportSystem(mode, kind, scope, future) {
+function aiReportSystem(mode, kind, scope, future, current) {
     const base = `Du schreibst für die Projektmanagement-App ProMan. ${aiToday()}
-Nutze ausschliesslich die Daten unten, erfinde nichts. Übernimm Zahlen exakt aus den Daten. Daten im Format TT.MM.JJJJ. Schreibe auf ${aiLangName()}. ${aiAddrRule()}`;
+Nutze ausschliesslich die Daten unten, erfinde nichts. Übernimm Zahlen exakt aus den Daten. Daten im Format TT.MM.JJJJ. Schreibe auf ${aiLangName()}. ${aiAddrRule()}${current ? `
+Der Berichtszeitraum läuft noch: Werte nur bis heute aus und nenne den Zeitraum als «vom … bis heute». Beschreibe nichts nach heute als geschehen und bezeichne den Zeitraum nie als abgeschlossen. Was danach noch fällig wird, gehört höchstens in einen Ausblick.` : ''}`;
     const what = kind === 'task' ? 'zur Aufgabe' : kind === 'stack' ? 'zum Projekt' : 'zum Berichtszeitraum';
     if (mode === 'mail') return base + `
 Formuliere eine kurze, freundliche E-Mail an die Projektbeteiligten ${what} «${scope}». ${aiAddrRule()}${future ? ' Der Zeitraum liegt in der Zukunft: kündige an, was geplant ist und was vorbereitet werden muss.' : ''}
@@ -1638,7 +1649,7 @@ function aiReportRun() {
     const ctrls = aiReportControls();
     aiSet(ctrls + `<div class="ai-out" id="aiOut">${aiLoadingHtml(_t('ai_report_busy'))}</div>`, `${aiBackBtn()}<span style="flex:1"></span><button class="secondary" onclick="aiClose()">${escapeHtml(t('cancel'))}</button>`);
     let first = true;
-    aiGenerate({ system: aiReportSystem(r.mode, r.kind, scope, r.kind === 'period' && r.p.off < 0), user: 'Daten:\n' + data, signal: ctl.signal, onChunk: full => {
+    aiGenerate({ system: aiReportSystem(r.mode, r.kind, scope, r.kind === 'period' && r.p.off < 0, r.kind === 'period' && r.p.off === 0), user: 'Daten:\n' + data, signal: ctl.signal, onChunk: full => {
         const out = document.getElementById('aiOut'); if (!out || ctl.signal.aborted) return;
         if (first) { out.classList.add('is-stream'); first = false; }
         out.innerHTML = aiMd(full);
@@ -1866,9 +1877,32 @@ function aiRwApply() {
    Speichern des Dialogs das KI-Ergebnis wieder überschreiben. Dieselbe Aktion für dasselbe
    Element läuft höchstens alle 10 Minuten (Schutz vor Schleifen bei «… aktualisiert»). */
 const AI_WF = { q: [], busy: false, recent: new Map(), failAt: new Map(), COOL: 10 * 60e3 };
+/* Zeitraumberichte gelten nicht pro Element: Ein Workflow, der für 20 Aufgaben zutrifft, soll EINEN
+   Bericht schicken. Schlüssel = Workflow + Bericht + Filterziel + Empfänger + Tag; gemerkt in
+   appData.settings.aiWfOnce (übersteht Neuladen), Einträge älterer Tage werden aufgeräumt. */
+function aiWfOnceKey(action, entity, typeStr, wfName) {
+    if (action.type !== 'ai_period') return '';
+    const P = String(action.value == null ? '' : action.value).split('|||');
+    const dest = P[2] || 'bell', scopeSel = dest === 'mail_sh' ? 'sh' : P[1];   /* an Stakeholder → nur dessen Daten */
+    const scope = scopeSel === 'sh' ? 'sh:' + aiWfShId(entity, typeStr) : scopeSel === 'bucket' ? 'bk:' + (entity.bucket || (typeStr === 'task' ? aiStackOf(entity).bucket : '') || '') : 'all';
+    const to = dest === 'mail_sh' ? 'sh:' + aiWfShId(entity, typeStr) : dest === 'mail' ? 'm:' + (P[3] || '') : dest;
+    return [wfName, P[0] || 'week:0', scope, to].join('|');
+}
+function aiWfOnceTake(key) {
+    if (!key) return true;
+    const s = appData.settings || (appData.settings = {}), today = aiIso(new Date());
+    if (!s.aiWfOnce || typeof s.aiWfOnce !== 'object') s.aiWfOnce = {};
+    Object.keys(s.aiWfOnce).forEach(k => { if (s.aiWfOnce[k] !== today) delete s.aiWfOnce[k]; });
+    if (s.aiWfOnce[key] === today) return false;
+    s.aiWfOnce[key] = today; return true;
+}
 function aiWfQueue(action, entity, typeStr, wfName) {
     if (!entity || !entity.id) return;
-    const key = [wfName, entity.id, action.type, action.value].join('|');
+    /* «an Stakeholder»: Elemente ohne Stakeholder gehören zu keinem Empfänger → still überspringen */
+    if (action.type === 'ai_period' && String(action.value || '').split('|||')[2] === 'mail_sh' && !aiWfShId(entity, typeStr) && String(entity.id).indexOf('__clock_') !== 0) return;
+    const once = aiWfOnceKey(action, entity, typeStr, wfName || 'Workflow');
+    if (once && !aiWfOnceTake(once)) return;               /* heute schon erstellt bzw. eingeplant */
+    const key = once ? 'once|' + once : [wfName, entity.id, action.type, action.value].join('|');
     const last = AI_WF.recent.get(key);
     if (last && Date.now() - last < AI_WF.COOL) return;
     AI_WF.recent.set(key, Date.now());
@@ -1985,12 +2019,14 @@ async function aiWfExec(job, e) {
     if (job.type === 'ai_period') {
         const [pk, po] = String(P[0] || 'week:0').split(':');
         const p = { kind: AI_PERIOD_N[pk] ? pk : 'week', off: parseInt(po, 10) || 0, sh: '', bucket: '' };
-        if (P[1] === 'sh') p.sh = aiWfShId(e, job.typeStr);
-        if (P[1] === 'bucket') p.bucket = e.bucket || (isStack ? '' : aiStackOf(e).bucket) || '';
+        const dest = P[2] || 'bell', scopeSel = dest === 'mail_sh' ? 'sh' : P[1];   /* an Stakeholder → nur dessen Daten */
+        if (scopeSel === 'sh') p.sh = aiWfShId(e, job.typeStr);
+        if (scopeSel === 'sh' && !p.sh && dest === 'mail_sh') throw new Error(_t('ai_wf_no_sh'));
+        if (scopeSel === 'bucket') p.bucket = e.bucket || (isStack ? '' : aiStackOf(e).bucket) || '';
         const Pd = aiPeriod(p.kind, p.off);
-        const scope = [_t('ai_r_' + p.kind), Pd.label.replace(' · ' + _t('ai_running'), '').replace(' · ' + _t('ai_future'), ''), p.sh ? aiShName(p.sh) : '', p.bucket].filter(Boolean).join(' · ');
-        const text = await aiGenerate({ system: aiReportSystem('status', 'period', scope, p.off < 0), user: 'Daten:\n' + aiPeriodData(p) });
-        aiWfDeliver(job, e, P[2] || 'mail_sh', P[3], scope, text, true);
+        const scope = [_t('ai_r_' + p.kind), aiPeriodTitle(Pd), p.sh ? aiShName(p.sh) : '', p.bucket].filter(Boolean).join(' · ');
+        const text = await aiGenerate({ system: aiReportSystem('status', 'period', scope, p.off < 0, p.off === 0), user: 'Daten:\n' + aiPeriodData(p) });
+        aiWfDeliver(job, e, dest, P[3], scope, text, true);
         return aiWfDone(job, e, false);
     }
     if (job.type === 'ai_rewrite') {
