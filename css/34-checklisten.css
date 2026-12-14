@@ -203,7 +203,6 @@ button.secondary.clr-chip-add:hover{ color:var(--text-main) !important; }
   .clr-quick-wrap input.cl-quick:not(#_){ font-size:15px !important; padding:9px 4px !important; }
   .clr-suggest{ flex-wrap:wrap; }
 }
-.ui-basic .clr-meta{ grid-template-columns:124px 86px; }
 /* Platzhalter beim Sortieren: ruhig statt grell */
 .cl-list > .cl-placeholder{
   margin:1px 0 !important; border:1.5px dashed color-mix(in srgb, var(--primary-color) 70%, var(--border-color));

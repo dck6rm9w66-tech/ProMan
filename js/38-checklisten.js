@@ -63,7 +63,7 @@ function clRowInner(item, ctx) {
     const ds = clDateState(d, item.done);
     const locked = live && item.id && isEntityLocked(item.id) ? `<i class="fas fa-lock clr-lock" title="${_t('lock_title')}"></i>` : '';
     const book = ctx.kind === 'stack' ? '' :
-        `<button type="button" class="secondary icon-btn wk-act wk-act-sm cl-book wk-booktime" data-ui-min="medium" data-cl-act="book" title="${t('today_book_time')}" aria-label="${t('today_book_time')}"><i class="fas fa-stopwatch"></i></button>`;
+        `<button type="button" class="secondary icon-btn wk-act wk-act-sm cl-book wk-booktime" data-cl-act="book" title="${t('today_book_time')}" aria-label="${t('today_book_time')}"><i class="fas fa-stopwatch"></i></button>`;
     return `
     <div class="cl-swipe-container clr-box">
         <div class="clr-swipe-bg" aria-hidden="true"><span class="clr-sw-done"><i class="fas fa-check"></i> ${_t('cl_done_title')}</span><span class="clr-sw-del">${_t('delete')} <i class="fas fa-trash"></i></span></div>
@@ -75,17 +75,17 @@ function clRowInner(item, ctx) {
                 <input type="hidden" class="cl-assignee" value="${uid}">
                 <span class="clr-chip clr-date ${ds} ${d ? 'has-val' : ''}"><button type="button" class="secondary clr-chip-add" data-cl-act="date" aria-label="${_t('cl_start_date')}"><i class="far fa-calendar"></i><span class="clr-add-lbl">${_t('cl_add_date')}</span></button><input type="date" class="cl-start-date" value="${d}" title="${_t('cl_start_date')}" aria-label="${_t('cl_start_date')}"></span>
                 <span class="clr-chip clr-time ${tm ? 'has-val' : ''} ${d ? '' : 'cl-hidden'}"><button type="button" class="secondary clr-chip-add" data-cl-act="time" aria-label="${_t('cl_start_time')}"><i class="far fa-clock"></i><span class="clr-add-lbl">${_t('cl_add_time')}</span></button><input type="time" class="cl-start-time" value="${tm}" title="${_t('cl_start_time')}" aria-label="${_t('cl_start_time')}"></span>
-                <span class="clr-chip clr-dur ${durH !== '' ? 'has-val' : ''}" data-ui-min="medium" title="${_t('cl_dur_title')}"><input type="number" class="cl-dur-hours" value="${durH}" min="0" max="999" step="0.25" placeholder="–" aria-label="${_t('cl_dur_title')}"><span class="clr-unit">h</span></span>
-                <div class="cl-assignee-pick" data-ui-min="medium"><button type="button" class="cl-assignee-btn" title="${_t('cl_assignee_title')}" aria-label="${_t('cl_assignee_title')}" onclick="event.stopPropagation(); this.parentNode.classList.toggle('open')">${curAv}</button><div class="cl-assignee-menu">${menu}</div></div>
+                <span class="clr-chip clr-dur ${durH !== '' ? 'has-val' : ''}" title="${_t('cl_dur_title')}"><input type="number" class="cl-dur-hours" value="${durH}" min="0" max="999" step="0.25" placeholder="–" aria-label="${_t('cl_dur_title')}"><span class="clr-unit">h</span></span>
+                <div class="cl-assignee-pick"><button type="button" class="cl-assignee-btn" title="${_t('cl_assignee_title')}" aria-label="${_t('cl_assignee_title')}" onclick="event.stopPropagation(); this.parentNode.classList.toggle('open')">${curAv}</button><div class="cl-assignee-menu">${menu}</div></div>
             </div>
             <div class="clr-acts">
                 ${book}
-                <button type="button" class="secondary icon-btn wk-act wk-act-sm cl-dep-btn" data-ui-min="pro" data-cl-act="dep" title="${_t('cl_deps_title')}" aria-label="${_t('cl_deps_title')}"><i class="fas fa-link"></i></button>
+                <button type="button" class="secondary icon-btn wk-act wk-act-sm cl-dep-btn" data-cl-act="dep" title="${_t('cl_deps_title')}" aria-label="${_t('cl_deps_title')}"><i class="fas fa-link"></i></button>
                 <button type="button" class="secondary icon-btn wk-act wk-act-sm cl-delete-btn" data-cl-act="del" title="${_t('delete')}" aria-label="${_t('delete')}"><i class="fas fa-trash"></i></button>
             </div>
         </div>
     </div>
-    <div class="cl-deps-display" data-ui-min="pro"></div>`;
+    <div class="cl-deps-display"></div>`;
 }
 /* Ganze Zeile als HTML (Ansicht, sofort speichernd) */
 function clRowHtml(item, ptype, pid) {

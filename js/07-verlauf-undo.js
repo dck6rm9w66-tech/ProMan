@@ -92,11 +92,11 @@ function recordEntityChanges() {
    Bis zu 20 Schritte. Jede gespeicherte Datenänderung wird ein Schritt; schnell aufeinander
    folgende Speichervorgänge (< 0,7 s, z. B. Drag & Drop mit Folgeänderungen) bilden einen Schritt.
    Nicht rückgängig gemacht werden technische Zustände (Benachrichtigungen, Workflow-Merkliste,
-   aktiver Benutzer, Admin-Rechte, Ansicht-Modus) – sie bleiben beim Zurückgehen wie sie sind.
+   aktiver Benutzer, Admin-Rechte, Assistent) – sie bleiben beim Zurückgehen wie sie sind.
    ══════════════════════════════════════════════════════════════════ */
 const UNDO_MAX = 20;
 const UNDO_VOL_TOP = ['activityLog', 'mailOutbox', 'customBellNotifs', 'access'];
-const UNDO_VOL_SET = ['wfBgState', 'dismissedNotifs', 'pushedNotifs', 'firedNotifChannels', 'snoozedNotifs', 'currentUserId', 'onboardingCompleted', 'uiMode', 'mailCatchupDone', 'pushNotifications', 'pushSystemMessages'];
+const UNDO_VOL_SET = ['wfBgState', 'dismissedNotifs', 'pushedNotifs', 'firedNotifChannels', 'snoozedNotifs', 'currentUserId', 'onboardingCompleted', 'guide', 'mailCatchupDone', 'pushNotifications', 'pushSystemMessages'];
 let _undoStack = [], _redoStack = [], _undoBase = null, _undoOpen = false, _undoTimer = null, _undoSuspend = false;
 function undoSemantic() {
     const top = appData, set = appData && appData.settings;
@@ -135,7 +135,7 @@ function undoApply(snapshot) {
     try { saveToLocal(); } finally { _undoSuspend = false; }
     _undoBase = undoSemantic(); _undoOpen = false; clearTimeout(_undoTimer);
     try { _histSnap = histBuildSnapshot(); } catch (e) {}
-    try { applyUiMode(); if (window.Shell) window.Shell.rebuildNav(); } catch (e) {}
+    try { applyViewAccess(); if (window.Shell) window.Shell.rebuildNav(); } catch (e) {}
 }
 function undoModalOpen() { return !!document.querySelector('.modal-overlay.active, .modal.active, #acLock.open'); }
 function undoStep() {

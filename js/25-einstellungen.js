@@ -89,9 +89,9 @@ function renderLogoPreview() {
 function openSettings() {
     try { renderOpenHelperSettings(); } catch (e) {}
     try { if (typeof renderAiPanel === 'function') renderAiPanel(); } catch (e) {} 
+    try { if (typeof guideSyncSetting === 'function') guideSyncSetting(); } catch (e) {}
     document.getElementById('settingsModal').classList.add('active'); 
     try { pmUpdateInstallRow(); } catch (e) {}
-    try { renderUiModeCards(); } catch (e) {}
     renderLogoPreview();
     document.getElementById('set_language').value = appData.settings.language || 'de';
 

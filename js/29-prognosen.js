@@ -486,7 +486,7 @@ function riskOfItem(item, parentType, parent) {
 function riskChipHtml(cat, compact) {
     if (!cat) return '';
     const d = FC_RISK_DEFS().find(x => x[0] === cat); if (!d) return '';
-    return `<span class="wk-c-risk r-${cat}${compact ? ' is-compact' : ''}" data-ui-min="medium" title="${_t('hw_w_fc_risk')}: ${d[1]}"><i class="fas ${d[3]}"></i>${compact ? '' : ' ' + d[1]}</span>`;
+    return `<span class="wk-c-risk r-${cat}${compact ? ' is-compact' : ''}" title="${_t('hw_w_fc_risk')}: ${d[1]}"><i class="fas ${d[3]}"></i>${compact ? '' : ' ' + d[1]}</span>`;
 }
 
 /* Aufgaben je Risikostufe als Liste (Widget-Ansicht „Liste" und Hub-Dialog) */

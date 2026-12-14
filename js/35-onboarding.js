@@ -1,7 +1,7 @@
-/* ProMan · Onboarding: Tour und Ersteinrichtung */
+/* ProMan · Onboarding: Willkommen und Ersteinrichtung */
 
 /* ============================================================
-   ONBOARDING: Product-Tour + Ersteinrichtung
+   ONBOARDING: Willkommen + Ersteinrichtung
    Läuft nur beim ersten Start bzw. wenn noch keine Daten existieren.
    Jeder Eingabeschritt ist überspringbar.
    ============================================================ */
@@ -19,16 +19,7 @@
 
     const WEEK = [['1', 'wd_mo'], ['2', 'wd_di'], ['3', 'wd_mi'], ['4', 'wd_do'], ['5', 'wd_fr'], ['6', 'wd_sa'], ['0', 'wd_so']];
 
-    /* ---------- Product-Tour-Folien ---------- */
-    const tour = [
-        { icon: 'fa-hand-sparkles', get title() { return _t('onb_tour1_t'); }, get text() { return _t('onb_tour1_x'); }, place: 'today' },
-        { icon: 'fa-gauge-high', get title() { return _t('onb_tour2_t'); }, get text() { return _t('onb_tour2_x'); }, place: 'today' },
-        { icon: 'fa-table-columns', get title() { return _t('onb_tour3_t'); }, get text() { return _t('onb_tour3_x'); }, place: 'arbeit' },
-        { icon: 'fa-clock', get title() { return _t('onb_tour4_t'); }, get text() { return _t('onb_tour4_x'); }, place: 'zeit' },
-        { icon: 'fa-project-diagram', get title() { return _t('onb_tour5_t'); }, get text() { return _t('onb_tour5_x'); }, place: 'verwaltung' }
-    ];
-
-    let ov, body, footer, stepIdx, tourIdx;
+    let ov, body, footer, stepIdx;
     const collected = {};
 
     function overlay() {
@@ -49,33 +40,20 @@
         if (f) f.style.width = Math.round(frac * 100) + '%';
     }
 
-    /* ---------- Tour ---------- */
-    function showTour() {
-        const s = tour[tourIdx];
-        setProgress((tourIdx + 1) / (tour.length + steps.length));
-        /* Passenden Bereich im Hintergrund anwählen, damit der Nutzer sieht, wo er ihn findet */
-        if (s.place && window.Shell && typeof window.Shell.goPlace === 'function') {
-            try { window.Shell.goPlace(s.place); } catch (e) {}
-        }
-        /* Overlay während der Tour zur Seite rücken, damit der Bereich sichtbar bleibt */
-        ov.classList.add('onb-touring');
+    /* ---------- Willkommen ----------
+       Keine Vorstellung einzelner Bereiche mehr: das übernimmt auf Wunsch der Assistent
+       direkt an den Elementen (letzter Schritt der Einrichtung). */
+    function showWelcome() {
+        setProgress(1 / (steps.length + 1));
         body.innerHTML = `<div class="onb-tour">
-            <div class="onb-tour-ic"><i class="fas ${s.icon}"></i></div>
-            <h2>${s.title}</h2>
-            <p>${s.text}</p>
-            ${tourIdx === 0 ? `<button class="onb-demo-btn" id="onbDemo"><i class="fas fa-wand-magic-sparkles"></i> ${_t('onb_demo_btn')}</button><div class="onb-demo-note">${_t('onb_demo_note')}</div>` : ''}
-            <div class="onb-dots">${tour.map((_, i) => `<span class="${i === tourIdx ? 'on' : ''}"></span>`).join('')}</div>
+            <div class="onb-tour-ic"><i class="fas fa-hand-sparkles"></i></div>
+            <h2>${_t('onb_tour1_t')}</h2>
+            <p>${_t('onb_tour1_x')}</p>
+            <button class="onb-demo-btn" id="onbDemo"><i class="fas fa-wand-magic-sparkles"></i> ${_t('onb_demo_btn')}</button><div class="onb-demo-note">${_t('onb_demo_note')}</div>
         </div>`;
-        footer.innerHTML = `
-            <button class="onb-skip" id="onbSkipTour">${_t('onb_skip_tour')}</button>
-            <div class="onb-nav">
-                ${tourIdx > 0 ? `<button class="secondary" id="onbTourBack">${_t('onb_back')}</button>` : ''}
-                <button id="onbTourNext">${tourIdx < tour.length - 1 ? _t('onb_next') : _t('onb_start_setup')}</button>
-            </div>`;
-        document.getElementById('onbSkipTour').onclick = startForm;
-        document.getElementById('onbTourNext').onclick = () => { if (tourIdx < tour.length - 1) { tourIdx++; showTour(); } else startForm(); };
-        const bk = document.getElementById('onbTourBack'); if (bk) bk.onclick = () => { tourIdx--; showTour(); };
-        const demo = document.getElementById('onbDemo'); if (demo) demo.onclick = runDemo;
+        footer.innerHTML = `<span></span><div class="onb-nav"><button id="onbStartSetup">${_t('onb_start_setup')}</button></div>`;
+        document.getElementById('onbStartSetup').onclick = startForm;
+        document.getElementById('onbDemo').onclick = runDemo;
     }
 
     function runDemo() {
@@ -89,43 +67,46 @@
         try { generateDemoData(); } catch (e) { console.error('Demo-Daten-Fehler', e); }
         appData.settings.onboardingCompleted = true;
         saveToLocal(true);
-        /* Auch mit Demo-Daten zuerst den Ansicht-Modus wählen lassen (Standard: Basic) */
-        if (ov) { showModeChoice(finishDemo); return; }
+        /* Auch mit Demo-Daten zuletzt fragen, ob der Assistent begleiten soll */
+        if (ov) { showGuideChoice(finishDemo); return; }
         finishDemo();
     }
     function finishDemo() {
-        appData.settings.uiMode = collected.mode || appData.settings.uiMode || 'basic';
+        if (typeof guideSetOn === 'function') guideSetOn(collected.guide !== false, { silent: true });
         saveToLocal(true);
         if (ov) ov.remove();
-        enterChosenMode();
+        enterApp();
         try { showToast(_t('onb_demo_done')); } catch (e) {}
     }
-    /* Gewählten Modus anwenden und in dessen Startansicht springen */
-    function enterChosenMode() {
-        try { applyUiMode(); } catch (e) {}
+    /* Rechte anwenden und in den Hub springen; der Assistent startet danach von selbst */
+    function enterApp() {
+        try { applyViewAccess(); } catch (e) {}
         try { if (window.Shell && window.Shell.rebuildNav) window.Shell.rebuildNav(); } catch (e) {}
         try { renderSidebar(); } catch (e) {}
-        try { switchView(uiDefaultView()); } catch (e) { try { renderView(); } catch (e2) {} }
+        try { switchView(defaultView()); } catch (e) { try { renderView(); } catch (e2) {} }
+        try { if (typeof guideKick === 'function') guideKick(1500); } catch (e) {}
     }
-    /* Auswahl Basic / Medium / Pro (eigene Seite nach den Demo-Daten) */
-    function showModeChoice(done) {
-        if (!collected.mode) collected.mode = 'basic';
-        ov.classList.remove('onb-touring');
+    /* Letzte Seite nach den Demo-Daten: Assistent ja/nein (Opt-out) */
+    function showGuideChoice(done) {
         setProgress(1);
         body.innerHTML = `<div class="onb-step">
-            <div class="onb-step-ic"><i class="fas fa-sliders"></i></div>
-            <h2>${_t('onb_s_mode_t')}</h2>
-            <p class="onb-hint">${_t('onb_s_mode_h')}</p>
-            <div class="onb-field">${uiModeCardsHtml(collected.mode, 'onbPickMode')}</div>
+            <div class="onb-step-ic"><i class="fas fa-hands-helping"></i></div>
+            <h2>${_t('onb_s_guide_t')}</h2>
+            <p class="onb-hint">${_t('onb_s_guide_h')}</p>
+            <div class="onb-field">${guideChoiceHtml()}</div>
         </div>`;
-        footer.innerHTML = `<span></span><div class="onb-nav"><button id="onbNext">${_t('onb_mode_go')}</button></div>`;
-        document.getElementById('onbNext').onclick = done;
+        footer.innerHTML = `<span></span><div class="onb-nav"><button id="onbNext">${_t('onb_guide_go')}</button></div>`;
+        document.getElementById('onbNext').onclick = () => { saveGuideChoice(); done(); };
     }
-    window.onbPickMode = function (m, btn) {
-        collected.mode = m;
-        const box = btn && btn.closest('.ui-mode-cards');
-        if (box) box.querySelectorAll('.ui-mode-card').forEach(b => { const on = b.dataset.uimode === m; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
-    };
+    function guideChoiceHtml() {
+        const on = collected.guide !== false;
+        return `<label class="onb-guide">
+            <input type="checkbox" id="onb_guide" ${on ? 'checked' : ''}>
+            <span class="onb-guide-sw" aria-hidden="true"></span>
+            <span class="onb-guide-txt"><b>${_t('onb_guide_lbl')}</b><small>${_t('onb_guide_sub')}</small></span>
+        </label>`;
+    }
+    function saveGuideChoice() { const c = document.getElementById('onb_guide'); if (c) collected.guide = !!c.checked; }
 
     /* ---------- Formular-Schritte ---------- */
     const steps = [
@@ -213,16 +194,16 @@
             save: () => { const lines = (document.getElementById('onb_buckets').value || '').split('\n').map(s => s.trim()).filter(Boolean); collected.buckets = lines; }
         },
         {
-            /* Ansicht-Modus – Standard Basic, jederzeit in den Einstellungen änderbar */
-            key: 'mode', icon: 'fa-sliders', get title() { return _t('onb_s_mode_t'); }, get hint() { return _t('onb_s_mode_h'); },
-            render: () => uiModeCardsHtml(collected.mode || 'basic', 'onbPickMode'),
-            save: () => {}
+            /* Assistent – standardmässig an (Opt-out), jederzeit ausschaltbar */
+            key: 'guide', icon: 'fa-hands-helping', get title() { return _t('onb_s_guide_t'); }, get hint() { return _t('onb_s_guide_h'); },
+            render: () => guideChoiceHtml(),
+            save: () => saveGuideChoice()
         }
     ];
 
     function showStep() {
         const s = steps[stepIdx];
-        setProgress((tour.length + stepIdx + 1) / (tour.length + steps.length));
+        setProgress((stepIdx + 2) / (steps.length + 1));
         body.innerHTML = `<div class="onb-step">
             <div class="onb-step-ic"><i class="fas ${s.icon}"></i></div>
             <h2>${s.title}</h2>
@@ -233,12 +214,12 @@
         footer.innerHTML = `
             <button class="onb-skip" id="onbSkipStep">${_t('onb_skip')}</button>
             <div class="onb-nav">
-                ${stepIdx > 0 ? `<button class="secondary" id="onbBack">${_t('onb_back')}</button>` : ''}
+                <button class="secondary" id="onbBack">${_t('onb_back')}</button>
                 <button id="onbNext">${stepIdx < steps.length - 1 ? _t('onb_next') : _t('onb_finish')}</button>
             </div>`;
-        document.getElementById('onbSkipStep').onclick = () => next(true);
+        document.getElementById('onbSkipStep').onclick = () => { if (s.key === 'guide') saveGuideChoice(); next(true); };   /* «Überspringen» behält die Wahl im Schalter */
         document.getElementById('onbNext').onclick = () => next(false);
-        const bk = document.getElementById('onbBack'); if (bk) bk.onclick = () => { stepIdx--; showStep(); };
+        const bk = document.getElementById('onbBack'); if (bk) bk.onclick = () => { if (stepIdx > 0) { stepIdx--; showStep(); } else showWelcome(); };
     }
 
     function next(skip) {
@@ -248,7 +229,7 @@
         else finishAll();
     }
 
-    function startForm() { if (ov) ov.classList.remove('onb-touring'); stepIdx = 0; showStep(); }
+    function startForm() { stepIdx = 0; showStep(); }
 
     function finishAll() {
         applyCollected();
@@ -256,7 +237,7 @@
         try { saveToLocal(true); }
         catch (e) { appData.settings.companyLogo = null; try { saveToLocal(true); showToast(_t('logo_too_large'), 'error'); } catch (e2) {} }
         if (ov) ov.remove();
-        enterChosenMode();
+        enterApp();
         try { showToast(_t('onb_done')); } catch (e) {}
     }
 
@@ -294,15 +275,13 @@
             collected.stakeholders.forEach((name, i) => { if (!appData.stakeholders.some(s => s.name === name)) appData.stakeholders.push({ id: generateId(), name, color: palette[i % palette.length] }); });
         }
         if (collected.buckets) appData.buckets = collected.buckets.slice();
-        /* Nach dem Onboarding standardmässig Basic – ausser der User hat anders gewählt */
-        st.uiMode = collected.mode || 'basic';
+        if (typeof guideSetOn === 'function') guideSetOn(collected.guide !== false, { silent: true });
     }
 
     function begin() {
         if (!shouldRun()) return;
         overlay();
-        tourIdx = 0;
-        showTour();
+        showWelcome();
     }
 
     /* ---------- Demo-Daten (Marketing-PM: Briefe & Papiertragetaschen) ---------- */
@@ -495,5 +474,5 @@
     else setTimeout(begin, 400);
 
     /* Manueller Neustart (z. B. aus den Einstellungen) */
-    window.startOnboarding = function () { if (!ov || !document.body.contains(ov)) { overlay(); } tourIdx = 0; showTour(); };
+    window.startOnboarding = function () { if (!ov || !document.body.contains(ov)) { overlay(); } showWelcome(); };
 })();

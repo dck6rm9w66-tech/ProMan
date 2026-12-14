@@ -1,7 +1,7 @@
 /* ProMan · Navigation: Seitenleiste, Ansichtswechsel, Menüs, Navigations-Editor */
 
 /* ══════════════════════════════════════════════════════════════════
-   Pro: Navigationsleiste frei belegen (links am Desktop, unten am Handy)
+   Navigationsleiste frei belegen (links am Desktop, unten am Handy)
    appData.settings.customNav = [{ k, label, icon, lenses: [lensId, …] }] – null = Standard
    ══════════════════════════════════════════════════════════════════ */
 let nvIconOpen = -1;

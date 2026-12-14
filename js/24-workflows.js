@@ -195,7 +195,7 @@ function wfOpenContainer(id) {
 /* Roter Punkt am Menüpunkt (Schiene, Tableiste) und an der Linse „Workflows" */
 function wfUpdateNavBadge() {
     let total = 0;
-    try { if (typeof uiViewAllowed !== 'function' || uiViewAllowed('workflows')) total = wfNewTotal(); } catch (e) { total = 0; }
+    try { if (typeof viewAllowed !== 'function' || viewAllowed('workflows')) total = wfNewTotal(); } catch (e) { total = 0; }
     const places = (typeof window.wkPlacesWithView === 'function') ? window.wkPlacesWithView('workflows') : [];
     const sel = places.map(k => `[data-wkplace="${k}"]`).concat(['.wk-lens[data-wklens="workflows"]']).join(',');
     document.querySelectorAll('.wk-nav-dot').forEach(x => x.remove());

@@ -320,16 +320,16 @@ function initFilters() {
         <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:bold; cursor:pointer; padding-bottom:5px;">
             <input type="checkbox" id="global_hide_comp_gen" ${appData.settings.globalHideCompleted ? 'checked' : ''} onchange="updateGlobalHideComp(this.checked)"> <span data-i18n="filter_hide_comp">${t('filter_hide_comp')}</span>
         </label>
-        <label data-ui-min="medium" style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:bold; cursor:pointer; padding-bottom:10px; border-bottom:1px solid var(--border-color);">
+        <label style="display:flex; align-items:center; gap:8px; font-size:13px; font-weight:bold; cursor:pointer; padding-bottom:10px; border-bottom:1px solid var(--border-color);">
             <input type="checkbox" id="global_hide_paused_gen" ${appData.settings.globalHidePaused ? 'checked' : ''} onchange="updateGlobalHidePaused(this.checked)"> <span data-i18n="filter_hide_paused">${t('filter_hide_paused')}</span>
         </label>
         <div class="form-label" style="margin-top:6px;" data-i18n="filter_by">${t('filter_by')}</div>
-        <div class="ms-wrapper" data-ui-min="medium"><div class="ms-btn" id="btn_ms_users" onclick="toggleMS('ms_users', event)"><span data-i18n="btn_users">${t('btn_users')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_users">${buildMSHTML('users', appData.users, 'id', 'name')}</div></div>
+        <div class="ms-wrapper"><div class="ms-btn" id="btn_ms_users" onclick="toggleMS('ms_users', event)"><span data-i18n="btn_users">${t('btn_users')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_users">${buildMSHTML('users', appData.users, 'id', 'name')}</div></div>
         <div class="ms-wrapper"><div class="ms-btn" id="btn_ms_stack" onclick="toggleMS('ms_stack', event)"><span data-i18n="btn_stacks">${t('btn_stacks')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_stack">${buildMSHTML('stack', appData.projectStacks, 'id', 'name')}</div></div>
         <div class="ms-wrapper"><div class="ms-btn" id="btn_ms_sh" onclick="toggleMS('ms_sh', event)"><span data-i18n="btn_sh">${t('btn_sh')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_sh">${buildMSHTML('sh', appData.stakeholders, 'id', 'name')}</div></div>
         <div class="ms-wrapper"><div class="ms-btn" id="btn_ms_bucket" onclick="toggleMS('ms_bucket', event)"><span data-i18n="btn_buckets">${t('btn_buckets')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_bucket">${buildMSHTML('bucket', appData.buckets, null, null)}</div></div>
         <div class="ms-wrapper"><div class="ms-btn" id="btn_ms_status" onclick="toggleMS('ms_status', event)"><span data-i18n="btn_status">${t('btn_status')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_status">${buildMSHTML('status', appData.statuses, 'id', 'title')}</div></div>
-        <div class="ms-wrapper" data-ui-min="medium"><div class="ms-btn" id="btn_ms_risk" onclick="toggleMS('ms_risk', event)"><span data-i18n="btn_risk">${t('btn_risk')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_risk">${buildMSHTML('risk', riskFilterItems(), 'id', 'name')}</div></div>
+        <div class="ms-wrapper"><div class="ms-btn" id="btn_ms_risk" onclick="toggleMS('ms_risk', event)"><span data-i18n="btn_risk">${t('btn_risk')}</span> <i class="fas fa-chevron-down"></i></div><div class="ms-dropdown" id="ms_risk">${buildMSHTML('risk', riskFilterItems(), 'id', 'name')}</div></div>
     `;
 
     document.getElementById('desktopFilterContent').innerHTML = baseHtml;
@@ -383,7 +383,7 @@ function renderFilterChips() {
     activeFilters.status.forEach(v => { 
         { const o = appData.statuses.find(x=>x.id===v); if(o) html+=`<div class="chip">${_t('chip_status')} ${statusTitle(o)} <i class="fas fa-times" onclick="removeFilter('status', '${v}')"></i></div>`; }
     });
-    (activeFilters.risk || []).forEach(v => { const d = FC_RISK_DEFS().find(x => x[0] === v); if(d) html+=`<div class="chip" data-ui-min="medium">${_t('chip_risk')} ${d[1]} <i class="fas fa-times" onclick="removeFilter('risk', '${v}')"></i></div>`; });
+    (activeFilters.risk || []).forEach(v => { const d = FC_RISK_DEFS().find(x => x[0] === v); if(d) html+=`<div class="chip">${_t('chip_risk')} ${d[1]} <i class="fas fa-times" onclick="removeFilter('risk', '${v}')"></i></div>`; });
     container.innerHTML = html;
     updateFilterBadge();
 }

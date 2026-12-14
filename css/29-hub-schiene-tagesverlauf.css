@@ -10,10 +10,6 @@
 .wk-track-scale-brk{ display:inline-flex; align-items:center; gap:4px; position:absolute; top:0; transform:translateX(-50%); }
 .wk-track-scale-brk i{ font-size:9px; }
 .wk-track-scale-brk.is-now{ color:#FFC93C; }
-.wk-hero-lean .wk-hero-trackwrap{ grid-area:track; max-width:520px; width:100%; margin:0; align-self:end; }
-@media (max-width:760px) {
-  .wk-hero-lean .wk-hero-trackwrap{ max-width:none; }
-}
 @media (max-width:899px) {
   .wk-hero-trackwrap{ max-width:none; }
 }

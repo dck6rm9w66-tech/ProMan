@@ -936,7 +936,7 @@ function buildTimeSubTabsHtml() {
     const lenses = [
         { v: 'tracking', l: t('view_time'), i: 'fa-stopwatch' },
         { v: 'budgets',  l: t('time_budgets_tab'), i: 'fa-coins' }
-    ].filter(l => l.v !== 'budgets' || (uiAtLeast('pro') && acBudgetViewAllowed()))
+    ].filter(l => l.v !== 'budgets' || acBudgetViewAllowed())
      .filter(l => l.v !== 'tracking' || acViewAllowed('time') && (!acEnabled() || acIsAdmin() || !acMe().views || acMe().views.includes('time')));
     if (lenses.length < 2) return '';
     return `<div class="wk-lensrail" id="ttLensrail" style="margin:0 0 20px;">
@@ -946,9 +946,9 @@ function buildTimeSubTabsHtml() {
 }
 
 function renderTimeTracking(c) {
-    if (timeSubView === 'budgets' && (!uiAtLeast('pro') || !acBudgetViewAllowed())) timeSubView = 'tracking';
+    if (timeSubView === 'budgets' && !acBudgetViewAllowed()) timeSubView = 'tracking';
     /* nur Budget freigegeben, Zeiterfassung nicht → direkt Budget */
-    if (timeSubView === 'tracking' && acEnabled() && !acIsAdmin() && acMe().views && !acMe().views.includes('time') && acBudgetViewAllowed() && uiAtLeast('pro')) timeSubView = 'budgets';
+    if (timeSubView === 'tracking' && acEnabled() && !acIsAdmin() && acMe().views && !acMe().views.includes('time') && acBudgetViewAllowed()) timeSubView = 'budgets';
     const subTabsHtml = buildTimeSubTabsHtml();
 
     if (timeSubView === 'budgets') {
@@ -974,8 +974,7 @@ function renderTimeTracking(c) {
     const sortedLogs = ttRangeLogs().sort((a,b) => new Date(b.date) - new Date(a.date));
     const sortedLogsTotal = sortedLogs.reduce((sum, l) => sum + (parseFloat(l.hours) || 0), 0);
 
-    /* Medium: Teil „Auswertung" ausgeblendet – nur Pro zeigt die Zeitraum-Auswertung */
-    let html = subTabsHtml + buildTimeRangeBarHtml() + (uiAtLeast('pro') ? renderTimeRangeReport() : '') + `
+    let html = subTabsHtml + buildTimeRangeBarHtml() + renderTimeRangeReport() + `
     <div id="tt_account_panel">${renderTimeAccount()}</div>
     <div style="display:flex; gap:20px; flex-wrap:wrap; align-items:flex-start;">
         <div style="flex:1; min-width:300px; display:flex; flex-direction:column; gap:20px;">

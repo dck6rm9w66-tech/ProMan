@@ -130,10 +130,8 @@ function renderToday(c) {
     let html = `<div class="wk-today">`;
 
     /* Held: gebuchte Zeit als physische Schiene — volle Breite */
-    /* Medium/Basic: Held ohne Kennzahlen-Ringe (wk-hero-stats) und Aktivitäts-Ticker, Hub ohne Widgets */
-    const hubPro = uiAtLeast('pro');
     const ring = (p, label, sub, cls) => `<div class="wk-stat"><div class="wk-stat-ring ${cls||''}" style="--p:${p}"><span>${p}<u>%</u></span></div><div class="wk-stat-txt"><b>${label}</b><u>${sub}</u></div></div>`;
-    html += `<section class="wk-hero compact${hubPro ? '' : ' wk-hero-lean'}">
+    html += `<section class="wk-hero compact">
         <div class="wk-hero-left">
             <span class="wk-hero-eyebrow">${greeting}${userName ? ', ' + escapeHtml(userName) : ''} · ${ttFmtFull(todayIso)}</span>
             <div class="wk-hero-num">${ttNum(info.total)}<small>${t('today_of')} ${ttNum(info.target || 0)} h</small></div>
@@ -154,7 +152,7 @@ function renderToday(c) {
                 <button class="wk-hero-cta" onclick="goToTimeTracking()"><i class="fas fa-clock"></i> ${t('today_book_time')}</button>
             </div>
         </div>
-        ${hubPro ? `<div class="wk-hero-stats">
+        <div class="wk-hero-stats">
             ${ring(weekPct, t('today_week_quota'), ttNum(weekIst) + ' / ' + ttNum(weekSoll) + ' h', weekPct>=100?'ok':'')}
             ${ring(donePct, t('today_week_progress'), _tf('today_week_progress_sub', { d: doneThisWeek, o: openAll }), 'accent')}
             <div class="wk-stat wide"><div class="wk-stat-nums wk-risk-nums">
@@ -169,7 +167,7 @@ function renderToday(c) {
                     `<li><span class="wk-ticker-ic"><i class="fas ${a.icon || 'fa-circle'}"></i></span><span class="wk-ticker-txt">${escapeHtml(a.text)}</span><time>${ttRelTime(a.ts)}</time></li>`
                   ).join('')}</ul>`
                 : `<div class="wk-ticker-empty">${t('today_no_activity')}</div>`}
-        </div>` : ''}
+        </div>
     </section>`;
 
     /* ── Schmale Leiste direkt unter dem Held: laufende Timer + nicht gebuchte Tage.
@@ -203,7 +201,7 @@ function renderToday(c) {
     html += sideHtml;
 
     /* Individuell konfigurierbare Widgets (siehe HUB-WIDGETS) */
-    if (hubPro) html += hwRenderSection();
+    html += hwRenderSection();
 
     /* Aufgaben über die volle Breite (Timer + offene Tage stehen oben in der Leiste) */
     html += `<div class="wk-today-grid">`;
@@ -328,7 +326,7 @@ function createTodayItemCard(it) {
         <div class="wk-card-foot">
             <div class="wk-card-foot-l"><span class="wk-c-due"><i class="far fa-calendar-alt"></i> ${fmtDate(dueStr)}</span></div>
         </div>
-        ${_riskChip ? `<div class="wk-card-risk" data-ui-min="medium">${_riskChip}</div>` : ''}
+        ${_riskChip ? `<div class="wk-card-risk">${_riskChip}</div>` : ''}
     </div>`;
     return card;
 }

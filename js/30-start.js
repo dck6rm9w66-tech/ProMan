@@ -43,6 +43,8 @@ if(loadedData) {
     if(appData.settings.timeTrackFrom === undefined) appData.settings.timeTrackFrom = '';
     if(!appData.settings.workDayStart) appData.settings.workDayStart = '08:00';
     if(!appData.settings.workDayEnd) appData.settings.workDayEnd = '17:00';
+    /* Ansicht-Modi (Basic/Medium/Pro) gibt es nicht mehr – alter Wert wird entfernt */
+    delete appData.settings.uiMode;
     /* Einmalig: Ganztägige Punkte bekamen ohne eigene Stunden automatisch die Länge des Arbeitstags
        als Dauer (z. B. 9 h) – das zählte fälschlich zum Aufwand. Zurück auf «leer», Aufwand neu summieren. */
     if (!appData.settings.clDurFix1) {
@@ -136,11 +138,11 @@ if(loadedData) {
 initTempPredecessors();
 
 let currentView = appData.settings.views.find(v => !v.hidden && v.id !== 'schedule' && v.id !== 'timeline')?.id || appData.settings.views[0].id;
-if (!uiViewAllowed(currentView)) currentView = uiResolveView(currentView);
+if (!viewAllowed(currentView)) currentView = resolveAllowedView(currentView);
 let plannerSubView = 'schedule';
 let timeSubView = 'tracking';
 let sidebarMgmtOpen = false;
-applyUiMode();
+applyViewAccess();
 try { undoInit(); } catch (e) {}
 /* Admin-Modus: beim Start PIN des aktiven Benutzers abfragen (einmal pro Browser-Tab) */
 if (acNeedsUnlock()) { const _acLockStart = () => acOpenLock(acCurUid()); if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _acLockStart); else setTimeout(_acLockStart, 0); }

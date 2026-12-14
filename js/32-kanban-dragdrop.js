@@ -175,7 +175,7 @@
         const host = col.querySelector('.kanban-cards') || col;
         /* Stack-Erkennung: Cursor im mittleren Drittel einer echten Karte */
         const overCard = under.closest ? under.closest('.task-card') : null;
-        if (overCard && overCard !== drag.srcCard && overCard.style.display !== 'none' && uiAtLeast('medium')) {
+        if (overCard && overCard !== drag.srcCard && overCard.style.display !== 'none') {
             const rr = overCard.getBoundingClientRect();
             const rel = (p.y - rr.top) / rr.height;
             if (rel > 0.34 && rel < 0.66) {

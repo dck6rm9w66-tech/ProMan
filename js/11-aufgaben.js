@@ -64,7 +64,7 @@ function wkActsHtml(type, id, small = false) {
         const tk = (appData.tasks || []).find(x => x.id === id); if (!tk) return '';
         const done = isTaskDone(tk);
         return `<span class="wk-acts" onclick="event.stopPropagation()">`
-            + `<button class="${cls} wk-booktime" data-ui-min="medium" onclick="event.stopPropagation(); quickTrackTime('${id}')" title="${t('today_book_time')}" aria-label="${t('today_book_time')}"><i class="fas fa-stopwatch"></i></button>`
+            + `<button class="${cls} wk-booktime" onclick="event.stopPropagation(); quickTrackTime('${id}')" title="${t('today_book_time')}" aria-label="${t('today_book_time')}"><i class="fas fa-stopwatch"></i></button>`
             + (done
                 ? `<button class="${cls}" onclick="event.stopPropagation(); setTaskState('${id}', 'reopen')" title="${t('btn_reopen')}" aria-label="${t('btn_reopen')}"><i class="fas fa-rotate-left"></i></button>`
                 : `<button class="${cls} wk-act-done" onclick="event.stopPropagation(); setTaskState('${id}', 'complete')" title="${t('btn_complete')}" aria-label="${t('btn_complete')}"><i class="fas fa-check"></i></button>`)
@@ -83,7 +83,7 @@ function wkActsHtml(type, id, small = false) {
    des Punktes automatisch als Notiz ein. (Milestones gehören zu Stacks – darauf lässt sich
    keine Zeit buchen, deshalb gibt es den Knopf nur bei Punkten von Aufgaben.) */
 function clBookBtnHtml(taskId, cpId, extraCls = '') {
-    return `<button class="secondary icon-btn cl-book wk-booktime ${extraCls}" data-ui-min="medium" onclick="event.stopPropagation(); clQuickBook('${taskId}','${cpId}')" title="${t('today_book_time')}" aria-label="${t('today_book_time')}"><i class="fas fa-stopwatch"></i></button>`;
+    return `<button class="secondary icon-btn cl-book wk-booktime ${extraCls}" onclick="event.stopPropagation(); clQuickBook('${taskId}','${cpId}')" title="${t('today_book_time')}" aria-label="${t('today_book_time')}"><i class="fas fa-stopwatch"></i></button>`;
 }
 function clQuickBook(taskId, cpId) {
     const tk = (appData.tasks || []).find(x => x.id === taskId); if (!tk) return;

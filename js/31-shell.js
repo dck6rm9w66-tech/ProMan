@@ -58,9 +58,9 @@
   const NAV_ICONS = ['fa-sun', 'fa-columns', 'fa-sticky-note', 'fa-building', 'fa-stopwatch', 'fa-folder', 'fa-sliders-h', 'fa-clock', 'fa-folder-open', 'fa-list', 'fa-calendar-alt', 'fa-stream',
     'fa-check-square', 'fa-flag', 'fa-users', 'fa-box-open', 'fa-project-diagram', 'fa-magic', 'fa-coins', 'fa-star', 'fa-briefcase', 'fa-bolt', 'fa-heart', 'fa-rocket', 'fa-chart-line', 'fa-layer-group'];
 
-  /* Pro: eigene Belegung der Navigationsleiste (links am Desktop, unten am Handy) */
+  /* Eigene Belegung der Navigationsleiste (links am Desktop, unten am Handy) */
   function customNavActive() {
-    try { return (typeof uiMode === 'function' && uiMode() === 'pro') && Array.isArray(appData.settings.customNav) && appData.settings.customNav.length > 0; } catch (e) { return false; }
+    try { return Array.isArray(appData.settings.customNav) && appData.settings.customNav.length > 0; } catch (e) { return false; }
   }
   function basePlaces() {
     if (!customNavActive()) return PLACES;
@@ -69,10 +69,10 @@
       lenses: (it.lenses || []).map(id => LENS_CATALOG.find(c => c.id === id)).filter(Boolean).map(c => Object.assign({}, c))
     }));
   }
-  /* Ansicht-Modus (Basic/Medium/Pro) + Benutzerrechte: nur erlaubte Linsen, Orte ohne Linse entfallen */
+  /* Benutzerrechte: nur erlaubte Linsen, Orte ohne Linse entfallen */
   function modePlaces() {
     return basePlaces().map(p => Object.assign({}, p, { lenses: p.lenses.filter(l =>
-                  ((typeof uiViewAllowed !== 'function') || uiViewAllowed(l.v)) &&
+                  ((typeof viewAllowed !== 'function') || viewAllowed(l.v)) &&
                   ((typeof acLensAllowed !== 'function') || acLensAllowed(l))) }))
                  .filter(p => p.lenses.length);
   }
@@ -95,7 +95,7 @@
     return modePlaces().map(p => `<button class="wk-tab" data-wkplace="${p.k}">
         <span class="wk-tab-ind"></span><i class="fas ${p.icon}"></i><small>${placeLabel(p)}</small></button>`).join('');
   }
-  /* Nach einem Moduswechsel: Schiene und Tableiste neu bestücken */
+  /* Nach Rechte- oder Navigationsänderung: Schiene und Tableiste neu bestücken */
   function rebuildNav() {
     const rail = $('.wk-rail');
     if (rail) {
@@ -410,7 +410,6 @@
     /* Titel der Schienen-Knöpfe */
     const railNew = document.getElementById('wkRailNew');
     if (railNew) { const lbl = t('wk_new_title'); if (lbl && lbl !== 'wk_new_title') { railNew.title = lbl; railNew.setAttribute('aria-label', lbl); } }
-    try { if (typeof renderUiQuick === 'function') renderUiQuick(); } catch (e) {}
     sync();
   }
 
@@ -419,9 +418,9 @@
     if (typeof window.switchView !== 'function' || window.switchView.__wk) return false;
     const inner = window.switchView;
     const wrapped = function () {
-      /* Ansicht-Modus: ausgeblendete Ansicht → nächstliegende erlaubte */
-      if (arguments.length && typeof uiResolveView === 'function') {
-        const target = uiResolveView(arguments[0]);
+      /* Benutzerrechte: nicht erlaubte Ansicht → nächstliegende erlaubte */
+      if (arguments.length && typeof resolveAllowedView === 'function') {
+        const target = resolveAllowedView(arguments[0]);
         if (target !== arguments[0]) { arguments[0] = target; }
       }
       const r = inner.apply(this, arguments);

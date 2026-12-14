@@ -173,11 +173,11 @@ async function acUnlock() {
     acAfterUserChange(changed);
 }
 function acAfterUserChange(changed) {
-    applyUiMode();
+    applyViewAccess();
     try { if (window.Shell) window.Shell.rebuildNav(); } catch (e) {}
     try { if (typeof renderSettings === 'function' && document.getElementById('settingsModal').classList.contains('active')) renderSettings(); } catch (e) {}
     try { if (typeof updateActiveUserIcon === 'function') updateActiveUserIcon(); } catch (e) {}
-    if (!uiViewAllowed(currentView)) switchView(uiResolveView(currentView)); else renderView();
+    if (!viewAllowed(currentView)) switchView(resolveAllowedView(currentView)); else renderView();
     if (changed) { const u = (appData.users || []).find(x => x.id === acCurUid()); showToast(_tf('ac_now_user', { n: u ? u.name : '' }), 'success'); }
 }
 function acLockNow() { acSetSession(null); acOpenLock(acCurUid()); }
@@ -247,13 +247,13 @@ async function acEnable() {
     (appData.users || []).forEach(u => { acEntry(u.id); });
     const mine = acEntry(me); mine.role = 'admin'; mine.pin = await acHashPin(me, a);
     acc.enabled = true; acc.version = 1;
-    acSetSession(me); saveToLocal(true); applyUiMode();
+    acSetSession(me); saveToLocal(true); applyViewAccess();
     try { window.Shell.rebuildNav(); } catch (e) {}
     showToast(_t('ac_enabled'), 'success'); renderAccessPanel(); renderMyAccess();
 }
 function acDisable() {
     if (!confirm(_t('ac_disable_confirm'))) return;
-    acData().enabled = false; acSetSession(null); saveToLocal(true); applyUiMode();
+    acData().enabled = false; acSetSession(null); saveToLocal(true); applyViewAccess();
     try { window.Shell.rebuildNav(); } catch (e) {}
     showToast(_t('ac_disabled')); renderAccessPanel(); renderMyAccess();
 }
@@ -261,7 +261,7 @@ function acSetRole(uid, role) {
     const u = acEntry(uid);
     if (u.role === 'admin' && role !== 'admin' && acAdmins().length <= 1) return showToast(_t('ac_last_admin'), 'error');
     if (role === 'admin' && !u.pin) { acPinEdit = uid; acOpenUser = uid; renderAccessPanel(); return showToast(_t('ac_admin_needs_pin'), 'info'); }
-    u.role = role; saveToLocal(true); applyUiMode(); try { window.Shell.rebuildNav(); } catch (e) {} renderAccessPanel();
+    u.role = role; saveToLocal(true); applyViewAccess(); try { window.Shell.rebuildNav(); } catch (e) {} renderAccessPanel();
 }
 function acToggleView(uid, id) {
     const u = acEntry(uid);

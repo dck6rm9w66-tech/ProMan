@@ -496,9 +496,7 @@ const AI_ENT_TYPES = ['auto', 'task', 'stack', 'combo'];
 async function aiTasksFromText(prefill, back) {
     if (!(await aiReady())) return;
     aiSetBack(back);
-    const canStack = typeof uiAtLeast !== 'function' || uiAtLeast('medium');
-    if (!canStack) _aiEntForce = 'task';
-    const seg = canStack ? `<div class="ai-seg" role="tablist">${AI_ENT_TYPES.map(k => `<button type="button" class="ai-seg-btn ${_aiEntForce === k ? 'is-on' : ''}" onclick="_aiEntForce='${k}'; this.parentElement.querySelectorAll('.ai-seg-btn').forEach(b=>b.classList.toggle('is-on', b===this))">${escapeHtml(_t('ai_e_' + k))}</button>`).join('')}</div>` : '';
+    const seg = `<div class="ai-seg" role="tablist">${AI_ENT_TYPES.map(k => `<button type="button" class="ai-seg-btn ${_aiEntForce === k ? 'is-on' : ''}" onclick="_aiEntForce='${k}'; this.parentElement.querySelectorAll('.ai-seg-btn').forEach(b=>b.classList.toggle('is-on', b===this))">${escapeHtml(_t('ai_e_' + k))}</button>`).join('')}</div>`;
     aiOpen(_t('ai_a_tasks'), `${seg}<label class="ai-label" for="aiTxt">${escapeHtml(_t('ai_tasks_label'))}</label>
         <textarea id="aiTxt" class="ai-textarea" rows="8" placeholder="${escapeHtml(_t('ai_tasks_ph'))}">${escapeHtml(prefill || '')}</textarea>
         <p class="ai-tip"><i class="fas fa-lightbulb"></i> ${escapeHtml(_t('ai_tasks_tip'))}</p>`,
@@ -568,9 +566,7 @@ function aiNormComboTask(t, src) {
         ...aiCheckDates(t, src), notes: String(t.notes || '').trim(), items: aiNormItems(t.checklist, src), links: aiNormLinks(t.links, ''), inferred: new Set() };
 }
 function aiEntNorm(x, src, force) {
-    const canStack = typeof uiAtLeast !== 'function' || uiAtLeast('medium');
     let type = force !== 'auto' ? force : (['stack', 'combo'].includes(x.type) ? x.type : 'task');
-    if (!canStack) type = 'task';
     const st = aiMatch(appData.projectStacks, x.stack), us = aiMatch(appData.users, x.assignee), sh = aiMatch(appData.stakeholders, x.stakeholder);
     const bk = aiMatch((appData.buckets || []).map(b => ({ name: b })), x.bucket);
     const e = {
@@ -862,7 +858,7 @@ function aiLinksHtml(sc, links) {
 function aiEntPreview() {
     const e = _aiEnt; if (!e) return;
     const isTask = e.type === 'task', isCombo = e.type === 'combo';
-    const med = typeof uiAtLeast !== 'function' || uiAtLeast('medium'), pro = typeof uiAtLeast !== 'function' || uiAtLeast('pro');
+    const med = true, pro = true;
     const sug = k => e.inferred.has(k) ? `<i class="fas fa-wand-magic-sparkles ai-sug" title="${escapeHtml(_t('ai_suggested'))}"></i>` : '';
     const opt = (list, cur, none) => (none !== null ? `<option value="">${escapeHtml(none)}</option>` : '') + list.map(([v, l]) => `<option value="${escapeHtml(v)}" ${v === cur ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('');
     const sel = (key, list, none) => `<select onchange="_aiEnt.${key}=this.value">${opt(list, e[key], none)}</select>`;
@@ -1354,10 +1350,13 @@ function aiShortLine(t, dateLabel) {
 }
 function aiCapLines(arr, mk, max) { const out = arr.slice(0, max).map(mk); if (arr.length > max) out.push(`- … und ${arr.length - max} weitere`); return out.join('\n') || '(keine)'; }
 /* Verlaufseinträge einer Aufgabe im Zeitraum («[Note | 03.12.2026, 10:15] …») */
-function aiHistInPeriod(t, s, e, max) {
+/* Von Workflows/KI geschriebene Verlaufszeilen (Bericht verschickt, KI hat ergänzt …) sind keine Bearbeitung */
+function aiIsAutoLine(txt) { return /\((Workflow|workflow)\)\s*\.?\s*$|\(Workflow\)[:.]|per E-Mail an .+ gesendet|emailed to |envoyé par e-mail/.test(String(txt || '')); }
+function aiHistInPeriod(t, s, e, max, realOnly) {
     const out = [];
     String(t.notes || '').split('\n').forEach(l => {
         const m = l.match(/^\[[^|\]]*\|\s*(\d{1,2})[./](\d{1,2})[./](\d{4})[^\]]*\]\s*(.*)$/); if (!m || !m[4].trim()) return;
+        if (realOnly && aiIsAutoLine(m[4])) return;
         const d = new Date(+m[3], +m[2] - 1, +m[1]); if (d >= s && d < e) out.push(`${+m[1]}.${+m[2]}.: ${aiClip(m[4].trim(), 90)}`);
     });
     return out.slice(-(max || 3));
@@ -1391,13 +1390,45 @@ function aiTailRender(secs, room) {
 function aiMiniDate(d) { if (!d) return ''; const [y, m, dd] = String(d).slice(0, 10).split('-'); return `${dd}.${m}.` + (y !== String(new Date().getFullYear()) ? y.slice(2) : ''); }
 /* Kurzname für kompakte Listen; bei nur einer Person entfällt er ganz */
 function aiShortUser(id) { if ((appData.users || []).length <= 1) return ''; const n = aiUserName(id); return n ? n.split(' ')[0] : ''; }
+/* Seit wann pausiert? Letzte Verlaufszeile «… → Pausiert» bzw. «Pausiert» (Aufgabe oder Stack) */
+function aiPausedSince(t) {
+    const re = /^\[[^|\]]*\|\s*(\d{1,2})[./](\d{1,2})[./](\d{4})[^\]]*\]\s*(.*)$/;
+    const find = txt => { let d = ''; String(txt || '').split('\n').forEach(l => { const m = l.match(re); if (m && /(→\s*(Pausiert|Paused|En pause)|^\s*(Pausiert|Paused|En pause)\b)/i.test(m[4])) d = `${m[1].padStart(2, '0')}.${m[2].padStart(2, '0')}.${m[3]}`; }); return d; };
+    if (t.isPaused || t.status === PAUSED_STATUS_ID) return find(t.notes);
+    const st = aiStackOf(t); return st ? find(st.history) : '';
+}
+/* Eigener, immer vollständiger Abschnitt für pausierte Aufgaben (steht vor allen Stack-Blöcken,
+   fällt nie dem Platz zum Opfer). Ähnliche Einträge bleiben einzelne Zeilen – kleine Modelle neigen
+   sonst dazu, zwei fast gleiche Aufgaben zu einer zusammenzufassen. */
+function aiPausedBlock(list, opts) {
+    if (!list.length) return '';
+    const o = opts || {}, many = list.length > 8, due = t => aiTaskDue(t) || '';
+    const lines = list.slice().sort((a, b) => (due(a) || '9999').localeCompare(due(b) || '9999') || String(a.projectName).localeCompare(String(b.projectName))).map((t, i) => {
+        const sn = aiStackName(t.projectStackId), cl = t.checklist || [], openCl = cl.filter(c => !c.done);
+        const since = aiPausedSince(t), last = aiActDates(t).last, sh = aiShName(t.stakeholderId || aiStackOf(t).stakeholderId);
+        const dd = v => many ? aiMiniDate(v) : String(v).slice(0, 10).split('-').reverse().join('.');
+        if (many) {   /* viele: eine knappe Zeile je Aufgabe – Vollständigkeit vor Details */
+            return `${i + 1}. ${aiClip(t.projectName, 50)}${sn ? ' [' + aiClip(sn, 24) + ']' : ''} – seit ${since ? since.slice(0, 6) : '?'}${!(t.isPaused || t.status === PAUSED_STATUS_ID) ? ' (Stack)' : ''} · ${due(t) ? 'fällig ' + dd(due(t)) + (o.warnBefore && due(t) < o.warnBefore ? '!' : '') : 'o. Termin'}${cl.length ? ` · ${cl.length - openCl.length}/${cl.length}` : ''} · ${last ? 'zul. ' + aiMiniDate(aiIso(new Date(last))) : 'nie bearb.'}`;
+        }
+        const bits = [
+            'pausiert' + (since ? ' seit ' + since : '') + (!(t.isPaused || t.status === PAUSED_STATUS_ID) ? ' (über den Stack)' : ''),
+            due(t) ? 'fällig ' + dd(due(t)) + (o.warnBefore && due(t) < o.warnBefore ? ' (Termin im/vor dem Zeitraum!)' : '') : 'ohne Termin',
+            aiUserName(t.assigneeId) || '',
+            cl.length ? `Checkliste ${cl.length - openCl.length}/${cl.length}` + (openCl.length ? ', offen: ' + openCl.slice(0, 4).map(c => aiClip(c.title, 40)).join('; ') : '') : '',
+            last ? 'zuletzt bearbeitet ' + dd(aiIso(new Date(last))) : 'nie bearbeitet',
+        ].filter(Boolean).join(' · ');
+        const desc = aiClip(aiPlain(t.description || ''), 140);
+        return `${i + 1}. ${aiClip(t.projectName, 70)}${sn ? ' [' + aiClip(sn, 40) + ']' : ' [ohne Stack]'}${sh ? ' (' + sh + ')' : ''} – ${bits}${desc ? '\n   Inhalt: ' + desc : ''}`;
+    });
+    return `PAUSIERTE AUFGABEN (${list.length}) – jede einzeln nennen, auch wenn sich Einträge ähneln${many ? ' (Format: Name [Stack] – pausiert seit · fällig · Checkliste erledigt/gesamt · zuletzt bearbeitet; «!» = Termin im/vor dem Zeitraum)' : ''}:\n${lines.join('\n')}`;
+}
 /* Pausiert = selbst pausiert ODER der Stack ist pausiert */
 function aiIsPaused(t) { if (t.isPaused || t.status === PAUSED_STATUS_ID) return true; const s = aiStackOf(t); return !!(s && s.status === 'paused'); }
 /* Erste und letzte Aktivität einer Aufgabe (Verlauf, Zeitbuchungen, Abschluss) in ms – «first» ≈ angelegt */
 function aiActDates(t) {
     let first = 0, last = 0;
     const put = ms => { if (!ms || isNaN(ms)) return; if (!first || ms < first) first = ms; if (ms > last) last = ms; };
-    String(t.notes || '').split('\n').forEach(l => { const m = l.match(/^\[[^|\]]*\|\s*(\d{1,2})[./](\d{1,2})[./](\d{4})/); if (m) put(new Date(+m[3], +m[2] - 1, +m[1], 12).getTime()); });
+    String(t.notes || '').split('\n').forEach(l => { if (aiIsAutoLine(l)) return; const m = l.match(/^\[[^|\]]*\|\s*(\d{1,2})[./](\d{1,2})[./](\d{4})/); if (m) put(new Date(+m[3], +m[2] - 1, +m[1], 12).getTime()); });
     (appData.timeLogs || []).forEach(l => { if (l.taskId === t.id && l.date) put(new Date(String(l.date).slice(0, 10) + 'T12:00').getTime()); });
     if (t.completedAt) put(t.completedAt);
     return { first, last };
@@ -1440,7 +1471,7 @@ function aiPeriodData(p) {
     const hours = logs.reduce((a, l) => a + (parseFloat(l.hours) || 0), 0);
     const inP = ms => ms >= P.s.getTime() && ms < P.e.getTime();
     /* Bearbeitet = Zeit erfasst ODER Verlaufseintrag im Zeitraum (Status, Termine, Checkliste …) */
-    const worked = t => logsBy.has(t.id) || aiHistInPeriod(t, P.s, P.e, 1).length > 0;
+    const worked = t => logsBy.has(t.id) || aiHistInPeriod(t, P.s, P.e, 1, true).length > 0;
     /* Zum Ende des Ausgewertungsfensters noch offen (bei vergangenen Zeiträumen auch später Erledigte) */
     const openAtEnd = t => !isTaskDone(t) || (t.completedAt && t.completedAt >= P.e.getTime());
     const existed = t => { const f = aiActDates(t).first; return !f || f < P.e.getTime(); };
@@ -1464,7 +1495,7 @@ function aiPeriodData(p) {
     /* Stacks im Filter: pausiert bzw. ohne jede Bearbeitung im Zeitraum */
     const stacksIn = (appData.projectStacks || []).filter(s => (!p.sh || s.stakeholderId === p.sh) && (!p.bucket || s.bucket === p.bucket));
     const stTasks = s => (appData.tasks || []).filter(t => t.projectStackId === s.id);
-    const stWorked = s => stTasks(s).some(t => worked(t) || (t.completedAt && inP(t.completedAt))) || aiHistInPeriod({ notes: s.history || '' }, P.s, P.e, 1).length > 0;
+    const stWorked = s => stTasks(s).some(t => worked(t) || (t.completedAt && inP(t.completedAt))) || aiHistInPeriod({ notes: s.history || '' }, P.s, P.e, 1, true).length > 0;
     const openStacks = stacksIn.filter(s => s.status !== 'completed');
     const stState = s => s.status === 'paused' ? 'PAUSIERT' : (s.startDate && String(s.startDate).slice(0, 10) >= eIso) ? 'geplant, Start erst ' + String(s.startDate).slice(0, 10) : stWorked(s) ? 'im Zeitraum bearbeitet' : 'im Zeitraum NICHT bearbeitet';
     const pausedStacks = openStacks.filter(s => s.status === 'paused');
@@ -1478,20 +1509,20 @@ function aiPeriodData(p) {
     const head = `Bericht: ${_t('ai_r_' + p.kind)} – ${aiPeriodTitle(P0)} (${fmtD(sIso)} bis ${fmtD(aiIso(new Date(P.e.getTime() - 864e5)))}${P.current ? ' = heute' : ''})${P.current ? `\nWICHTIG: Der Zeitraum läuft noch bis ${fmtD(aiIso(new Date(P0.e.getTime() - 864e5)))}. Ausgewertet ist nur bis heute (${fmtD(today)}); nichts nach heute ist geschehen. Nicht als abgeschlossen bezeichnen.` : ''}
 ${filt ? 'Filter: ' + filt : 'Filter: keiner (alle Aufgaben)'}
 Kennzahlen: ${done.length} erledigt im Zeitraum · ${started.length} gestartet · ${dueOpen.length} im Zeitraum fällig und noch offen · ${overdue.length} überfällig · ${active.length} weitere in Arbeit · ${paused.length} pausiert · ${idle.length} offen, aber im Zeitraum nicht bearbeitet${later.length ? ` (davon ${later.length} noch nicht gestartet)` : ''} · ${openAll.length} offen insgesamt${hours ? ' · ' + aiFmtH(hours) + ' h erfasst' : ''}
-Offene Stacks (${openStacks.length}; davon ${pausedStacks.length} pausiert, ${idleStacks.length} im Zeitraum nicht bearbeitet) – vollständige Liste:
+${paused.length ? aiPausedBlock(paused) + '\n' : ''}Offene Stacks (${openStacks.length}; davon ${pausedStacks.length} pausiert, ${idleStacks.length} im Zeitraum nicht bearbeitet) – vollständige Liste:
 ${openStacks.slice(0, 40).map(stLine).join('\n') || '(keine)'}${openStacks.length > 40 ? `\n- … und ${openStacks.length - 40} weitere` : ''}`.trim();
     /* Nach Stack gruppieren – jeder Stack mit Kopfzeile und ausführlichen Aufgabenzeilen */
     const groups = new Map();
     const add = (t, kind) => { const k = t.projectStackId || ''; if (!groups.has(k)) groups.set(k, { done: [], due: [], over: [], act: [], paused: [], idle: [], next: [], h: 0 }); groups.get(k)[kind].push(t); };
     done.forEach(t => add(t, 'done')); dueOpen.filter(t => !overdue.includes(t)).forEach(t => add(t, 'due')); overdue.forEach(t => add(t, 'over')); active.forEach(t => add(t, 'act'));
-    paused.forEach(t => add(t, 'paused')); idle.forEach(t => add(t, 'idle')); upcoming.forEach(t => add(t, 'next'));
+    idle.forEach(t => add(t, 'idle')); upcoming.forEach(t => add(t, 'next'));   /* Pausiertes steht vollständig im eigenen Abschnitt oben */
     logs.forEach(l => { const t = tasks.find(x => x.id === l.taskId); if (t && groups.has(t.projectStackId || '')) groups.get(t.projectStackId || '').h += parseFloat(l.hours) || 0; });
     /* Aktive Stacks zuerst; Stacks, in denen nur Pausiertes/Liegengebliebenes steckt, danach */
     const score = g => g.done.length * 2 + g.h + g.over.length * 2 + g.act.length + g.due.length + (g.paused.length + g.idle.length) * 0.1;
     const order = [...groups.entries()].sort((a, b) => score(b[1]) - score(a[1]));
     /* Pausiertes und Liegengebliebenes darf nie wegfallen: Platz für eine kompakte Restliste reservieren */
     const total = aiBudget('report');
-    const tailAll = paused.map(t => compact(t, 'paused')).concat(idle.map(t => compact(t, 'idle')));
+    const tailAll = idle.map(t => compact(t, 'idle'));
     const reserve = Math.min(tailAll.reduce((a, l) => a + l.length + 1, 0) + 120, Math.round(total * 0.6));
     let out = '';
     /* Passt die Restliste nicht vollständig, Details oben schrittweise kürzen (nie die Aufzählung) */
@@ -1535,7 +1566,7 @@ ${openStacks.slice(0, 40).map(stLine).join('\n') || '(keine)'}${openStacks.lengt
             blocks.push(block); used += block.length + 1;
         }
         /* Kompakte Restliste: alle pausierten und nicht bearbeiteten Aufgaben, die oben keinen Platz fanden */
-        const restP = paused.filter(t => !shown.has(t.id)), restI = idle.filter(t => !shown.has(t.id));
+        const restP = [], restI = idle.filter(t => !shown.has(t.id));   /* Pausiertes steht schon vollständig oben */
         let tail = '', tUsed = 0, tCut = 0;
         const mk = (t, kind) => ({ t, line: compact(t, kind), mini: aiClip(t.projectName, 40) + ' (' + [kind === 'paused' ? 'pausiert' : '', notYet(t) ? 'Start ' + aiMiniDate(t.startDate) : '', due(t) ? 'fällig ' + aiMiniDate(due(t)) : 'o. Termin'].filter(Boolean).join(', ') + ')' });
         const tt = aiTailRender([
@@ -1601,6 +1632,7 @@ Kennzahlen: ${dueIn.length} Aufgaben fällig · ${startIn.length} starten · ${r
 Kapazität im Zeitraum:\n${capLines.map(c => `- ${aiUserName(c.u) || '—'}: ${aiFmtH(c.cap)} h verfügbar${c.absH ? ` (nach ${aiFmtH(c.absH)} h Abwesenheit)` : ''}, davon ${aiFmtH(c.load)} h mit Aufgaben verplant (${c.pct} %)${c.pct > 100 ? ' – ÜBERLASTET' : c.pct > 85 ? ' – knapp' : ''}`).join('\n') || '(keine)'}
 ${msLines.length ? 'Meilensteine im Zeitraum:\n' + msLines.slice(0, 15).map(x => `- ${String(x.c.startDate).slice(0, 10)}: ${aiClip(x.c.title, 60)} [${aiClip(x.s.name, 40)}]`).join('\n') : ''}`
         + `\nWeitere offene Aufgaben außerhalb des Zeitraums: ${pausedF.length} pausiert · ${beforeF.length} schon vorher fällig · ${laterF.length} später geplant · ${noDateF.length} ohne Termin${otherF.length ? ' · ' + otherF.length + ' sonstige' : ''} (vollständige Liste am Ende)`
+        + (pausedF.length ? '\n' + aiPausedBlock(pausedF, { warnBefore: eIso }) : '')
         + `\nOffene Stacks (${stacksF.length}; davon ${pausedStacksF.length} pausiert) – vollständige Liste:\n` + (stacksF.slice(0, 40).map(stLineF).join('\n') || '(keine)') + (stacksF.length > 40 ? `\n- … und ${stacksF.length - 40} weitere` : '');
     const groups = new Map();
     const add = (t, k) => { const g = t.projectStackId || ''; if (!groups.has(g)) groups.set(g, { due: [], start: [], run: [] }); groups.get(g)[k].push(t); };
@@ -1609,7 +1641,7 @@ ${msLines.length ? 'Meilensteine im Zeitraum:\n' + msLines.slice(0, 15).map(x =>
     const total = aiBudget('report');
     const mkF = (t, extra, tag) => ({ t, line: compactF(t, extra), mini: aiClip(t.projectName, 40) + ' (' + [tag || '', st(t) ? 'Start ' + aiMiniDate(st(t)) : '', due(t) ? 'fällig ' + aiMiniDate(due(t)) : 'o. Termin'].filter(Boolean).join(', ') + ')' });
     const tailSecs = [
-        ['Pausiert (ruht – Termine prüfen)', pausedF.map(t => mkF(t, 'PAUSIERT' + (!(t.isPaused || t.status === PAUSED_STATUS_ID) ? ' (Stack)' : '') + (due(t) && due(t) < eIso ? ' – Termin im/vor dem Zeitraum!' : ''), 'pausiert'))],
+        /* Pausiertes steht vollständig im eigenen Abschnitt im Kopf */
         ['Später geplant (nach dem Zeitraum, auch weit in der Zukunft)', laterF.map(t => mkF(t, ''))],
         ['Offen ohne Termin', noDateF.map(t => mkF(t, ''))],
         ['Schon vor dem Zeitraum fällig, noch offen', beforeF.map(t => mkF(t, ''))],
@@ -1682,7 +1714,7 @@ Der Berichtszeitraum liegt in der ZUKUNFT – schreibe eine Vorschau (was geplan
 ## Überblick – 2–3 Sätze: was ansteht (Kennzahlen) und wie die Auslastung aussieht.
 ## Kapazität – pro Person verfügbare und verplante Stunden; Überlastung oder Engpässe klar benennen.
 Danach pro Stack aus den Daten ein Abschnitt «### Stackname» mit Stichpunkten: fällige Aufgaben und Meilensteine mit Datum und Zuständigen, was startet, welche Punkte im Zeitraum geplant sind.
-## Pausiert – pausierte Aufgaben und Stacks aus den Daten, besonders solche mit Termin im oder vor dem Zeitraum; Hinweis, ob sie fortgesetzt werden müssen. Weglassen, wenn keine.
+## Pausiert – jede Aufgabe aus «PAUSIERTE AUFGABEN» einzeln (gleiche Anzahl wie dort, ähnliche nicht zusammenfassen) sowie pausierte Stacks; besonders solche mit Termin im oder vor dem Zeitraum, mit Hinweis, ob sie fortgesetzt werden müssen. Weglassen, wenn keine.
 ## Später geplant & ohne Termin – alle Aufgaben und Stacks aus der Restliste und Stack-Liste, die nach dem Zeitraum liegen (auch weit in der Zukunft), schon vorher fällig sind oder keinen Termin haben: vollständig als knappe Aufzählung mit Datum; lange nicht Bearbeitetes markieren. Weglassen, wenn keine.
 ## Risiken & Vorbereitung – z. B. Überlastung, Aufgaben ohne Aufwandsschätzung, heute schon Überfälliges, Häufung von Terminen; konkrete Hinweise, was vorher erledigt oder früher gestartet werden sollte.
 Lass leere Punkte weg. Erfinde keine Termine.`;
@@ -1693,7 +1725,7 @@ Danach pro Stack aus den Daten ein Abschnitt «### Stackname» (Reihenfolge wie 
 - Stand: Fortschritt (z. B. Aufgaben x/y, Meilensteine), nächster Meilenstein, erfasste Stunden.
 - Erledigt: jede erledigte Aufgabe mit dem, was konkret umgesetzt wurde (Checklistenpunkte, Inhalt, Verlauf), Datum und Zuständigen.
 - Offen & nächste Schritte: fällige oder laufende Aufgaben mit offenen Punkten, Fälligkeit und Zuständigen.
-- Pausiert: jede pausierte Aufgabe mit Zuständigen und – falls aus Inhalt oder Verlauf erkennbar – dem Grund; «zuletzt bearbeitet» nennen.
+- Pausiert: jede Aufgabe aus «PAUSIERTE AUFGABEN» einzeln (gleiche Anzahl wie dort!), mit «pausiert seit», Fälligkeit und – falls aus Inhalt oder Verlauf erkennbar – dem Grund. Ähnliche Aufgaben nicht zusammenfassen.
 - Liegen geblieben: offene Aufgaben, die im Zeitraum nicht bearbeitet wurden, mit Fälligkeit und «zuletzt bearbeitet».
 - Risiken: Überfälliges, lange Liegengebliebenes – nur wenn vorhanden.
 ## Pausiert & liegen geblieben – pausierte Stacks und offene Stacks ohne Bearbeitung im Zeitraum (aus dem Datenkopf), je mit kurzer Einordnung; weglassen, wenn keine.
