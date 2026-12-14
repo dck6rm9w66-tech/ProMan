@@ -306,6 +306,65 @@ function clQuickAdd(input) {
     clRefresh(cont);
 }
 
+/* Sofort-Zeile: Sobald in «Punkt hinzufügen» getippt wird, entsteht der Punkt als richtige Zeile und
+   der Cursor wandert mit dem Text hinein. So sind Datum, Uhrzeit, Stunden und Zuständig schon
+   während des Schreibens bedienbar – Enter ist nicht mehr nötig (springt aber weiterhin zur
+   nächsten Schnellerfassung). Bleibt der Titel leer und ist nichts eingetragen, verschwindet
+   die Zeile beim Verlassen wieder. */
+const _clDrafts = new Set();
+function clFocusTitle(inp) {
+    if (!inp) return;
+    try { inp.focus({ preventScroll: true }); const n = inp.value.length; inp.setSelectionRange(n, n); } catch (e) {}
+}
+function clQuickDraft(input) {
+    const text = input.value || ''; if (!text.trim()) return;
+    const ptype = input.dataset.parentType, pid = input.dataset.parentId;
+    const id = generateId();
+    if (ptype && pid) {
+        const parent = clEnt(ptype, pid); if (!parent) return;
+        if (!Array.isArray(parent.checklist)) parent.checklist = [];
+        parent.checklist.push({ id, done: false, title: text, dueDate: '', assigneeId: '', predecessors: [] });
+        logActivity('fa-plus', t('act_cp_added').replace('{k}', ptype === 'stack' ? t('act_ms') : t('act_cp')).replace('{n}', parent.name || parent.projectName || ''));
+        saveToLocal(true);
+        input.value = '';
+        _clDrafts.add(id);
+        clRerender(0);
+        const row = document.querySelector(`.checklist-item[data-id="${id}"]`);
+        clFocusTitle(row && row.querySelector('.cl-title'));
+        return;
+    }
+    const cont = document.getElementById(input.dataset.target); if (!cont) return;
+    const row = clModalRowEl({ id, title: text, done: false }, input.dataset.kind || 'task');
+    row.dataset.draft = '1';
+    cont.appendChild(row);
+    input.value = '';
+    clRun(row, { opacity: [0, 1], y: [-6, 0] }, { spring: clS('base') });
+    clRefresh(cont);
+    clFocusTitle(row.querySelector('.cl-title'));
+}
+/* Leere Sofort-Zeile ohne weitere Angaben beim Verlassen entfernen */
+function clDropEmptyDraft(row) {
+    if (!row || !row.isConnected) return;
+    if (row.contains(document.activeElement)) return;   /* Fokus ist nur in ein anderes Feld der Zeile gewandert */
+    const title = ((row.querySelector('.cl-title') || {}).value || '').trim();
+    const info = clRowInfo(row);
+    const isDraft = row.dataset.draft === '1' || (info && _clDrafts.has(info.item.id));
+    if (!isDraft) return;
+    if (title) { delete row.dataset.draft; if (info) _clDrafts.delete(info.item.id); return; }
+    const filled = ['.cl-start-date', '.cl-dur-hours'].some(sel => ((row.querySelector(sel) || {}).value || '') !== '') || ((row.querySelector('.cl-assignee') || {}).value || '') !== '';
+    if (filled) return;
+    if (info) { _clDrafts.delete(info.item.id); info.parent.checklist.splice(info.idx, 1); saveToLocal(true); clRerender(0); return; }
+    const cont = row.parentNode; row.remove(); if (typeof clSumDuration === 'function') clSumDuration(); clRefresh(cont);
+}
+document.addEventListener('input', e => {
+    const el = e.target;
+    if (el.classList && el.classList.contains('cl-quick') && !e.isComposing && (el.value || '').trim()) clQuickDraft(el);
+});
+document.addEventListener('compositionend', e => {
+    const el = e.target;
+    if (el.classList && el.classList.contains('cl-quick') && (el.value || '').trim()) clQuickDraft(el);
+});
+
 /* ---------- Löschen: zuklappen, Rückgängig ---------- */
 let _clModalDel = null;
 function clCollapse(row, done) {
@@ -387,6 +446,7 @@ document.addEventListener('click', e => {
 document.addEventListener('focusout', e => {
     const el = e.target; if (!el.closest || !el.closest('.checklist-item.clr')) return;
     if (el.classList.contains('cl-title')) clCommitTitle(el);
+    { const row = el.closest('.checklist-item.clr'); setTimeout(() => clDropEmptyDraft(row), 0); }
     if (el.classList.contains('cl-start-date') || el.classList.contains('cl-start-time')) {
         const chip = el.closest('.clr-chip'); if (chip && !el.value) chip.classList.remove('is-editing');
     }

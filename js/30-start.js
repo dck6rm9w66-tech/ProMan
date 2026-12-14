@@ -43,6 +43,25 @@ if(loadedData) {
     if(appData.settings.timeTrackFrom === undefined) appData.settings.timeTrackFrom = '';
     if(!appData.settings.workDayStart) appData.settings.workDayStart = '08:00';
     if(!appData.settings.workDayEnd) appData.settings.workDayEnd = '17:00';
+    /* Einmalig: Ganztägige Punkte bekamen ohne eigene Stunden automatisch die Länge des Arbeitstags
+       als Dauer (z. B. 9 h) – das zählte fälschlich zum Aufwand. Zurück auf «leer», Aufwand neu summieren. */
+    if (!appData.settings.clDurFix1) {
+        try {
+            const _st = appData.settings, _toMin = v => { const [h, m] = String(v || '').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+            const _day = Math.max(0, _toMin(_st.workDayEnd) - _toMin(_st.workDayStart));
+            const _fix = list => { let n = 0; (list || []).forEach(c => { if (c && c.allDay && _day > 0 && parseInt(c.duration, 10) === _day) { c.duration = 0; n++; } }); return n; };
+            (appData.tasks || []).forEach(t => {
+                if (!_fix(t.checklist)) return;
+                /* Gesamtaufwand nur neu rechnen, wenn die eigene Schätzung (Basis) bekannt ist – wie beim Speichern im Dialog */
+                if (t.estimatedTimeBase === undefined) return;
+                const base = parseFloat(t.estimatedTimeBase) || 0;
+                const after = (t.checklist || []).reduce((a, c) => a + (parseInt(c.duration, 10) || 0), 0);
+                t.estimatedTime = (base || after) ? String(Number((base + after / 60).toFixed(2))) : '';
+            });
+            (appData.projectStacks || []).forEach(s => _fix(s.checklist));
+        } catch (e) { console.warn('clDurFix1', e); }
+        appData.settings.clDurFix1 = true;
+    }
     /* Altlast: das Onboarding schrieb Uhrzeiten in timeTrackFrom/timeTrackTo, die Einstellungen
        nutzen timeTrackFrom aber als Datum („Prüfung ab"). Uhrzeiten → Arbeitsbeginn/-ende. */
     {

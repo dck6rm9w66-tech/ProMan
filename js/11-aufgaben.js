@@ -213,16 +213,16 @@ function computeChecklistSchedule(sDateVal, sTimeVal, durationMin) {
     const isAllDay = !sTimeVal;
     const startTime = sTimeVal || getWorkDayStart();
 
-    let dur = parseInt(durationMin, 10) || 0;
-    if (isAllDay && dur <= 0) {
-        /* Ganztägig: von Arbeitsbeginn bis Arbeitsende laut Einstellungen */
-        dur = Math.max(0, _hhmmToMin(getWorkDayEnd()) - _hhmmToMin(getWorkDayStart()));
-    }
+    /* duration = nur, was der User als Stunden einträgt (leer bleibt leer, zählt nicht zum Aufwand).
+       Ganztägig ohne Dauer belegt im Kalender trotzdem den Arbeitstag (span) – früher wurde diese
+       Länge (z. B. 9 h) als Dauer gespeichert und erschien dann im Stundenfeld. */
+    const dur = parseInt(durationMin, 10) || 0;
+    const span = (isAllDay && dur <= 0) ? Math.max(0, _hhmmToMin(getWorkDayEnd()) - _hhmmToMin(getWorkDayStart())) : dur;
 
     const base = new Date(sDateVal + 'T' + startTime);
     if (isNaN(base.getTime())) return { startDate: sDateVal, dueDate: '', duration: dur, allDay: isAllDay };
 
-    const end = new Date(base.getTime() + dur * 60000);
+    const end = new Date(base.getTime() + span * 60000);
     const fmt = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
     return { startDate: sDateVal + 'T' + startTime, dueDate: fmt(end), duration: dur, allDay: isAllDay };
 }
