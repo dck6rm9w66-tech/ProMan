@@ -243,7 +243,53 @@ async function aiDownloadModel(onProgress) {
 }
 
 /* Kernaufruf: Text (oder JSON bei schema) erzeugen */
+/* ---------- Schutz vor Endlosschleifen ----------
+   Kleine Modelle (v. a. die KI im Browser) wiederholen bei langen Aufzählungen gelegentlich dieselbe Zeile,
+   bis sie abstürzen. Wiederholt sich eine Zeile dreimal (oder dieselbe Aufgabe in vielen Zeilen), wird die
+   Ausgabe angehalten und um die Wiederholungen bereinigt. */
+function aiLineKey(l) { return String(l).toLowerCase().replace(/^[\s>*•\-–\d.)]+/, '').replace(/\*\*|__|`/g, '').replace(/\s+/g, ' ').trim(); }
+/* Index der ersten Zeile, ab der sich ein Muster festfährt: derselbe Block aus 1–6 Zeilen dreimal direkt
+   hintereinander, oder vier Listenzeilen in Folge zur selben Aufgabe («TraTa – 2 h», «TraTa – 2,5 h» …). */
+function aiLoopAt(lines) {
+    const L = lines.map(aiLineKey).map((k, i) => ({ k, i })).filter(x => x.k.length >= 4);
+    for (let j = 0; j < L.length; j++) {
+        for (let p = 1; p <= 6; p++) {
+            if (j + 3 * p > L.length) break;
+            let ok = true;
+            for (let q = 0; q < p && ok; q++) ok = L[j + q].k === L[j + p + q].k && L[j + q].k === L[j + 2 * p + q].k;
+            if (ok) return L[j + p].i;                        /* erste Wiederholung weg, Original bleibt */
+        }
+        const head = x => x.k.split(/ [–—-] | \(|:/)[0].trim();
+        if (head(L[j]).length >= 6 && j + 3 < L.length && [1, 2, 3].every(d => head(L[j + d]) === head(L[j]))) return L[j + 1].i;
+    }
+    return -1;
+}
+function aiLoopCut(full) {
+    const lines = String(full).split('\n'); lines.pop();          /* letzte, evtl. unvollständige Zeile nicht werten */
+    const at = aiLoopAt(lines);
+    return at < 0 ? null : aiDedupe(lines.slice(0, at).join('\n'));
+}
+/* Festgefahrene Wiederholungen am Ende kappen und direkt doppelte Zeilen entfernen */
+function aiDedupe(text) {
+    let lines = String(text || '').split('\n');
+    const at = aiLoopAt(lines); if (at >= 0) lines = lines.slice(0, at);
+    return lines.filter((l, i) => { const k = aiLineKey(l); if (k.length < 8) return true; let j = i - 1; while (j >= 0 && !lines[j].trim()) j--; return j < 0 || aiLineKey(lines[j]) !== k; }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+async function aiGuarded(args) {
+    const inner = new AbortController(), ext = args.signal;
+    if (ext) { if (ext.aborted) inner.abort(); else ext.addEventListener('abort', () => inner.abort(), { once: true }); }
+    let loop = null;
+    const onChunk = full => { if (loop !== null) return; const c = aiLoopCut(full); if (c !== null) { loop = c; inner.abort(); return; } if (args.onChunk) args.onChunk(full); };
+    try {
+        const txt = await aiGenerate(Object.assign({}, args, { guard: false, signal: inner.signal, onChunk }));
+        return loop !== null ? loop : aiDedupe(txt);
+    } catch (e) {
+        if (loop !== null && !(ext && ext.aborted)) return loop;
+        throw e;
+    }
+}
 async function aiGenerate(args) {
+    if (args.guard && !args.schema) return aiGuarded(args);
     const { system, user, schema, onChunk, signal } = args;
     const c = aiCfg();
     if (c.provider === 'webllm') return aiWlGenerate(args);
@@ -455,8 +501,6 @@ async function aiHome() {
     <div class="ai-cards is-grid">
         ${card('fa-calendar-week', 'ai_r_week', "aiPeriodReport('week', 'home')", 1)}
         ${card('fa-calendar-days', 'ai_r_month', "aiPeriodReport('month', 'home')", 1)}
-        ${card('fa-chart-column', 'ai_r_quarter', "aiPeriodReport('quarter', 'home')", 1)}
-        ${card('fa-calendar', 'ai_r_year', "aiPeriodReport('year', 'home')", 1)}
         ${hasStacks ? card('fa-layer-group', 'ai_a_stack', "aiPickStack('home')", 1) : ''}
         ${hasTasks ? card('fa-file-lines', 'ai_a_task', "aiPickTask('home')", 1) : ''}
     </div><p class="ai-privacy"><i class="fas fa-lock"></i> ${escapeHtml(_t('ai_privacy'))}</p>`, '');
@@ -1296,17 +1340,20 @@ function aiEntEnrich(e) {
 }
 
 /* ═══ 3 · Berichte ═══════════════════════════════════════
-   Arten: stack · task · period (week | month | quarter | year)
+   Arten: stack · task · period (week | month) – Quartal/Jahr entfernt: zu viel Text für lokale Modelle
    Modi:  status (Bericht) · mail (E-Mail) · short (Kurzfassung)
    Zeitberichte lassen sich nach Zeitraum, Stakeholder und Bucket filtern. */
 let _aiReport = { kind: '', id: '', mode: 'status', text: '', p: { kind: 'week', off: 0, sh: '', bucket: '' } };
 const AI_REPORT_MODES = ['status', 'mail', 'short'];
-const AI_PERIOD_N = { week: 8, month: 12, quarter: 8, year: 3 };          /* zurück */
-const AI_PERIOD_F = { week: 8, month: 12, quarter: 4, year: 2 };          /* voraus */
+const AI_PERIOD_N = { week: 8, month: 12 };          /* zurück */
+const AI_PERIOD_F = { week: 8, month: 12 };          /* voraus */
 function aiLocale() { return { de: 'de-CH', en: 'en-GB', fr: 'fr-CH' }[aiLang()]; }
 function aiIsoWeek(d) { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = x.getUTCDay() || 7; x.setUTCDate(x.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(x.getUTCFullYear(), 0, 1)); return Math.ceil(((x - y0) / 864e5 + 1) / 7); }
 /* Zeitraum: off = 0 aktuell, 1 = vorheriger, -1 = nächster */
+/* Nur noch Woche und Monat; ältere Angaben (Quartal/Jahr) werden zum Monat */
+function aiPerKind(k) { return k === 'week' || !k ? 'week' : 'month'; }
 function aiPeriod(kind, off) {
+    kind = aiPerKind(kind);
     const now = new Date(), y = now.getFullYear(), m = now.getMonth();
     let s, e, label;
     const dm = d => `${d.getDate()}.${d.getMonth() + 1}.`;
@@ -1315,14 +1362,9 @@ function aiPeriod(kind, off) {
         s = new Date(y, m, now.getDate() - wd - 7 * off); e = new Date(s.getFullYear(), s.getMonth(), s.getDate() + 7);
         const last = new Date(e.getFullYear(), e.getMonth(), e.getDate() - 1);
         label = `${_t('ai_kw')} ${aiIsoWeek(s)} · ${dm(s)}–${dm(last)}${last.getFullYear()}`;
-    } else if (kind === 'month') {
+    } else {
         s = new Date(y, m - off, 1); e = new Date(y, m - off + 1, 1);
         label = s.toLocaleDateString(aiLocale(), { month: 'long', year: 'numeric' });
-    } else if (kind === 'quarter') {
-        const q0 = Math.floor(m / 3) - off; s = new Date(y, q0 * 3, 1); e = new Date(y, q0 * 3 + 3, 1);
-        label = `Q${Math.floor(s.getMonth() / 3) + 1} ${s.getFullYear()}`;
-    } else {
-        s = new Date(y - off, 0, 1); e = new Date(y - off + 1, 0, 1); label = String(y - off);
     }
     /* Laufender Zeitraum: ausgewertet wird nur bis heute (cut = Beginn von morgen) */
     const tmr = new Date(y, m, now.getDate() + 1);
@@ -1527,8 +1569,44 @@ function aiTaskStateAt(t, endMs, evs) {
     }
     return { status, done, paused, viaStack, since, clDone, clTotal: cl.length };
 }
-function aiPeriodData(p) {
+/* Vollständige Listen als Markdown in der Berichtssprache (von der App angehängt, nicht vom Modell) */
+function aiPeriodAppendix(d) {
+    const fd = iso => aiFmt(String(iso).slice(0, 10)), fm = ms => fd(aiIso(new Date(ms)));
+    const sn = t => aiStackName(t.projectStackId);
+    const dueTxt = t => { const v = aiTaskDue(t); return v ? _tf('ai_ap_due', { d: fd(v) }) + (d.overdueAt(t) ? ' (' + _t('ai_ap_over') + ')' : '') : _t('ai_ap_nodue'); };
+    const lastTxt = t => d.I(t).lastBefore ? _tf('ai_ap_last', { d: fm(d.I(t).lastBefore) }) : _t('ai_ap_never');
+    const name = t => `**${t.projectName}**${sn(t) ? ' · ' + sn(t) : ''}`;
+    const out = [];
+    if (d.pausedEnd.length || d.pausedSt.length) {
+        out.push(`## ${_t('ai_ap_paused')} (${d.pausedEnd.length})`);
+        d.pausedEnd.slice().sort((a, b) => String(sn(a)).localeCompare(String(sn(b))) || String(a.projectName).localeCompare(String(b.projectName))).forEach(t => {
+            const x = d.I(t);
+            out.push(`- ${name(t)} – ` + [(x.st.since ? _tf('ai_ap_since', { d: fm(x.st.since) }) : _t('ai_ap_paused_short')) + (x.st.viaStack ? ' (' + _t('ai_ap_via_stack') + ')' : ''), dueTxt(t), x.st.clTotal ? _tf('ai_ap_cl', { a: x.st.clDone, b: x.st.clTotal }) : '', x.acts.length ? _t('ai_ap_worked') : lastTxt(t)].filter(Boolean).join(', '));
+        });
+        if (d.pausedSt.length) out.push('', `**${_t('ai_ap_paused_st')}:** ` + d.pausedSt.map(s => s.name).join(', '));
+    }
+    const now = d.idleSorted.filter(t => !d.notYet(t)), later = d.idleSorted.filter(d.notYet);
+    if (now.length) {
+        out.push('', `## ${_t('ai_ap_idle')} (${now.length})`);
+        now.slice().sort((a, b) => (d.overdueAt(b) - d.overdueAt(a)) || String(sn(a)).localeCompare(String(sn(b))) || (aiTaskDue(a) || '9').localeCompare(aiTaskDue(b) || '9')).forEach(t => out.push(`- ${name(t)} – ${dueTxt(t)}, ${lastTxt(t)}`));
+    }
+    if (later.length) {
+        out.push('', `### ${_t('ai_ap_later')} (${later.length})`);
+        later.forEach(t => out.push(`- ${name(t)} – ${_tf('ai_ap_start', { d: fd(t.startDate) })}, ${dueTxt(t)}`));
+    }
+    if (d.idleSt.length) {
+        out.push('', `### ${_t('ai_ap_idle_st')} (${d.idleSt.length})`);
+        d.idleSt.forEach(s => { const x = d.stInfo.get(s.id); const open = x.all.filter(t => !(d.I(t) ? d.I(t).st.done : isTaskDone(t))).length; out.push(`- **${s.name}** – ${x.st.label}, ${_tf('ai_ap_open', { n: open })}${s.dueDate ? ', ' + _tf('ai_ap_end', { d: fd(s.dueDate) }) : ''}`); });
+    }
+    return out.length ? out.join('\n').replace(/^\n+/, '') : '';
+}
+/* opts.lists === false (Statusbericht): Die Listen «Pausiert» und «Ohne Aktivität» schreibt nicht das Modell,
+   sondern die App hängt sie vollständig an (aiPeriodData.appendix) – lange Aufzählungen sind die Stelle, an
+   der kleine Modelle in Endlosschleifen geraten. */
+function aiPeriodData(p, opts) {
+    aiPeriodData.appendix = '';
     if (p.off < 0) return aiFuturePeriodData(p);
+    const lists = !opts || opts.lists !== false;
     const P0 = aiPeriod(p.kind, p.off), today = aiIso(new Date());
     const sMs = P0.s.getTime(), eMs = P0.cut.getTime();
     const sIso = aiIso(P0.s), eIso = aiIso(P0.cut), endIso = aiIso(P0.e);
@@ -1614,10 +1692,14 @@ Beschreibe, was in diesem Zeitraum geschehen ist. «Stand am ${endLbl}» = Zusta
             const desc = many ? '' : aiClip(aiPlain(t.description || ''), 110);
             return `${i + 1}. ${aiClip(t.projectName, many ? 50 : 70)}${sn ? ' [' + aiClip(sn, many ? 24 : 40) + ']' : ''} – ${bits}${desc ? '\n   Inhalt: ' + desc : ''}`;
         });
-        head += `\n\nPAUSIERT AM ${endLbl} (${pausedEnd.length}) – jede Aufgabe einzeln nennen, auch wenn sich Einträge ähneln:\n${lines.join('\n')}`;
+        if (lists) head += `\n\nPAUSIERT AM ${endLbl} (${pausedEnd.length}) – jede Aufgabe einzeln nennen, auch wenn sich Einträge ähneln:\n${lines.join('\n')}`;
+        else {
+            const risky = pausedEnd.filter(t => due(t) && due(t) < endIso).slice(0, 6);
+            head += `\n\nPAUSIERT AM ${endLbl}: ${pausedEnd.length} Aufgaben – die App hängt die vollständige Liste selbst an den Bericht; NICHT aufzählen.${risky.length ? ' Für «Risiken» – pausiert mit Termin bis Ende des Zeitraums: ' + risky.map(t => `${aiClip(t.projectName, 50)} (fällig ${fmtD(due(t))})`).join('; ') : ''}`;
+        }
     }
     const pausedSt = stacksIn.filter(s => { const x = stInfo.get(s.id); return x.existed && !x.doneBefore && x.st.paused; });
-    if (pausedSt.length) head += `\nPausierte Stacks: ${pausedSt.map(s => aiClip(s.name, 50)).join('; ')}`;
+    if (pausedSt.length && lists) head += `\nPausierte Stacks: ${pausedSt.map(s => aiClip(s.name, 50)).join('; ')}`;
 
     /* Ohne Aktivität: offene Aufgaben und Stacks (kompakt, vollständig) */
     const lastTxt = t => I(t).lastBefore ? 'zuletzt bearbeitet ' + fmtMs(I(t).lastBefore) : 'noch nie bearbeitet';
@@ -1664,7 +1746,7 @@ Beschreibe, was in diesem Zeitraum geschehen ist. «Stand am ${endLbl}» = Zusta
     };
     const total = aiBudget('report');
     const pre = head.length + outlook.length + 200;
-    const tailMin = Math.min(tailFull.length, Math.round(total * 0.4));
+    const tailMin = lists ? Math.min(tailFull.length, Math.round(total * 0.4)) : 0;
     /* Kurzzeile, wenn der Platz für den vollen Block nicht reicht – die Aufgabe bleibt einzeln genannt */
     const taskMini = t => {
         const x = I(t), top = pick(x.acts, 1).list[0];
@@ -1710,6 +1792,12 @@ Beschreibe, was in diesem Zeitraum geschehen ist. «Stand am ${endLbl}» = Zusta
     const actHead = withAct.length || stacksIn.some(s => stInfo.get(s.id).acts.length)
         ? `AKTIVITÄTEN IM ZEITRAUM – jede Aufgabe einzeln vorstellen (was geschah, mit Datum; Stand am ${endLbl}):`
         : `AKTIVITÄTEN IM ZEITRAUM: keine – im Zeitraum wurde nichts bearbeitet, keine Zeit erfasst und nichts erledigt.`;
+    if (!lists) {
+        aiPeriodData.appendix = aiPeriodAppendix({ pausedEnd, pausedSt, idleSorted, idleSt, notYet, overdueAt, I, stInfo, endIso: eIso });
+        const nIdle = idle.length + idleSt.length, over = idleSorted.filter(overdueAt).slice(0, 6);
+        const note = nIdle ? `\n\nOHNE AKTIVITÄT IM ZEITRAUM: ${idle.length} Aufgaben, ${idleSt.length} Stacks – die App hängt die vollständige Liste selbst an den Bericht; NICHT aufzählen.${over.length ? ' Für «Risiken» – überfällig darunter: ' + over.map(t => `${aiClip(t.projectName, 50)} (fällig ${fmtD(due(t))})`).join('; ') : ''}` : '';
+        return `${head}\n\n${actHead}${actTxt ? '\n' + actTxt : ''}${cutT ? `\n(${cutT} weitere Aufgaben mit Aktivität aus Platzgründen nur gezählt)` : ''}${note}${outlook}`;
+    }
     const tail = aiTailRender(tailSecs, total - pre - actTxt.length);
     return `${head}\n\n${actHead}${actTxt ? '\n' + actTxt : ''}${cutT ? `\n(${cutT} weitere Aufgaben mit Aktivität aus Platzgründen nur gezählt)` : ''}${tail ? `\n\nOHNE AKTIVITÄT IM ZEITRAUM (offen, nicht pausiert) – jede einzeln nennen:\n${tail}` : ''}${outlook}`;
 }
@@ -1856,11 +1944,10 @@ Lass leere Punkte weg. Erfinde keine Termine.`;
 Erstelle einen Rückblick ${what}: Beschreibe, was IN DIESEM ZEITRAUM geschehen ist – nicht den heutigen Stand. Stelle die betroffenen Aufgaben und Stacks einzeln beim Namen vor; fasse sie nicht zu Zahlen zusammen. In Markdown:
 ## Überblick – 2–3 Sätze in eigenen Worten: was im Zeitraum erreicht oder bewegt wurde, mit den wichtigsten Aufgaben beim Namen. Keine Aufzählung von Kennzahlen, keine Zählungen mit 0. Gab es keine Aktivität, sag das in einem Satz.
 ## Aktivitäten – für jeden Stack aus «AKTIVITÄTEN IM ZEITRAUM» ein Abschnitt «### Stackname» (Reihenfolge wie in den Daten). Darin jede Aufgabe als eigener Stichpunkt: «**Aufgabenname** (Zuständige) – was im Zeitraum konkret geschah, mit Datum (Statuswechsel, erledigte Checklistenpunkte, erfasste Stunden und deren Notizen, Abschluss); Stand am Ende des Zeitraums; falls offen: nächster Schritt». Weglassen, wenn keine Aktivität.
-## Pausiert – jede Aufgabe aus «PAUSIERT AM …» einzeln (gleiche Anzahl wie dort!) mit «pausiert seit», Fälligkeit und – falls erkennbar – Grund; dazu pausierte Stacks. Weglassen, wenn keine.
-## Ohne Aktivität – jede Aufgabe und jeder Stack aus «OHNE AKTIVITÄT IM ZEITRAUM» einzeln mit Fälligkeit und «zuletzt bearbeitet»; bei vielen als knappe Aufzählung je Stack. Überfälliges hervorheben, auch Starts weit in der Zukunft nennen. Weglassen, wenn keine.
 ## Ausblick – nur wenn «AUSBLICK» in den Daten steht: was bis zum Ende des Zeitraums noch fällig wird.
 ## Risiken – Überfälliges, lange Liegengebliebenes, Pausen mit nahem Termin; weglassen, wenn keine.
-Nur Ereignisse aus den Daten mit Datum im Zeitraum als geschehen beschreiben. Keine Aufgabe in mehreren Abschnitten wiederholen (pausierte, im Zeitraum bearbeitete Aufgaben stehen unter «Aktivitäten», unter «Pausiert» genügt der Verweis). Lass leere Punkte weg.`;
+Schreibe KEINE Abschnitte zu pausierten Aufgaben oder Aufgaben ohne Aktivität und zähle sie nicht auf – diese vollständigen Listen setzt die App selbst unter den Bericht. Erwähne sie höchstens unter «Risiken», wenn ein Termin gefährdet ist.
+Nur Ereignisse aus den Daten mit Datum im Zeitraum als geschehen beschreiben. Nenne jede Aufgabe genau einmal; wiederhole keine Zeile. Lass leere Punkte weg.`;
     return base + `
 Erstelle einen sachlichen Statusbericht ${what} in Markdown mit diesen Abschnitten (als «## Überschrift»):
 ## Stand – 1–2 Sätze mit Fortschritt (z. B. «7 von 12 erledigt») und Terminlage.
@@ -1893,7 +1980,7 @@ async function aiPeriodReport(kind, back) {
     if (!(await aiReady())) return;
     aiSetBack(back);
     const keep = _aiReport.kind === 'period' ? _aiReport.p : {};
-    _aiReport = Object.assign(_aiReport, { kind: 'period', id: '', mode: 'status', text: '', p: { kind: kind || 'week', off: 0, sh: keep.sh || '', bucket: keep.bucket || '' } });
+    _aiReport = Object.assign(_aiReport, { kind: 'period', id: '', mode: 'status', text: '', p: { kind: aiPerKind(kind), off: 0, sh: keep.sh || '', bucket: keep.bucket || '' } });
     aiOpen(_t('ai_r_' + _aiReport.p.kind), '', '');
     aiReportRun();
 }
@@ -1946,19 +2033,20 @@ function aiReportControls() {
 function aiReportRun() {
     aiAbort(); AI.ctl = new AbortController(); const ctl = AI.ctl;
     const r = _aiReport;
-    const data = r.kind === 'stack' ? aiStackData(r.id) : r.kind === 'task' ? aiTaskData(r.id) : aiPeriodData(r.p);
+    const data = r.kind === 'stack' ? aiStackData(r.id) : r.kind === 'task' ? aiTaskData(r.id) : aiPeriodData(r.p, { lists: r.mode !== 'status' });
+    const appendix = r.kind === 'period' ? aiPeriodData.appendix || '' : '';   /* vollständige Listen, von der App angehängt */
     AI.lastData = data;
     const scope = aiReportScope();
     const ctrls = aiReportControls();
     aiSet(ctrls + `<div class="ai-out" id="aiOut">${aiLoadingHtml(_t('ai_report_busy'))}</div>`, `${aiBackBtn()}<span style="flex:1"></span><button class="secondary" onclick="aiClose()">${escapeHtml(t('cancel'))}</button>`);
     let first = true;
-    aiGenerate({ system: aiReportSystem(r.mode, r.kind, scope, r.kind === 'period' && r.p.off < 0, r.kind === 'period' && r.p.off === 0), user: 'Daten:\n' + data, signal: ctl.signal, onChunk: full => {
+    aiGenerate({ system: aiReportSystem(r.mode, r.kind, scope, r.kind === 'period' && r.p.off < 0, r.kind === 'period' && r.p.off === 0), user: 'Daten:\n' + data, signal: ctl.signal, guard: true, onChunk: full => {
         const out = document.getElementById('aiOut'); if (!out || ctl.signal.aborted) return;
         if (first) { out.classList.add('is-stream'); first = false; }
         out.innerHTML = aiMd(full);
     } }).then(text => {
         if (ctl.signal.aborted) return;
-        r.text = String(text || '').trim();
+        r.text = String(text || '').trim() + (appendix ? '\n\n' + appendix : '');
         const out = document.getElementById('aiOut'); if (out) { out.classList.remove('is-stream'); out.innerHTML = aiMd(r.text); }
         aiSet(undefined, `${aiBackBtn()}<button class="secondary" onclick="aiReportRun()"><i class="fas fa-rotate"></i> ${escapeHtml(_t('ai_again'))}</button><span style="flex:1"></span>
             <button class="secondary" onclick="aiReportMail()"><i class="fas fa-envelope"></i> ${escapeHtml(_t('ai_as_mail'))}</button>
@@ -2352,19 +2440,20 @@ async function aiWfExec(job, e) {
     if (job.type === 'ai_report') {
         const mode = AI_REPORT_MODES.includes(P[0]) ? P[0] : 'status';
         const data = isStack ? aiStackData(e.id) : aiTaskData(e.id);
-        const text = await aiGenerate({ system: aiReportSystem(mode, isStack ? 'stack' : 'task', name, false), user: 'Daten:\n' + data });
+        const text = await aiGenerate({ system: aiReportSystem(mode, isStack ? 'stack' : 'task', name, false), user: 'Daten:\n' + data, guard: true });
         aiWfDeliver(job, e, P[1] || 'note', P[2], _t(isStack ? 'ai_wf_t_rep_s' : 'ai_wf_t_rep_t'), text);
         return aiWfDone(job, e, false);
     }
     if (job.type === 'ai_period') {
         const [pk, po] = String(P[0] || 'week:0').split(':');
-        const p = { kind: AI_PERIOD_N[pk] ? pk : 'week', off: parseInt(po, 10) || 0, sh: '', bucket: '' };
+        const p = { kind: aiPerKind(pk), off: parseInt(po, 10) || 0, sh: '', bucket: '' };
         const dest = P[2] || 'bell', scopeSel = dest === 'mail_sh' ? 'sh' : P[1];   /* an Stakeholder → nur dessen Daten */
         const Pd = aiPeriod(p.kind, p.off);
         const one = async (sh, bucket) => {
             const q = Object.assign({}, p, { sh: sh || '', bucket: bucket || '' });
             const scope = [_t('ai_r_' + q.kind), aiPeriodTitle(Pd), q.sh ? aiShName(q.sh) : '', q.bucket].filter(Boolean).join(' · ');
-            const text = await aiGenerate({ system: aiReportSystem('status', 'period', scope, q.off < 0, q.off === 0), user: 'Daten:\n' + aiPeriodData(q) });
+            const pdata = aiPeriodData(q, { lists: false }), appendix = aiPeriodData.appendix || '';
+            const text = String(await aiGenerate({ system: aiReportSystem('status', 'period', scope, q.off < 0, q.off === 0), user: 'Daten:\n' + pdata, guard: true }) || '').trim() + (appendix ? '\n\n' + appendix : '');
             aiWfDeliver(job, job.pseudo ? Object.assign({}, e, { stakeholderId: q.sh }) : e, dest, P[3], scope, text, true);
         };
         if (job.pseudo && (scopeSel === 'sh' || scopeSel === 'bucket')) {

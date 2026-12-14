@@ -19,6 +19,8 @@ function wfNormalize(wf) {
     w.actions = w.actions.filter(a => a && typeof a === 'object').map(a => ({
         type: String(a.type || ''), value: (a.value === undefined || a.value === null) ? '' : a.value
     }));
+    /* Quartals-/Jahresberichte gibt es nicht mehr (zu viel Text für lokale KI) → Monatsbericht */
+    w.actions.forEach(a => { if (a.type === 'ai_period' && /^(quarter|year):/.test(String(a.value))) a.value = String(a.value).replace(/^(quarter|year):/, 'month:'); });
     w.active = (w.active === undefined) ? true : !!w.active;
     return w;
 }
@@ -722,7 +724,7 @@ function wfDestHtml(dest, mail) {
 }
 function wfPeriodOpts() {
     const o = [];
-    ['week', 'month', 'quarter', 'year'].forEach(k => [[0, 'wf_per_this'], [1, 'wf_per_last'], [-1, 'wf_per_next']].forEach(([off, lk]) => o.push([k + ':' + off, _tf(lk, { p: _t('wf_per_' + k) })])));
+    ['week', 'month'].forEach(k => [[0, 'wf_per_this'], [1, 'wf_per_last'], [-1, 'wf_per_next']].forEach(([off, lk]) => o.push([k + ':' + off, _tf(lk, { p: _t('wf_per_' + k) })])));
     return o;
 }
 function renderWfActionValueInput(actionSelectEl, preselect = '') {
